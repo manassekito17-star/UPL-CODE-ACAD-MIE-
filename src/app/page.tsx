@@ -54,7 +54,7 @@ export default async function HomePage() {
           </div>
           <div className="min-w-0">
             <EditorDemo />
-            <p className="mt-2 text-center text-xs text-gray-400">Essayez : cliquez sur « Exécuter ». Le pseudocode est interprété directement dans votre navigateur.</p>
+            <p className="mt-2 text-center text-xs text-gray-400">Touchez « Essayer l&apos;éditeur ici », puis « Exécuter » : le pseudocode est interprété directement dans votre navigateur.</p>
           </div>
         </Container>
       </section>

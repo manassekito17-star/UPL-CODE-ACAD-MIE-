@@ -18,7 +18,7 @@ async function newFile(page: Page, name: string, content: string) {
 
 test("préparation puis utilisation sans Internet : éditeur, JavaScript, pseudocode, aperçu ; C refusé avec explication", async ({ page, context }) => {
   test.setTimeout(180_000);
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   await page.evaluate(() => navigator.serviceWorker.ready);
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/ide.webmanifest");

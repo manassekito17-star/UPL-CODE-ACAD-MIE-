@@ -17,6 +17,8 @@ export interface IdeProject extends ProjectSnapshot {
   name: string;
   revision: number;
   updatedAt?: string;
+  /** Projet local : langage choisi (un brouillon séparé par langage, « web » par défaut). */
+  localKey?: string;
 }
 
 export type SaveStatus = "enregistre" | "modifie" | "enregistrement" | "hors_ligne" | "conflit" | "local" | "erreur";
@@ -34,17 +36,20 @@ interface Draft {
   at: string;
 }
 
-const draftKey = (id: string | null) => `upl:ide:brouillon:${id ?? "local"}`;
+type DraftOwner = { id: string | null; localKey?: string };
+/** Clé du projet : son identifiant, ou « local » (« local-python »… pour un autre langage que le site web). */
+export const projectKeyOf = (p: DraftOwner) => p.id ?? (p.localKey && p.localKey !== "web" ? `local-${p.localKey}` : "local");
+const draftKey = (p: DraftOwner) => `upl:ide:brouillon:${projectKeyOf(p)}`;
 const sameSnapshot = (a: ProjectSnapshot, b: ProjectSnapshot) => JSON.stringify(a) === JSON.stringify(b);
 
-function readDraft(id: string | null): Draft | null {
+function readDraft(id: DraftOwner): Draft | null {
   try {
     return JSON.parse(localStorage.getItem(draftKey(id)) ?? "null");
   } catch {
     return null;
   }
 }
-function writeDraft(id: string | null, d: Draft | null) {
+function writeDraft(id: DraftOwner, d: Draft | null) {
   try {
     if (d) localStorage.setItem(draftKey(id), JSON.stringify(d));
     else localStorage.removeItem(draftKey(id));
@@ -71,7 +76,7 @@ export function useProject({ initial, loggedIn, autosave }: { initial: IdeProjec
 
   // Brouillon local restauré au chargement (modifications faites hors ligne).
   useEffect(() => {
-    const d = readDraft(initial.id);
+    const d = readDraft(initial);
     if (!d || sameSnapshot(d.snapshot, { files: initial.files, folders: initial.folders })) return;
     // Restauration après le montage (le stockage local n'existe pas au rendu serveur).
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -93,7 +98,7 @@ export function useProject({ initial, loggedIn, autosave }: { initial: IdeProjec
     (next: ProjectSnapshot) => {
       setProject((p) => {
         const updated = { ...p, files: next.files, folders: next.folders };
-        writeDraft(p.id, { snapshot: next, baseRevision: p.revision, name: p.name, at: new Date().toISOString() });
+        writeDraft(p, { snapshot: next, baseRevision: p.revision, name: p.name, at: new Date().toISOString() });
         return updated;
       });
       setStatus((s) => (s === "conflit" ? s : projectRef.current.id ? "modifie" : "local"));
@@ -105,7 +110,7 @@ export function useProject({ initial, loggedIn, autosave }: { initial: IdeProjec
     async (opts: { force?: boolean; checkpoint?: string } = {}) => {
       const p = projectRef.current;
       if (!p.id) {
-        writeDraft(null, { snapshot: { files: p.files, folders: p.folders }, baseRevision: 0, name: p.name, at: new Date().toISOString() });
+        writeDraft(p, { snapshot: { files: p.files, folders: p.folders }, baseRevision: 0, name: p.name, at: new Date().toISOString() });
         setStatus("local");
         setSaved({ files: p.files, folders: p.folders });
         addLog(loggedIn ? "Projet enregistré sur cet appareil." : "Projet enregistré sur cet appareil (connectez-vous pour le synchroniser).");
@@ -135,7 +140,7 @@ export function useProject({ initial, loggedIn, autosave }: { initial: IdeProjec
         setProject((cur) => ({ ...cur, revision: sp.revision, updatedAt: sp.updated_at }));
         const now = projectRef.current;
         const pending = !sameSnapshot({ files: now.files, folders: now.folders }, { files: body.files, folders: body.folders });
-        writeDraft(p.id, pending ? { snapshot: { files: now.files, folders: now.folders }, baseRevision: sp.revision, name: now.name, at: new Date().toISOString() } : null);
+        writeDraft(p, pending ? { snapshot: { files: now.files, folders: now.folders }, baseRevision: sp.revision, name: now.name, at: new Date().toISOString() } : null);
         setConflict(null);
         setStatus(pending ? "modifie" : "enregistre");
         addLog(opts.checkpoint ? `Point de sauvegarde « ${opts.checkpoint} » créé (révision ${sp.revision}).` : `Projet enregistré (révision ${sp.revision}).`);
@@ -156,7 +161,7 @@ export function useProject({ initial, loggedIn, autosave }: { initial: IdeProjec
     if (!conflict) return;
     setProject({ ...conflict });
     setSaved({ files: conflict.files, folders: conflict.folders });
-    writeDraft(conflict.id, null);
+    writeDraft(conflict, null);
     setConflict(null);
     setStatus("enregistre");
     addLog(`Version du serveur chargée (révision ${conflict.revision}).`);

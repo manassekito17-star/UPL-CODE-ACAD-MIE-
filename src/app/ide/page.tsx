@@ -4,7 +4,7 @@ import { IdeShell } from "@/components/ide/ide-shell";
 import type { IdeProject } from "@/components/ide/use-project";
 import { Container, Notice } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { templateById } from "@/lib/ide/templates";
+import { LocalIde } from "@/components/ide/local-ide";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -47,10 +47,7 @@ export default async function IdePage({ searchParams }: PageProps<"/ide">) {
       </Container>
     );
   }
-  if (!initial) {
-    // Projet local (navigateur) : modèle web de départ ; le brouillon local éventuel est restauré côté client.
-    const tpl = templateById("web")!;
-    initial = { id: null, name: "Projet local", revision: 0, files: tpl.files, folders: tpl.folders ?? [] };
-  }
+  // Projet local (navigateur) : la personne choisit son langage (Python, site web…) ; un brouillon par langage.
+  if (!initial) return <LocalIde loggedIn={Boolean(user)} userName={user?.fullName ?? null} />;
   return <IdeShell key={initial.id ?? "local"} initial={initial} loggedIn={Boolean(user)} userName={user?.fullName ?? null} />;
 }

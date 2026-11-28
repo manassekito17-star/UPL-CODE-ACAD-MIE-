@@ -45,7 +45,7 @@ test.beforeEach(async ({ page }) => {
 
 test("projet local : fichiers, dossiers, onglets, exécution JavaScript réelle et recherche", async ({ page }) => {
   page.on("dialog", (d) => (d.type() === "prompt" ? d.accept("src") : d.accept()));
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await expect(page.getByTestId("ide")).toBeVisible();
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
 
@@ -107,7 +107,7 @@ async function kplusMarkers(page: Page, file: string) {
 }
 
 test("langage K+ : coloration, erreurs en direct, exécution avec demander(), erreurs à l'exécution", async ({ page }) => {
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   await newEntry(page, "Nouveau fichier", "main.kplus");
   await expect(page.getByRole("tab", { name: /main\.kplus/ })).toBeVisible();
@@ -143,7 +143,7 @@ test("langage K+ : coloration, erreurs en direct, exécution avec demander(), er
 });
 
 test("aperçu web avec vues ordinateur / téléphone et console de la page", async ({ page }) => {
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: "Aperçu web" }).click();
   const frame = page.frameLocator('iframe[title="Aperçu du projet"]');
@@ -156,7 +156,7 @@ test("aperçu web avec vues ordinateur / téléphone et console de la page", asy
 });
 
 test("interface de type studio : menus, éditeurs ouverts, plan, fil d'Ariane, pages de l'aperçu", async ({ page }) => {
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   // Thème studio (gris neutre) par défaut et barre d'état bleue.
   await expect(page.getByTestId("ide")).toHaveClass(/ide-studio/);
@@ -198,7 +198,7 @@ test("interface de type studio : menus, éditeurs ouverts, plan, fil d'Ariane, p
 test("projets du compte : création, enregistrement, conflit, versions, import et export ZIP, isolation", async ({ page, browser }) => {
   test.skip(await isDemoMode(page), "Supabase non configuré");
   await signUpStudent(page, "IDE Test");
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
 
   // Création d'un projet Python à partir d'un modèle
@@ -266,7 +266,7 @@ test.describe("éditeur intelligent sur téléphone", () => {
     page.evaluate((f) => (window as unknown as { monaco: { editor: { getModels(): Array<{ uri: { toString(): string }; getValue(): string }> } } }).monaco.editor.getModels().find((m) => m.uri.toString().endsWith(`/${f}`))!.getValue(), file);
 
   test("modèle de fichier, balises, clavier de programmation et pseudocode", async ({ page }) => {
-    await page.goto("/ide");
+    await page.goto("/ide?langage=web");
     await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
     const clavier = page.getByTestId("ide-clavier");
     await expect(clavier).toBeVisible();
@@ -310,7 +310,7 @@ test.describe("éditeur intelligent sur téléphone", () => {
 });
 
 test("Emmet : abréviation HTML développée par Tab", async ({ page }) => {
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   await setModel(page, "index.html", "");
   await page.locator(".monaco-editor .view-lines").first().click();
@@ -327,7 +327,7 @@ test.describe("copier-coller dans l'éditeur", () => {
   const value = (page: Page) => page.evaluate(() => (window as unknown as { monaco: { editor: { getEditors(): Array<{ getModel(): { getValue(): string } }> } } }).monaco.editor.getEditors()[0].getModel().getValue());
 
   test("Coller du menu du téléphone, boutons Tout / Copier / Couper / Coller et fenêtre de collage", async ({ page, context }) => {
-    await page.goto("/ide");
+    await page.goto("/ide?langage=web");
     await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
     // « Coller » du menu du téléphone : événement paste natif sur la zone de saisie de l'éditeur.
     await page.locator(".monaco-editor .view-lines").first().click();
@@ -361,7 +361,7 @@ test.describe("copier-coller dans l'éditeur", () => {
 });
 
 test("ZENTECH IDE en plein écran : le site derrière est masqué et ne défile pas (clavier du téléphone)", async ({ page }) => {
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await expect(page.getByTestId("ide")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("html")).toHaveClass(/upl-plein-ecran/);
   // Le pied de page du site existe toujours dans la page mais n'est plus visible derrière l'IDE.
@@ -374,7 +374,7 @@ test.describe("panneau Console sur téléphone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test("le panneau se replie (bouton ou poignée glissée vers le bas) et laisse l'éditeur visible", async ({ page }) => {
-    await page.goto("/ide");
+    await page.goto("/ide?langage=web");
     await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
     await page.getByRole("button", { name: "Panneau inférieur (Ctrl+J)" }).click();
     const panel = page.getByTestId("ide-panneau-inferieur");
@@ -411,7 +411,7 @@ test.describe("panneau Console sur téléphone", () => {
 });
 
 test("iPhone : pas d'agrandissement automatique et clavier de programmation au-dessus de la barre d'accueil", async ({ page }) => {
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await expect(page.getByTestId("ide")).toBeVisible({ timeout: 60_000 });
   const meta = await page.locator('meta[name="viewport"]').getAttribute("content");
   expect(meta).toContain("maximum-scale=1");
@@ -434,7 +434,7 @@ test.describe("clavier du téléphone ouvert", () => {
       Object.defineProperty(window, "visualViewport", { value: vv, configurable: true });
       (window as unknown as { __vv: typeof vv }).__vv = vv;
     });
-    await page.goto("/ide");
+    await page.goto("/ide?langage=web");
     await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
     const ide = page.getByTestId("ide");
     const set = (h: number, top: number, kind = "resize") =>
@@ -456,5 +456,50 @@ test.describe("clavier du téléphone ouvert", () => {
     // Clavier fermé : plein écran.
     await set(844, 0);
     await expect.poll(async () => ide.boundingBox().then((b) => Math.round(b!.height))).toBe(844);
+  });
+});
+
+test.describe("choix du langage sur téléphone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("Python : choisi à l'ouverture, exécuté sans passer par la page HTML ; chaque langage garde son projet", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.goto("/ide");
+    await expect(page.getByTestId("ide-choix-langage")).toBeVisible();
+    await expect(page.getByText("Que voulez-vous coder ?")).toBeVisible();
+    await page.getByTestId("langage-python").click();
+    await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
+    await expect(page.getByRole("tab", { name: /main\.py/ })).toBeVisible();
+    await setModel(page, "main.py", 'nom = input("Nom : ")\nprint("Bonjour", nom)\nfor i in range(3):\n    print(i, end=" ")\n');
+    await page.getByRole("button", { name: /Exécuter Python/ }).click();
+    const screen = page.getByTestId("ecran-console");
+    await expect(screen).toBeVisible();
+    await screen.getByLabel("Entrées du programme (console)").fill("Awa");
+    await screen.getByTestId("console-relancer").click();
+    await expect(page.getByTestId("ecran-console-sortie")).toContainText("Bonjour Awa", { timeout: 120_000 });
+    await expect(page.getByTestId("ecran-console-sortie")).toContainText("0 1 2");
+    await page.getByTestId("console-retour").click();
+
+    // Le choix est gardé : on revient sur le projet Python.
+    await page.reload();
+    await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
+    await expect(page.getByRole("tab", { name: /main\.py/ })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { monaco: { editor: { getModels(): Array<{ uri: { toString(): string }; getValue(): string }> } } }).monaco.editor.getModels().find((m) => m.uri.toString().endsWith("/main.py"))?.getValue())).toContain("Bonjour");
+
+    // Site web : son propre projet ; l'aperçu se ferme quand on ouvre un fichier Python.
+    await page.getByTestId("ide-changer-langage").click();
+    await page.getByTestId("langage-web").click();
+    await expect(page.getByRole("tab", { name: /index\.html/ })).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Afficher l'aperçu" }).click();
+    await expect(page.getByText(/Aperçu — index\.html/)).toBeVisible();
+    await openSide(page, "Explorateur");
+    await newEntry(page, "Nouveau fichier", "calcul.py");
+    await expect(page.getByRole("tab", { name: /calcul\.py/ })).toBeVisible();
+    await expect(page.getByText(/Aperçu — index\.html/)).toHaveCount(0);
+
+    // Retour à Python : rien n'a été supprimé.
+    await page.getByTestId("ide-changer-langage").click();
+    await page.getByTestId("langage-python").click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { monaco: { editor: { getModels(): Array<{ uri: { toString(): string }; getValue(): string }> } } }).monaco.editor.getModels().find((m) => m.uri.toString().endsWith("/main.py"))?.getValue()), { timeout: 60_000 }).toContain("Bonjour");
   });
 });

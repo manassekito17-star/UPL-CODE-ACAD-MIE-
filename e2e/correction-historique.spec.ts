@@ -33,7 +33,7 @@ test("ZENTECH Algo : correction automatique puis retour à l'ancienne version", 
 });
 
 test("ZENTECH IDE : JavaScript corrigé automatiquement, historique du fichier", async ({ page }) => {
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: "Fichier", exact: true }).click();
   await page.getByRole("menuitem", { name: "Nouveau fichier…" }).click();

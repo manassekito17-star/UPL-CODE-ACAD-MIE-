@@ -25,7 +25,11 @@ function userPageKey(url) {
 async function clearUserData() {
   await caches.delete(DATA);
   const pages = await caches.open(PAGES);
-  for (const req of await pages.keys()) if (new URL(req.url).search) await pages.delete(req);
+  // Pages du compte (avec paramètres) et pages du site affichées avec le compte connecté.
+  for (const req of await pages.keys()) {
+    const u = new URL(req.url);
+    if (u.search || SITE_PAGES.some((p) => p.path === u.pathname)) await pages.delete(req);
+  }
 }
 
 const offlineJson = (msg) => new Response(JSON.stringify({ error: msg }), { status: 503, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -57,6 +61,13 @@ const EDITORS = [
 ];
 // « /reprendre » : page d'ouverture de l'application, qui renvoie à la dernière page de travail.
 const OFFLINE_PAGES = [...EDITORS.map((e) => e.path), "/reprendre"];
+// Pages du site gardées à chaque visite (réseau d'abord) pour être proposées sans connexion.
+const SITE_PAGES = [
+  { path: "/", name: "Page d'accueil", info: "Retour à l'accueil de ZENTECH", icon: "🏠" },
+  { path: "/formations", name: "Langages de programmation", info: "Python, HTML, CSS, C, Java, JavaScript, algorithmique…", icon: "📚" },
+];
+// Au-delà de ce délai sans réponse du serveur, la page « connexion trop lente » propose où aller.
+const SLOW_MS = 12_000;
 const CDN_PREFIXES = [
   "https://cdn.jsdelivr.net/npm/monaco-editor@",
   "https://cdn.jsdelivr.net/npm/pyodide@",
@@ -138,44 +149,86 @@ const shortDate = (d) => {
   }
 };
 
-async function offlineHtml() {
+async function offlineHtml(reason = "hors_ligne") {
   const cache = await caches.open(PAGES);
-  const rows = await Promise.all(EDITORS.map(async (e) => ({ ...e, ready: Boolean(await cache.match(e.path)) })));
+  const mark = async (e) => ({ ...e, ready: Boolean(await cache.match(e.path)) });
+  const rows = await Promise.all(EDITORS.map(mark));
+  const site = await Promise.all(SITE_PAGES.map(mark));
   const ready = rows.filter((r) => r.ready);
   const missing = rows.filter((r) => !r.ready);
-  const link = (r) =>
-    `<a href="${r.path}" style="display:block;margin:8px 0;padding:12px 14px;border-radius:10px;background:#2563eb;color:#fff;text-decoration:none;text-align:left"><b>${esc(r.name)}</b><br><small style="color:#dbeafe">${esc(r.info)}</small></a>`;
+  const card = (r, icon) =>
+    `<a class="carte${r.ready ? "" : " absente"}" href="${r.path}"><span class="icone">${icon}</span><span><b>${esc(r.name)}</b><small>${esc(r.ready ? r.info : "Demande Internet : pas encore gardé sur cet appareil")}</small></span></a>`;
   const later = missing.length
-    ? `<p style="margin-top:18px;font-size:13px">Pas encore sur cet appareil : ${missing.map((r) => esc(r.name)).join(", ")}.<br>Avec Internet, ouvrez votre tableau de bord ZENTECH (connecté à votre compte) et touchez « Garder les éditeurs sur cet appareil ». Sur iPhone, faites-le dans l'application de l'écran d'accueil si vous l'utilisez : elle garde sa propre copie.</p>`
+    ? `<p class="note">Pas encore sur cet appareil : ${missing.map((r) => esc(r.name)).join(", ")}. Avec Internet, ouvrez votre tableau de bord ZENTECH et touchez « Garder les éditeurs sur cet appareil ». Sur iPhone, faites-le dans l'application de l'écran d'accueil si vous l'utilisez : elle garde sa propre copie.</p>`
     : "";
   const saved = await savedFiles().catch(() => []);
   const fileLink = (f) =>
-    `<a href="${esc(f.href)}" data-fichier style="display:flex;justify-content:space-between;gap:8px;margin:6px 0;padding:10px 12px;border-radius:10px;background:#2a2d33;color:#fff;text-decoration:none;text-align:left"><span><b>${esc(f.name)}</b><br><small style="color:#aab4c3">${esc(f.tool)}</small></span><small style="color:#aab4c3;white-space:nowrap">${esc(f.date ? shortDate(f.date) : "")}</small></a>`;
-  const files = saved.length
-    ? `<p style="margin:22px 0 6px;color:#fff;font-size:16px;text-align:left">Mes fichiers sauvegardés (${saved.length})</p><div data-testid="fichiers-hors-ligne">${saved.map(fileLink).join("")}</div>`
-    : "";
-  return `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hors connexion</title>
-<body style="margin:0;font-family:system-ui,sans-serif;background:#181818;color:#ccc;display:grid;place-items:center;min-height:100vh;text-align:center;padding:16px;box-sizing:border-box">
-<div style="width:100%;max-width:380px"><p style="font-size:20px;color:#fff;margin-bottom:4px">Pas de connexion Internet</p>
-<p>${ready.length ? "Cette page demande Internet. Ces éditeurs fonctionnent sans connexion :" : "Cette page demande Internet. Aucun éditeur n'est encore gardé sur cet appareil."}</p>
-${ready.map(link).join("")}${files}${later}</div></body></html>`;
+    `<a class="carte fichier" href="${esc(f.href)}" data-fichier><span class="icone">📄</span><span><b>${esc(f.name)}</b><small>${esc(f.tool)}${f.date ? ` · ${esc(shortDate(f.date))}` : ""}</small></span></a>`;
+  const files = saved.length ? `<h2>Mes fichiers sauvegardés (${saved.length})</h2><div data-testid="fichiers-hors-ligne">${saved.map(fileLink).join("")}</div>` : "";
+  const slow = reason === "lent";
+  const title = slow ? "La connexion est trop lente" : "Pas de connexion Internet";
+  const intro = slow
+    ? "Le site met trop de temps à répondre (forfait épuisé ou réseau faible ?). Choisissez où aller : les pages gardées sur cet appareil s'ouvrent tout de suite."
+    : "Votre forfait est peut-être épuisé ou le réseau est coupé. Choisissez où aller : les pages gardées sur cet appareil s'ouvrent sans Internet.";
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1020"><title>${title} — ZENTECH</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,sans-serif;color:#e5e7eb;background:#0b1020;padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
+body:before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(circle at 12% 18%,rgba(56,189,248,.28),transparent 45%),radial-gradient(circle at 88% 82%,rgba(168,85,247,.28),transparent 45%),radial-gradient(circle at 70% 10%,rgba(34,197,94,.12),transparent 35%)}
+body:after{content:"";position:fixed;inset:0;z-index:-1;opacity:.07;background-image:linear-gradient(rgba(255,255,255,.7) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.7) 1px,transparent 1px);background-size:32px 32px}
+main{max-width:440px;margin:0 auto}
+.logo{display:inline-flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.08em;color:#7dd3fc}
+.signal{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;font-size:32px;margin:22px 0 10px;background:linear-gradient(135deg,#2563eb,#9333ea);box-shadow:0 10px 30px rgba(37,99,235,.35)}
+h1{font-size:24px;margin:0 0 6px;color:#fff}
+p{margin:0;line-height:1.5;color:#cbd5e1}
+h2{font-size:15px;margin:24px 0 8px;color:#fff;text-transform:none}
+.carte{display:flex;align-items:center;gap:12px;margin:8px 0;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff;text-decoration:none;backdrop-filter:blur(6px)}
+.carte:active{transform:scale(.99)}
+.carte b{display:block}
+.carte small{display:block;color:#a5b4c8;margin-top:2px}
+.carte.absente{opacity:.55}
+.icone{width:42px;height:42px;flex:none;border-radius:12px;display:grid;place-items:center;font-size:20px;background:rgba(255,255,255,.08)}
+.reessayer{display:block;width:100%;margin-top:18px;padding:13px;border:0;border-radius:14px;font:inherit;font-weight:700;color:#fff;background:#2563eb;cursor:pointer}
+.note{margin-top:18px;font-size:13px;color:#94a3b8}
+</style></head>
+<body><main data-testid="page-hors-ligne" data-raison="${reason}">
+<span class="logo">ZENTECH</span>
+<div class="signal" aria-hidden="true">${slow ? "🐢" : "📡"}</div>
+<h1>${title}</h1>
+<p>${intro}</p>
+<button class="reessayer" type="button" onclick="location.reload()">↻ Réessayer</button>
+<h2>Où voulez-vous aller ?</h2>
+${site.map((r) => card(r, r.icon)).join("")}
+<h2>${ready.length ? "Éditeurs disponibles sans Internet" : "Éditeurs"}</h2>
+${rows.map((r) => card(r, "⌨️")).join("")}${files}${later}
+</main></body></html>`;
 }
 
 async function page(request) {
   const url = new URL(request.url);
   const key = url.pathname; // une copie par page, sans les paramètres
-  const offlineOk = OFFLINE_PAGES.includes(url.pathname);
+  const offlineOk = OFFLINE_PAGES.includes(url.pathname) || SITE_PAGES.some((p) => p.path === url.pathname);
   // Projet / programme précis : copie à son adresse complète (contenu du compte).
   const userKey = userPageKey(url);
+  const saved = async () => (userKey ? await caches.match(userKey) : null) || (offlineOk ? await caches.match(key) : null);
+  const choices = async (reason) => new Response(await offlineHtml(reason), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  // Serveur trop lent (forfait épuisé, réseau faible) : copie gardée ou page de choix, sans attendre indéfiniment.
+  let timer;
+  const TIMEOUT = Symbol("lent");
+  const slow = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(TIMEOUT), SLOW_MS);
+  });
   try {
-    const res = await fetch(request);
+    const res = await Promise.race([fetch(request), slow]);
+    clearTimeout(timer);
+    if (res === TIMEOUT) return (await saved()) || (await choices("lent"));
     // Une page redirigée (vers la connexion) n'est jamais gardée à la place de la page demandée.
     if (offlineOk && res.ok && !res.redirected && !url.search) await put(PAGES, key, res.clone());
     if (userKey && res.ok && !res.redirected) await put(PAGES, userKey, res.clone());
     return res;
   } catch {
-    const hit = (userKey ? await caches.match(userKey) : null) || (offlineOk ? await caches.match(key) : null);
-    return hit || new Response(await offlineHtml(), { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    clearTimeout(timer);
+    return (await saved()) || (await choices("hors_ligne"));
   }
 }
 
