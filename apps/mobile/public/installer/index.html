@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Installer ZENTECH DESIGN</title>
+    <meta name="description" content="Installez ZENTECH DESIGN, l’éditeur graphique, sur votre téléphone, tablette ou ordinateur." />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#1E1E1E" />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ZENTECH" />
+    <style>
+      :root {
+        --bg: #1e1e1e;
+        --panel: #2b2b2b;
+        --raised: #333333;
+        --border: #3d3d3d;
+        --text: #f0f0f0;
+        --dim: #a8a8a8;
+        --accent: #3b82f6;
+        --accent-press: #2f6fd8;
+        --ok: #4ade80;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+      body {
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.5;
+        padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+      }
+      main { max-width: 520px; margin: 0 auto; padding: 40px 0 32px; }
+      .brand { display: flex; align-items: center; gap: 16px; }
+      .brand img { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+      h1 { font-size: 26px; line-height: 1.2; margin: 0; letter-spacing: .01em; }
+      .by { margin: 2px 0 0; color: var(--dim); font-size: 14px; }
+      .lead { margin: 24px 0 0; font-size: 17px; }
+      .card { margin-top: 24px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+      button, .button {
+        display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: center; gap: 10px;
+        border: 0; border-radius: 10px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; text-decoration: none;
+      }
+      .primary { background: var(--accent); color: #fff; }
+      .primary:active { background: var(--accent-press); }
+      .primary[disabled] { background: var(--raised); color: var(--dim); cursor: default; }
+      .secondary { margin-top: 12px; background: transparent; color: var(--text); border: 1px solid var(--border); }
+      .hint { margin: 12px 0 0; font-size: 14px; color: var(--dim); }
+      .steps { margin: 0; padding-left: 22px; }
+      .steps li { margin: 6px 0; }
+      .key { display: inline-block; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--raised); font-size: 14px; }
+      .ok { color: var(--ok); font-weight: 600; margin: 0; }
+      h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 32px 0 8px; }
+      .features { margin: 0; padding: 0; list-style: none; }
+      .features li { padding: 10px 0; border-bottom: 1px solid var(--border); }
+      .features li:last-child { border-bottom: 0; }
+      .features b { display: block; }
+      .features span { color: var(--dim); font-size: 14px; }
+      footer { margin-top: 32px; color: var(--dim); font-size: 13px; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img src="/icons/icon-192.png" alt="" width="72" height="72" />
+        <div>
+          <h1>ZENTECH DESIGN</h1>
+          <p class="by">Éditeur graphique · application web</p>
+        </div>
+      </div>
+      <p class="lead">Créez des visuels avec des calques, du texte, des formes et vos images, puis exportez-les en PNG, JPEG ou WebP.</p>
+
+      <section class="card" aria-live="polite">
+        <!-- Navigateur qui propose l'installation (Chrome, Edge, Samsung Internet…). -->
+        <div id="install-ready" hidden>
+          <button id="install" class="primary" type="button">Télécharger l’application</button>
+          <p class="hint">Gratuit · environ 15 Mo · aucune inscription. L’application s’ajoute à votre écran d’accueil et s’ouvre comme une application.</p>
+        </div>
+
+        <!-- iPhone et iPad : Safari n'a pas de bouton d'installation. -->
+        <div id="install-ios" hidden>
+          <p style="margin-top:0"><b>Pour télécharger l’application sur iPhone ou iPad :</b></p>
+          <ol class="steps">
+            <li>Ouvrez cette page dans <b>Safari</b>.</li>
+            <li>Touchez le bouton <span class="key">Partager</span> (carré avec une flèche vers le haut).</li>
+            <li>Choisissez <span class="key">Sur l’écran d’accueil</span>, puis <span class="key">Ajouter</span>.</li>
+          </ol>
+        </div>
+
+        <!-- Navigateur sans installation automatique. -->
+        <div id="install-other" hidden>
+          <p style="margin-top:0"><b>Pour télécharger l’application :</b></p>
+          <ol class="steps">
+            <li>Ouvrez cette page dans <b>Chrome</b> ou <b>Edge</b> (Android, Windows, macOS, ChromeOS).</li>
+            <li>Ouvrez le menu du navigateur <span class="key">⋮</span>.</li>
+            <li>Choisissez <span class="key">Installer l’application</span> ou <span class="key">Ajouter à l’écran d’accueil</span>.</li>
+          </ol>
+        </div>
+
+        <!-- Installation terminée, ou page ouverte depuis l'application installée. -->
+        <div id="installed" hidden>
+          <p class="ok">✓ ZENTECH DESIGN est installée.</p>
+          <p class="hint">Retrouvez-la sur votre écran d’accueil ou dans vos applications.</p>
+        </div>
+
+        <a class="button secondary" href="/">Ouvrir dans le navigateur</a>
+      </section>
+
+      <h2>Ce que vous pouvez faire</h2>
+      <ul class="features">
+        <li><b>Nouveau document</b><span>Préréglages Photo, Impression, Web, Mobile, Film ; pixels, centimètres, millimètres ou pouces ; résolution.</span></li>
+        <li><b>Calques</b><span>Images, textes, formes ; déplacer, redimensionner, faire pivoter, opacité, ordre, verrouillage.</span></li>
+        <li><b>Repères, grille et magnétisme</b><span>Alignez précisément vos éléments.</span></li>
+        <li><b>Enregistrer et exporter</b><span>Fichier .zdesign, export PNG, JPEG et WebP aux dimensions de votre choix.</span></li>
+        <li><b>Vie privée</b><span>Aucun compte. Vos projets et vos photos restent sur votre appareil.</span></li>
+      </ul>
+
+      <footer>Fonctionne aussi hors connexion après la première ouverture.</footer>
+    </main>
+
+    <script>
+      (function () {
+        var show = function (id) {
+          ['install-ready', 'install-ios', 'install-other', 'installed'].forEach(function (k) {
+            document.getElementById(k).hidden = k !== id;
+          });
+        };
+        var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        var ua = navigator.userAgent;
+        var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var deferred = null;
+
+        if (standalone) show('installed');
+        else if (ios) show('install-ios');
+        else show('install-other');
+
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          deferred = e;
+          if (!standalone) show('install-ready');
+        });
+        window.addEventListener('appinstalled', function () {
+          deferred = null;
+          show('installed');
+        });
+        document.getElementById('install').addEventListener('click', function () {
+          if (!deferred) return;
+          deferred.prompt();
+          deferred.userChoice.then(function (choice) {
+            if (choice.outcome === 'accepted') show('installed');
+            deferred = null;
+          });
+        });
+
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+          navigator.serviceWorker.register('/sw.js').catch(function () {});
+        }
+      })();
+    </script>
+  </body>
+</html>
