@@ -56,9 +56,12 @@ export function LocalIde({ loggedIn, userName }: { loggedIn: boolean; userName: 
       url.searchParams.delete("langage");
       history.replaceState(history.state, "", url.pathname + url.search + url.hash);
     }
+    // Lien « Installer ZENTECH IDE » (?installer=1) : l'IDE s'ouvre directement avec sa fenêtre
+    // d'installation ; le langage se choisira ensuite (bouton « Langage »), rien n'est enregistré.
+    const installing = url.searchParams.has("installer");
     // Le stockage local n'existe qu'après le montage.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setChoice(readChoice());
+    setChoice(readChoice() ?? (installing ? "web" : null));
   }, []);
 
   const pick = (id: string) => {
