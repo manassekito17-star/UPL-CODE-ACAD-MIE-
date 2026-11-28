@@ -25,6 +25,19 @@ export const PACKAGE_LIMITS = { maxEntries: 2000, maxTotalBytes: 512 * 1024 * 10
 
 const baseName = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1).split('?')[0] ?? 'asset';
 
+const DATA_EXTENSIONS: Record<string, string> = { png: 'png', jpeg: 'jpg', jpg: 'jpg', webp: 'webp', gif: 'gif' };
+
+/**
+ * Nom d'une image dans l'archive : le nom de son fichier, ou, pour une image
+ * intégrée `data:` (aperçu web), « image-N » et l'extension de son type
+ * (les données elles-mêmes ne font pas un nom).
+ */
+function assetName(uri: string, index: number): string {
+  if (!uri.startsWith('data:')) return baseName(uri) || 'asset';
+  const type = /^data:image\/([a-z0-9.+-]+)[;,]/i.exec(uri)?.[1]?.toLowerCase() ?? '';
+  return `image-${index}.${DATA_EXTENSIONS[type] ?? 'bin'}`;
+}
+
 function mapAssets(doc: GraphicDocument, map: (uri: string) => string): GraphicDocument {
   return {
     ...doc,
@@ -42,7 +55,7 @@ export function buildPackage(doc: GraphicDocument, readFile: (uri: string) => Ui
   const pathOf = (uri: string) => {
     let p = paths.get(uri);
     if (!p) {
-      let name = baseName(uri) || 'asset';
+      let name = assetName(uri, paths.size + 1);
       while ([...paths.values()].includes(`assets/${name}`)) name = `_${name}`;
       p = `assets/${name}`;
       paths.set(uri, p);

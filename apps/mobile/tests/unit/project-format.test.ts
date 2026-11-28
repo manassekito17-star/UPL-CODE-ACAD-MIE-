@@ -115,6 +115,13 @@ describe('images du projet', () => {
     expect(same).toBe(moved);
   });
 
+  it('laisse intactes les images intégrées (aperçu web), même si leurs données contiennent « /assets/ »', () => {
+    const doc = sample();
+    const uri = 'data:image/png;base64,AAAA/assets/BBBB';
+    const withData = { ...doc, layers: doc.layers.map((l) => (l.type === 'image' ? { ...l, asset: { ...l.asset, uri, originalUri: uri } } : l)) };
+    expect(relocateAssets(withData, 'file:///nouveau/assets/')).toBe(withData);
+  });
+
   it('repère les fichiers que plus aucun projet ne référence', () => {
     const files = ['file:///a/assets/img_1.jpg', 'file:///a/assets/img_1', 'file:///a/assets/img_2.jpg'];
     expect(orphanFiles(files, referencedFiles(sample()))).toEqual(['file:///a/assets/img_2.jpg']);

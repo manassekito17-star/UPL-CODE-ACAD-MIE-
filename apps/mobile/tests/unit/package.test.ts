@@ -40,6 +40,18 @@ describe('fichier .zdesign', () => {
     expect(restored).toMatchObject({ resolution: 300, background: 'color', backgroundColor: '#112233', layers: [{ type: 'text', text: 'Texte éditable' }, {}, { x: 50 }] });
   });
 
+  it('nomme les images intégrées « data: » (aperçu web) d’après leur type, pas d’après leurs données', () => {
+    const png = 'data:image/png;base64,iVBORw0KGgo/AAAA+BBB=';
+    const jpeg = 'data:image/jpeg;base64,/9j/4AAQ/xyz==';
+    let doc = createDocument({ width: 100, height: 100, background: 'transparent', name: 'Web' }, { id: 'w', now: 1 });
+    doc = addLayer(doc, createImageLayer(doc, { ...asset, uri: png, originalUri: jpeg }, 'i1'));
+    const data: Record<string, Uint8Array> = { [png]: new Uint8Array([1]), [jpeg]: new Uint8Array([2]) };
+    const bytes = buildPackage(doc, (uri) => data[uri] as Uint8Array);
+    expect(Object.keys(unzipSync(bytes)).sort()).toEqual(['assets/image-1.png', 'assets/image-2.jpg', 'document.json', 'manifest.json']);
+    const read = readPackage(bytes);
+    expect(read.ok && read.document.layers[0]).toMatchObject({ asset: { uri: 'assets/image-1.png', originalUri: 'assets/image-2.jpg' } });
+  });
+
   it('refuse un fichier étranger, sans manifeste, ou d’une version plus récente', () => {
     expect(readPackage(strToU8('pas une archive'))).toMatchObject({ ok: false, message: expect.stringContaining('archive illisible') });
     expect(readPackage(zipSync({ 'autre.txt': strToU8('x') }))).toMatchObject({ ok: false, message: expect.stringContaining('manifeste absent') });

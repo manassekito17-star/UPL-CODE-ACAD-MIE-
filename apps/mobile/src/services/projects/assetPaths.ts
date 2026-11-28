@@ -9,12 +9,13 @@ export const ASSETS_FOLDER = 'assets';
  * Sur iOS, le chemin du dossier de l'application change à chaque mise à jour :
  * un chemin absolu enregistré deviendrait invalide. Toute URI qui passe par
  * « …/assets/ » est donc reconstruite à partir du dossier courant. Les autres
- * URI sont laissées telles quelles. Renvoie le même objet si rien ne change.
+ * URI (dont les images intégrées `data:`) sont laissées telles quelles. Renvoie le même objet si rien ne change.
  */
 export function relocateAssets(doc: GraphicDocument, assetsDirUri: string): GraphicDocument {
   const base = assetsDirUri.endsWith('/') ? assetsDirUri : `${assetsDirUri}/`;
   const marker = `/${ASSETS_FOLDER}/`;
   const fix = (uri: string) => {
+    if (uri.startsWith('data:')) return uri; // image intégrée (aperçu web) : rien à rattacher
     const at = uri.lastIndexOf(marker);
     return at < 0 ? uri : base + uri.slice(at + marker.length);
   };

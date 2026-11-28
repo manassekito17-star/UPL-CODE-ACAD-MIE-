@@ -89,7 +89,9 @@ export function DocTabs() {
   const selectedId = useEditorUiStore((s) => s.selectedLayerId);
   const save = useSaveStatus(document.id);
   const layer = selectedId ? findLayer(document, selectedId) : undefined;
-  const title = `${document.name} @ ${zoom ?? '…'}% (${layer?.name ?? 'Arrière-plan'}, RVB/8)`;
+  // Calque actif ; à défaut l'arrière-plan, qu'un document transparent n'a pas.
+  const layerName = layer?.name ?? (document.background === 'transparent' ? null : 'Arrière-plan');
+  const title = `${document.name} @ ${zoom ?? '…'}% (${layerName ? `${layerName}, ` : ''}RVB/8)`;
   const ids = open.includes(document.id) ? open : [...open, document.id];
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={styles.tabsContent} testID="doc-tabs">

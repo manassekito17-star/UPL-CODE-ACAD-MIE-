@@ -36,7 +36,7 @@ sous la marque ZENTECH DESIGN, sans ressource ni code d'Adobe.
 | C | Exporter sous : aperçu, largeur / hauteur / %, résolution écrite dans le fichier, WebP, taille estimée, emplacement affiché, partage | **Livré** |
 | D | Raccourcis clavier (web, puis module natif Android / iOS) et commandes tactiles équivalentes | **Livré** (web et Android ; iOS : module présent, capture à faire sur Mac) |
 | E | Téléphone : menus complets en tiroir, panneaux en tiroirs ; grille et repères ; réarrangement des panneaux | **Livré** (réarrangement par menu, sans glisser-déposer) |
-| F | Les 6 parcours de validation demandés, automatisés (Jest + navigateur) | Au fil des lots |
+| F | Les 6 parcours de validation demandés, automatisés (Jest + navigateur) | **Livré** : voir VALIDATION.md (appareils réels non testés) |
 
 ## Lot E — livré
 

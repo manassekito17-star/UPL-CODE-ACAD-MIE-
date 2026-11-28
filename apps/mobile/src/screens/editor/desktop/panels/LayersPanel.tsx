@@ -198,13 +198,14 @@ export function LayersPanel() {
             Aucun calque de ce type.
           </WText>
         ) : null}
-        {!filtering ? (
+        {/* Un document créé sur fond transparent n'a pas d'arrière-plan. */}
+        {!filtering && document.background !== 'transparent' ? (
           <View style={styles.row} accessible accessibilityLabel={`Arrière-plan : ${BACKGROUND_LABELS[document.background]}, verrouillé`} testID="layer-background">
             <View style={styles.eye}>
               <Icon name="eye-outline" size={16} color={ws.textDim} />
             </View>
             <View style={styles.rowMain}>
-              <BackgroundSwatch background={document.background} style={styles.thumb} />
+              <BackgroundSwatch background={document.background} color={document.backgroundColor} style={styles.thumb} />
               <WText numberOfLines={1} style={[styles.name, styles.italic]}>
                 Arrière-plan
               </WText>

@@ -95,6 +95,17 @@ describe('espace studio : disposition', () => {
   });
 });
 
+describe('espace studio : document transparent', () => {
+  it('un document créé sur fond transparent n’a pas d’arrière-plan (panneau Calques, onglet)', async () => {
+    docId = useDocumentStore.getState().createDocument({ width: 1000, height: 500, background: 'transparent', name: 'Calque' }).id;
+    await renderRouter('src/app', { initialUrl: `/editor/${docId}` });
+    expect(within(screen.getByTestId('layers-panel')).queryByTestId('layer-background')).toBeNull();
+    expect(screen.getByLabelText('Document Calque @ …% (RVB/8), modifications non enregistrées')).toBeTruthy();
+    await addRectangle();
+    expect(screen.getByLabelText('Document Calque @ …% (Rectangle 1, RVB/8), modifications non enregistrées')).toBeTruthy();
+  });
+});
+
 describe('espace studio : menus', () => {
   it('les commandes prévues sont désactivées et portent leur module', async () => {
     await openStudio();

@@ -5,6 +5,13 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Expérience « bureau », lot F — Validation des six parcours
+
+- Les parcours TEST 1 à 6 exécutés de bout en bout dans le navigateur, en tablette et en téléphone, avec une vraie image importée, un rechargement complet de la page, un fichier `.zdesign` relu et les fichiers PNG, JPEG et WebP vérifiés par Pillow : tous réussis. Rapport : `docs/VALIDATION.md` ; scripts rejouables dans `e2e/`.
+- Corrigé : import d'image dans l'aperçu web (images intégrées en `data:`) ; images d'un `.zdesign` rouvert sur le web perdues au rechargement ; noms des images intégrées dans l'archive ; un document à fond transparent n'affiche plus de ligne « Arrière-plan » (panneau Calques, titre de l'onglet).
+- Non vérifié : appareils réels Android et iOS.
+- Tests : 379 (376 avant).
+
 ### Expérience « bureau », lot E — Téléphone, repères et grille, espaces de travail
 
 - **Téléphone** : bouton « Menus » dans la barre supérieure ; tiroir à gauche avec les mêmes menus que la tablette (Fichier, Édition, Image, Calque, Texte, Sélection, Filtre, Affichage, Aide) en sections dépliables, entrées de 48 points ; les commandes propres à la tablette (Règles, mode plein écran, colonnes de panneaux) n'y figurent pas. « Fenêtre » ouvre en feuille les panneaux Calques, Propriétés, Couleur, Nuancier, Historique et Navigateur (les quatre derniers sont ceux du dock de la tablette, maintenant accessibles au téléphone).

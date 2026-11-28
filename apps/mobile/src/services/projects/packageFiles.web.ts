@@ -1,14 +1,26 @@
 /**
  * Sur le web (aperçu) : téléchargement à l'enregistrement, sélecteur de
- * fichier du navigateur à l'ouverture. Pas d'images importées.
+ * fichier du navigateur à l'ouverture. Les images sont des URI `data:`
+ * (voir services/imageImportDeps.web.ts) : lues et écrites sans fichier.
  */
+
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+
 export const packageFiles = {
-  readAsset(_uri: string): Uint8Array {
-    throw new Error('Images non disponibles sur le web.');
+  readAsset(uri: string): Uint8Array {
+    const match = /^data:[^;,]*;base64,(.*)$/.exec(uri);
+    if (!match) throw new Error('Image introuvable dans cet aperçu web.');
+    const binary = atob(match[1] as string);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
   },
-  writeAsset(_packagePath: string, bytes: Uint8Array): string {
-    const blob = new Blob([bytes as BlobPart]);
-    return URL.createObjectURL(blob);
+  writeAsset(packagePath: string, bytes: Uint8Array): string {
+    // URI durable (une URL blob: ne survivrait pas au rechargement de la page).
+    const ext = /\.([a-z0-9]+)$/i.exec(packagePath)?.[1]?.toLowerCase() ?? '';
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return `data:${MIME[ext] ?? 'application/octet-stream'};base64,${btoa(binary)}`;
   },
   async saveToFolder(fileName: string, bytes: Uint8Array): Promise<{ uri: string; name: string } | null> {
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }));

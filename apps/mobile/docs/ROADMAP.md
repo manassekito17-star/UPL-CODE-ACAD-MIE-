@@ -32,5 +32,5 @@ phases 6 à 9 ci-dessus correspondent aux modules M2 (historique), M3
 | Bureau C | Exporter sous : PNG, JPEG, WebP, aperçu, taille, résolution écrite, taille du fichier, emplacement | Livré et validé |
 | Bureau D | Raccourcis clavier (web, Android ; iOS à faire sur Mac), aide, raccourcis dans les menus | Livré et validé |
 | Bureau E | Téléphone (menus en tiroir, panneaux en feuilles), grille, repères, magnétisme, panneaux réarrangeables, espaces de travail | **Livré, en attente de validation** |
-| Bureau F | Validation finale des 6 parcours | À faire |
+| Bureau F | Validation finale des 6 parcours (VALIDATION.md) | **Livré, en attente de validation** |
 | M5 à M19 | Voir le plan | À faire |
