@@ -262,11 +262,17 @@ export function LarpStudio() {
     (module: string, line: number) => {
       const d = docOfModule(module);
       if (!d) return;
+      // Module déjà affiché : le curseur va tout de suite à la ligne (un déplacement retardé
+      // pouvait tomber au milieu d'une frappe et insérer le texte au mauvais endroit).
+      if (d.kind === "pseudo" && d.id === currentId && editor.current) {
+        editor.current.goto(line);
+        return;
+      }
       setCurrentId(d.id);
       if (d.kind === "pseudo") setTimeout(() => editor.current?.goto(line), 30);
       else setSelectedNode(nodeForLine(docSource(d), line) ?? null);
     },
-    [docOfModule],
+    [docOfModule, currentId],
   );
 
   const flush = () => {

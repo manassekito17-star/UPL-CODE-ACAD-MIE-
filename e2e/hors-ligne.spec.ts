@@ -211,7 +211,7 @@ test("tableau de bord : « Garder les éditeurs sur cet appareil », puis édite
   await context.setOffline(true);
   // Page qui demande Internet : la page « Pas de connexion » propose les éditeurs gardés.
   await page.goto("/formations");
-  await expect(page.getByText("Ces éditeurs fonctionnent sans connexion")).toBeVisible();
+  await expect(page.getByTestId("page-hors-ligne")).toContainText("Éditeurs disponibles sans Internet");
   // « Mes fichiers sauvegardés » : le programme s'ouvre sans Internet, avec son contenu.
   const fichiers = page.getByTestId("fichiers-hors-ligne");
   await expect(fichiers.getByRole("link", { name: new RegExp(titre) })).toBeVisible();
