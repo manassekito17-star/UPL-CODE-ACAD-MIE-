@@ -1,0 +1,53 @@
+// Application Android ZENTECH : « Trusted Web Activity » qui ouvre le site en plein écran
+// (sans barre d'adresse), avec Chrome. Même site, mêmes comptes, mêmes mises à jour.
+plugins {
+    id "com.android.application"
+}
+
+def siteHost = "zenora-technologie.vercel.app"
+
+android {
+    namespace "com.zentech.academie"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.zentech.academie"
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0"
+        manifestPlaceholders = [hostName: siteHost, launchUrl: "https://" + siteHost + "/reprendre"]
+        resValue "string", "app_name", "ZENTECH"
+        resValue "string", "provider_authority", "com.zentech.academie.fileprovider"
+        resValue "string", "asset_statements", '[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "web", "site": "https://' + siteHost + '"}}]'
+    }
+
+    // Clé de signature : jamais dans le dépôt. Fournie au moment de la construction :
+    //   ZENTECH_KEYSTORE, ZENTECH_KEYSTORE_PASSWORD, ZENTECH_KEY_ALIAS (variables d'environnement).
+    signingConfigs {
+        release {
+            def ks = System.getenv("ZENTECH_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("ZENTECH_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ZENTECH_KEY_ALIAS") ?: "zentech"
+                keyPassword System.getenv("ZENTECH_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            if (System.getenv("ZENTECH_KEYSTORE")) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
+}

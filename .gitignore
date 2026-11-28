@@ -44,3 +44,6 @@ next-env.d.ts
 /playwright-report/
 /supabase/.temp/
 e2e/.auth/
+
+# Fichiers Android livrés (clé de signature : jamais dans le dépôt)
+/livraison-play-store/
