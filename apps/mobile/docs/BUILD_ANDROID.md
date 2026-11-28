@@ -77,7 +77,7 @@ simultanées ont provoqué l'arrêt de `clang++` par manque de mémoire. Remède
   `VIBRATE`, `ACCESS_LOCAL_NETWORK`. `CAMERA` et `RECORD_AUDIO` sont bien absentes.
 - Phase 2 (après ajout de `expo-font`, `expo-asset`, `@expo/vector-icons`) :
   `assembleDebug` arm64-v8a **BUILD SUCCESSFUL** (7 min 36 s), aucune
-  permission supplémentaire. Étiquette de l'application : « ZENTECH DESIGN »,
+  permission supplémentaire. Étiquette de l'application : « ZENORA DESIGN »,
   schéma de liens `zentechdesign://` (vérifiés dans le projet généré).
 - Phase 5 (ajout d'`expo-image-manipulator`) : `assembleDebug` arm64-v8a
   **BUILD SUCCESSFUL** (6 min 43 s), aucune permission supplémentaire ;

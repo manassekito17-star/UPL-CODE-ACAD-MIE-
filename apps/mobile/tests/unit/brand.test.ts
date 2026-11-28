@@ -3,7 +3,7 @@ import { APP_NAME } from '@/constants/app';
 
 describe('nom commercial', () => {
   it('est identique dans le code et dans la configuration native', () => {
-    expect(APP_NAME).toBe('ZENTECH DESIGN');
+    expect(APP_NAME).toBe('ZENORA DESIGN');
     expect(appJson.expo.name).toBe(APP_NAME);
     expect(appJson.expo.slug).toBe('zentech-design');
   });

@@ -65,7 +65,7 @@ export function buildPackage(doc: GraphicDocument, readFile: (uri: string) => Ui
   };
   const relative = mapAssets(doc, pathOf);
   files['manifest.json'] = strToU8(
-    JSON.stringify({ kind: PACKAGE_KIND, packageVersion: PACKAGE_VERSION, formatVersion: DOCUMENT_FORMAT_VERSION, application: 'ZENTECH DESIGN', savedAt: doc.updatedAt }),
+    JSON.stringify({ kind: PACKAGE_KIND, packageVersion: PACKAGE_VERSION, formatVersion: DOCUMENT_FORMAT_VERSION, application: 'ZENORA DESIGN', savedAt: doc.updatedAt }),
   );
   files['document.json'] = strToU8(serializeDocument(relative));
   if (thumbnail && thumbnail.length > 0) files['thumbnail.png'] = [thumbnail, { level: 0 }];
@@ -91,18 +91,18 @@ export function readPackage(bytes: Uint8Array): ReadPackageResult {
       },
     });
   } catch (e) {
-    return { ok: false, message: e instanceof Error && e.message === 'trop volumineux' ? 'Fichier trop volumineux pour être ouvert.' : 'Ce fichier n’est pas un projet ZENTECH DESIGN (archive illisible).' };
+    return { ok: false, message: e instanceof Error && e.message === 'trop volumineux' ? 'Fichier trop volumineux pour être ouvert.' : 'Ce fichier n’est pas un projet ZENORA DESIGN (archive illisible).' };
   }
   const manifestBytes = entries['manifest.json'];
   const documentBytes = entries['document.json'];
-  if (!manifestBytes || !documentBytes) return { ok: false, message: 'Ce fichier n’est pas un projet ZENTECH DESIGN (manifeste absent).' };
+  if (!manifestBytes || !documentBytes) return { ok: false, message: 'Ce fichier n’est pas un projet ZENORA DESIGN (manifeste absent).' };
   let manifest: Record<string, unknown>;
   try {
     manifest = JSON.parse(strFromU8(manifestBytes));
   } catch {
     return { ok: false, message: 'Manifeste du projet illisible.' };
   }
-  if (manifest.kind !== PACKAGE_KIND) return { ok: false, message: 'Ce fichier n’est pas un projet ZENTECH DESIGN.' };
+  if (manifest.kind !== PACKAGE_KIND) return { ok: false, message: 'Ce fichier n’est pas un projet ZENORA DESIGN.' };
   if (typeof manifest.packageVersion !== 'number' || manifest.packageVersion > PACKAGE_VERSION) {
     return { ok: false, message: 'Fichier créé par une version plus récente de l’application. Mettez l’application à jour pour l’ouvrir.' };
   }

@@ -5,6 +5,12 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Nouveau nom : ZENORA DESIGN
+
+- L'application s'appelle désormais **ZENORA DESIGN** (auparavant ZENTECH DESIGN) : nom de l'application (`expo.name`), écrans, menus, fenêtres, application web installable (manifeste, page d'installation), documentation.
+- Inchangés, pour garder la compatibilité des projets déjà créés : identifiants techniques (format `zentech-design/project`, base `zentech-design.db`, extension `.zdesign`, module natif `zentech-keyboard`, slug et schéma d'URL).
+- Le projet Android (`android/`, généré) reprendra le nom à la prochaine génération (`npx expo prebuild`).
+
 ### Expérience « bureau », lot F — Validation des six parcours
 
 - Les parcours TEST 1 à 6 exécutés de bout en bout dans le navigateur, en tablette et en téléphone, avec une vraie image importée, un rechargement complet de la page, un fichier `.zdesign` relu et les fichiers PNG, JPEG et WebP vérifiés par Pillow : tous réussis. Rapport : `docs/VALIDATION.md` ; scripts rejouables dans `e2e/`.

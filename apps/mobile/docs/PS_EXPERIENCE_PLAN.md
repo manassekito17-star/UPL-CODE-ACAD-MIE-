@@ -2,7 +2,7 @@
 
 Demande du 27/11/2026 : retrouver les parcours de Photoshop Desktop (accueil,
 Nouveau document, éditeur, Enregistrer sous, Exporter sous, raccourcis),
-sous la marque ZENTECH DESIGN, sans ressource ni code d'Adobe.
+sous la marque ZENORA DESIGN, sans ressource ni code d'Adobe.
 
 ## Audit (état au 28/11/2026, avant le lot A)
 

@@ -22,7 +22,7 @@ export function MenuBar() {
 
   return (
     <View style={styles.bar} accessibilityRole="menubar" testID="menu-bar">
-      <View style={styles.brand} accessible accessibilityLabel="ZENTECH DESIGN">
+      <View style={styles.brand} accessible accessibilityLabel="ZENORA DESIGN">
         <View style={[styles.plate, { left: 0, top: 6, backgroundColor: '#4A4A4A' }]} />
         <View style={[styles.plate, { left: 3, top: 3, backgroundColor: '#1F68E0' }]} />
         <View style={[styles.plate, { left: 6, top: 0, backgroundColor: ws.accent }]} />

@@ -8,7 +8,7 @@ Pod::Spec.new do |s|
   s.summary        = package['description']
   s.description    = package['description']
   s.license        = 'UNLICENSED'
-  s.author         = 'ZENTECH DESIGN'
+  s.author         = 'ZENORA DESIGN'
   s.homepage       = 'https://example.invalid/zentech-keyboard'
   s.platforms      = {
     :ios => '16.4'

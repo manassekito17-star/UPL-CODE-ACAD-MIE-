@@ -87,7 +87,7 @@ function SaveAsDialog() {
       <View accessibilityRole="radiogroup" accessibilityLabel="Emplacement" style={styles.targets}>
         {(
           [
-            ['device', 'cellphone', 'Sur cet appareil', 'Dans ZENTECH DESIGN : projets récents, enregistrement rapide'],
+            ['device', 'cellphone', 'Sur cet appareil', 'Dans ZENORA DESIGN : projets récents, enregistrement rapide'],
             ['folder', 'folder-outline', 'Dans un dossier…', `Fichier .${PACKAGE_EXTENSION} dans le dossier de votre choix`],
           ] as const
         ).map(([value, icon, label, hint]) => (
@@ -111,7 +111,7 @@ function SaveAsDialog() {
         ))}
       </View>
       <WText dim style={styles.small}>
-        Format : ZENTECH DESIGN (.{PACKAGE_EXTENSION}) — calques, textes éditables, transformations, propriétés, images d’origine. Pour une image PNG, JPEG ou WebP : Fichier › Exporter.
+        Format : ZENORA DESIGN (.{PACKAGE_EXTENSION}) — calques, textes éditables, transformations, propriétés, images d’origine. Pour une image PNG, JPEG ou WebP : Fichier › Exporter.
       </WText>
       {error ? (
         <WText style={styles.error} accessibilityRole="alert" testID="save-as-error">

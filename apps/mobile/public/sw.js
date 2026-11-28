@@ -1,11 +1,11 @@
 /*
- * Service worker de ZENTECH DESIGN (version web installable).
+ * Service worker de ZENORA DESIGN (version web installable).
  * - Pages : réseau d'abord (toujours la dernière version), cache si hors ligne.
  * - Fichiers statiques (code, polices, moteur graphique, icônes) : leurs noms
  *   changent à chaque version ; servis depuis le cache une fois téléchargés.
  * Aucun projet n'est envoyé : les projets restent dans le stockage du navigateur.
  */
-const VERSION = 'zentech-v1';
+const VERSION = 'zenora-v1';
 const SHELL = ['/', '/installer/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {

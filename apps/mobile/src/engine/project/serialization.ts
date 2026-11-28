@@ -4,7 +4,7 @@ import { GUIDE_POSITION_LIMIT, MAX_GUIDES, type Guide } from '@/engine/guides';
 import type { ImageAsset, Layer, ShapeKind, TextAlignment } from '@/engine/layers/types';
 
 /**
- * Format de projet ZENTECH DESIGN : JSON versionné.
+ * Format de projet ZENORA DESIGN : JSON versionné.
  *
  * { "kind": "zentech-design/project", "formatVersion": 1, "document": { … } }
  *
@@ -170,7 +170,7 @@ export function parseProject(json: string): ParseResult {
   } catch {
     return { ok: false, message: 'Fichier de projet illisible (JSON invalide).' };
   }
-  if (!isObject(data) || data.kind !== PROJECT_KIND) return { ok: false, message: 'Ce fichier n’est pas un projet ZENTECH DESIGN.' };
+  if (!isObject(data) || data.kind !== PROJECT_KIND) return { ok: false, message: 'Ce fichier n’est pas un projet ZENORA DESIGN.' };
   const version = data.formatVersion;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { ok: false, message: 'Version de format invalide.' };
   if (version > DOCUMENT_FORMAT_VERSION) {

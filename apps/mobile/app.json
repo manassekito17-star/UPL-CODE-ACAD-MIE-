@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "ZENTECH DESIGN",
+    "name": "ZENORA DESIGN",
     "slug": "zentech-design",
     "version": "0.1.0",
     "scheme": "zentechdesign",
@@ -12,7 +12,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.studiographic.dev",
       "infoPlist": {
-        "NSPhotoLibraryAddUsageDescription": "ZENTECH DESIGN enregistre dans Photos uniquement les images que vous choisissez d’exporter."
+        "NSPhotoLibraryAddUsageDescription": "ZENORA DESIGN enregistre dans Photos uniquement les images que vous choisissez d’exporter."
       }
     },
     "android": {
@@ -39,7 +39,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "ZENTECH DESIGN accède à vos photos uniquement pour les importer dans vos projets. Rien n'est envoyé sur Internet.",
+          "photosPermission": "ZENORA DESIGN accède à vos photos uniquement pour les importer dans vos projets. Rien n'est envoyé sur Internet.",
           "cameraPermission": false,
           "microphonePermission": false
         }

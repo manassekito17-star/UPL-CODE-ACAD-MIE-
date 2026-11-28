@@ -10,7 +10,7 @@ export interface LogoProps {
 }
 
 /**
- * Logo ZENTECH DESIGN : trois plaques décalées évoquant une pile de calques.
+ * Logo ZENORA DESIGN : trois plaques décalées évoquant une pile de calques.
  * Dessiné avec de simples vues pour ne dépendre d'aucun fichier image.
  */
 export function Logo({ size = 44, showName = true }: LogoProps) {

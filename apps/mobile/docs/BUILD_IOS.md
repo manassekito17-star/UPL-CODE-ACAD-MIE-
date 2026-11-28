@@ -39,7 +39,7 @@ npx eas-cli@latest build --profile development --platform ios
 - **Compilation native iOS non testée** : l'environnement de la phase 1 est
   un conteneur Linux, sans Xcode. À faire sur un Mac ou via EAS Build.
 - Identifiant de bundle provisoire : `app.studiographic.dev`. À remplacer par
-  l'identifiant définitif de ZENTECH DESIGN avant la première publication.
+  l'identifiant définitif de ZENORA DESIGN avant la première publication.
 
 ## Module local `zentech-keyboard` (lot D)
 

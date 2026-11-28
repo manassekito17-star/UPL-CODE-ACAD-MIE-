@@ -1,13 +1,13 @@
-# ZENTECH DESIGN — plan « Studio Pro »
+# ZENORA DESIGN — plan « Studio Pro »
 
-Objectif : faire de ZENTECH DESIGN un studio graphique professionnel, avec
+Objectif : faire de ZENORA DESIGN un studio graphique professionnel, avec
 l'organisation et la profondeur d'un logiciel de retouche de bureau (menus,
 barre d'options, outils à gauche, panneaux à droite), adapté au téléphone,
 à la tablette et au grand écran. Identité propre : aucune marque ni copie
 d'un autre logiciel.
 
 Rédigé le 26/11/2026, après la phase 5. Maquette interactive : page
-« ZENTECH DESIGN Studio Pro » (lien transmis dans la conversation).
+« ZENORA DESIGN Studio Pro » (lien transmis dans la conversation).
 
 ## 1. Audit
 

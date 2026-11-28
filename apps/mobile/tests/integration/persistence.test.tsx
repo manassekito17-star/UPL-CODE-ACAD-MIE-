@@ -252,7 +252,7 @@ describe('parcours d’enregistrement (lot B)', () => {
     folderModule.__setNextPick('content://dossier/photo.zdesign');
     await renderRouter('src/app', { initialUrl: '/' });
     await fireEvent.press(screen.getByRole('button', { name: 'Ouvrir' }));
-    expect(await screen.findByText(/Ouverture impossible : Ce fichier n’est pas un projet ZENTECH DESIGN/)).toBeTruthy();
+    expect(await screen.findByText(/Ouverture impossible : Ce fichier n’est pas un projet ZENORA DESIGN/)).toBeTruthy();
   });
 
   it('sauvegarde automatique (préférence) : un projet enregistré et modifié l’est après le délai choisi', async () => {

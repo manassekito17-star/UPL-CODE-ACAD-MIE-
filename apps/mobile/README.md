@@ -1,10 +1,10 @@
-# ZENTECH DESIGN
+# ZENORA DESIGN
 
 Studio graphique mobile professionnel pour **Android** et **iOS** : documents
 multicalques, images, textes, formes, transformations tactiles, historique,
 sauvegarde locale et export PNG. Gratuit, hors ligne, sans compte.
 
-> Nom commercial : **ZENTECH DESIGN**. Nom technique du paquet : `studio-graphic`.
+> Nom commercial : **ZENORA DESIGN**. Nom technique du paquet : `studio-graphic`.
 > L'identifiant d'application `app.studiographic.dev` reste provisoire (à fixer
 > avant toute publication sur les stores).
 

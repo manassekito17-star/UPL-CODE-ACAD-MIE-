@@ -10,7 +10,7 @@ import { DocumentThumbnail } from './DocumentThumbnail';
 import { BACKGROUND_LABELS, formatDimensions } from './labels';
 
 /** Format du projet tel qu'il est enregistré (format natif de l'application). */
-export const PROJECT_FORMAT_LABEL = 'Projet ZENTECH';
+export const PROJECT_FORMAT_LABEL = 'Projet ZENORA';
 
 /** Fiche « Informations du document » (accueil et Fichier › Informations). */
 export function ProjectInfo({ doc, onClose }: { doc: GraphicDocument; onClose: () => void }) {

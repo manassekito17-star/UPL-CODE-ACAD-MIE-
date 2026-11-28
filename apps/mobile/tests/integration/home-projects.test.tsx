@@ -34,7 +34,7 @@ describe('accueil', () => {
     add('Récent', 1080, 1920);
     await renderRouter(appDir, { initialUrl: '/' });
     expect(names()).toEqual(['Récent', 'Ancien']);
-    expect(screen.getByText('1080 × 1920 px · Projet ZENTECH')).toBeTruthy();
+    expect(screen.getByText('1080 × 1920 px · Projet ZENORA')).toBeTruthy();
     expect(screen.getAllByText('Modifié à l’instant')).toHaveLength(2);
   });
 

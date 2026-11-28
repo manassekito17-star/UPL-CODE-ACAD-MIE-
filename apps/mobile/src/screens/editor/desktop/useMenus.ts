@@ -331,7 +331,7 @@ export function useMenus(): MenuDef[] {
     {
       title: 'Aide',
       entries: [
-        { type: 'item', label: 'À propos de ZENTECH DESIGN', onPress: () => router.push('/settings') },
+        { type: 'item', label: 'À propos de ZENORA DESIGN', onPress: () => router.push('/settings') },
         { type: 'item', label: 'Raccourcis clavier…', icon: 'keyboard-outline', right: k('help.shortcuts'), onPress: () => useShortcutHelp.getState().setOpen(true) },
         planned('Guide des outils', 'M1 (suite)'),
       ],
