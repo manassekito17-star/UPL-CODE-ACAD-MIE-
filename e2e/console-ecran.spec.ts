@@ -37,7 +37,7 @@ test("ZENTECH Algo sur téléphone : écran Console, saisie, fin de programme, r
 
 test("ZENTECH IDE sur téléphone : écran Console avec fin de programme", async ({ browser }) => {
   const { context, page } = await phone(browser);
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   // Fichier JavaScript du projet de départ, ouvert avec Ctrl+P.
   await page.keyboard.press("Control+p");

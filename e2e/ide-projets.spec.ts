@@ -43,7 +43,7 @@ async function previewFrame(page: Page): Promise<Frame> {
 
 test("site web réel (restaurant) : plusieurs fichiers, aperçu interactif, localStorage, formulaires, F12 et Ctrl+P", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   await setModel(page, "index.html", fixture("restaurant.html"));
   await quickOpen(page, "style", "css/style.css");
@@ -115,7 +115,7 @@ test("site web réel (restaurant) : plusieurs fichiers, aperçu interactif, loca
 });
 
 test("application console réelle (JavaScript) : classes, console.table, prompt, erreur à la bonne ligne", async ({ page }) => {
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   await newFile(page, "stock.js", fixture("stock.js"));
   await page.getByRole("tab", { name: "Console" }).click();

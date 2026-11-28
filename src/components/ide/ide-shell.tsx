@@ -45,7 +45,7 @@ import { MenuBar, type MenuDef } from "./menu-bar";
 import { MobileKeys, type KeyAction } from "./mobile-keys";
 import { OfflineDialog, type InstallPromptEvent } from "./offline-dialog";
 import { Icon, type IconName } from "./icons";
-import { useProject, type IdeProject, type SaveStatus } from "./use-project";
+import { projectKeyOf, useProject, type IdeProject, type SaveStatus } from "./use-project";
 import { ConsoleScreen, EndOfProgram, isNarrowScreen } from "@/components/editor/console-screen";
 import { FixDialog } from "@/components/editor/fix-dialog";
 import { HistoryDialog } from "@/components/editor/history-dialog";
@@ -171,14 +171,14 @@ const SAFE_AREA = {
   paddingRight: "env(safe-area-inset-right)",
 } as const;
 
-export function IdeShell({ initial, loggedIn, userName }: { initial: IdeProject; loggedIn: boolean; userName: string | null }) {
+export function IdeShell({ initial, loggedIn, userName, openFirst, onChangeLanguage }: { initial: IdeProject; loggedIn: boolean; userName: string | null; openFirst?: string; onChangeLanguage?: () => void }) {
   const router = useRouter();
   const [settings, changeSettings] = useSettings();
   const { project, setProject, update, save, status, conflict, acceptServer, isDirty, log, addLog } = useProject({ initial, loggedIn, autosave: settings.autosave });
-  const projectKey = project.id ?? "local";
+  const projectKey = projectKeyOf(project);
   const snapshot: ProjectSnapshot = useMemo(() => ({ files: project.files, folders: project.folders }), [project.files, project.folders]);
 
-  const firstFile = initial.files.find((f) => f.path === "index.html") ?? initial.files.find((f) => /^(main|Main)\./.test(basename(f.path))) ?? initial.files[0];
+  const firstFile = initial.files.find((f) => f.path === openFirst) ?? initial.files.find((f) => f.path === "index.html") ?? initial.files.find((f) => /^(main|Main)\./.test(basename(f.path))) ?? initial.files[0];
   const [groups, setGroups] = useState<Group[]>([{ tabs: firstFile ? [firstFile.path] : [], active: firstFile?.path ?? null }]);
   const [focusedGroup, setFocusedGroup] = useState(0);
   const [side, setSide] = useState<SideView | null>("explorateur");
@@ -806,6 +806,16 @@ export function IdeShell({ initial, loggedIn, userName }: { initial: IdeProject;
     return () => clearTimeout(t);
   }, [right, refreshPreview]);
 
+  // Téléphone : l'aperçu web occupe tout l'écran ; il se ferme quand on ouvre un fichier
+  // qui n'est pas une page (Python, C…), pour voir son code et non la page HTML.
+  useEffect(() => {
+    if (right === "apercu" && activePath && !activePreviewable && runnable && isNarrowScreen()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRight(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePath]);
+
   const run = async () => {
     if (!activePath) return;
     if (!runnable) {
@@ -907,7 +917,7 @@ export function IdeShell({ initial, loggedIn, userName }: { initial: IdeProject;
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return notify(data.error ?? "Création impossible.");
     try {
-      localStorage.removeItem("upl:ide:brouillon:local");
+      localStorage.removeItem(`upl:ide:brouillon:${projectKey}`);
     } catch {
       /* ignoré */
     }
@@ -965,6 +975,7 @@ export function IdeShell({ initial, loggedIn, userName }: { initial: IdeProject;
         { label: "Nouveau fichier…", onClick: () => newEntry("nouveau-fichier") },
         { label: "Nouveau dossier…", onClick: () => newEntry("nouveau-dossier") },
         "separateur",
+        ...(onChangeLanguage ? [{ label: "Changer de langage (Python, site web…)…", onClick: onChangeLanguage }] : []),
         { label: "Ouvrir un projet…", onClick: () => setSide("projets") },
         { label: "Importer des fichiers ou un ZIP…", onClick: explorerActions.importFiles },
         { label: "Importer un dossier…", onClick: explorerActions.importFolder },
@@ -1135,6 +1146,11 @@ export function IdeShell({ initial, loggedIn, userName }: { initial: IdeProject;
         <MenuBar menus={menus} />
         <div className="flex min-w-0 flex-1 items-center justify-center gap-1 truncate px-2 text-xs text-[var(--ide-muted)]">
           {activePath && <span className="hidden truncate lg:inline">{basename(activePath)} —</span>}
+          {onChangeLanguage && (
+            <button type="button" onClick={onChangeLanguage} className="shrink-0 rounded-sm border border-[var(--ide-border)] px-1.5 py-0.5 text-[11px] text-[var(--ide-text)] hover:bg-[var(--ide-hover)]" title="Changer de langage" data-testid="ide-changer-langage">
+              Langage ▾
+            </button>
+          )}
           <button type="button" onClick={renameProject} className="max-w-[40vw] truncate rounded-sm px-1 py-0.5 text-[var(--ide-text)] hover:bg-[var(--ide-hover)]" title="Renommer le projet" data-testid="ide-nom-projet">
             {project.name}
           </button>

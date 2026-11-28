@@ -18,7 +18,7 @@ async function newFile(page: Page, name: string, content: string) {
 
 test("préparation puis utilisation sans Internet : éditeur, JavaScript, pseudocode, aperçu ; C refusé avec explication", async ({ page, context }) => {
   test.setTimeout(180_000);
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   await page.evaluate(() => navigator.serviceWorker.ready);
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/ide.webmanifest");
@@ -211,7 +211,7 @@ test("tableau de bord : « Garder les éditeurs sur cet appareil », puis édite
   await context.setOffline(true);
   // Page qui demande Internet : la page « Pas de connexion » propose les éditeurs gardés.
   await page.goto("/formations");
-  await expect(page.getByText("Ces éditeurs fonctionnent sans connexion")).toBeVisible();
+  await expect(page.getByTestId("page-hors-ligne")).toContainText("Éditeurs disponibles sans Internet");
   // « Mes fichiers sauvegardés » : le programme s'ouvre sans Internet, avec son contenu.
   const fichiers = page.getByTestId("fichiers-hors-ligne");
   await expect(fichiers.getByRole("link", { name: new RegExp(titre) })).toBeVisible();

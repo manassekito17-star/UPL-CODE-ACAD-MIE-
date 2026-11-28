@@ -4,9 +4,56 @@
 // Utilisé quand le service d'exécution serveur n'est pas configuré, ou sans compte.
 const PYODIDE_URL = "https://cdn.jsdelivr.net/npm/pyodide@314.0.7/";
 
+// Gros fichiers téléchargés la première fois (tailles une fois décompressés) : la progression est affichée.
+const BIG_FILES = [
+  ["pyodide.asm.wasm", 9_598_218],
+  ["python_stdlib.zip", 2_545_637],
+];
+const mo = (n) => (n / 1_000_000).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+
+/**
+ * Télécharge d'abord les gros fichiers en affichant la progression (« 42 % ») ; ils restent ensuite
+ * dans le cache (service worker / navigateur) et Pyodide les relit aussitôt.
+ */
+async function prefetch() {
+  const total = BIG_FILES.reduce((n, [, size]) => n + size, 0);
+  const done = BIG_FILES.map(() => 0);
+  let last = 0;
+  const report = () => {
+    const now = Date.now();
+    if (now - last < 400) return;
+    last = now;
+    const got = Math.min(total, done.reduce((a, b) => a + b, 0));
+    self.postMessage({ type: "statut", progression: true, message: `Téléchargement de Python : ${Math.floor((got / total) * 100)} % (${mo(got)} / ${mo(total)} Mo) — la première fois seulement.` });
+  };
+  await Promise.all(
+    BIG_FILES.map(async ([name], i) => {
+      const res = await fetch(PYODIDE_URL + name);
+      if (!res.ok || !res.body) throw new Error(`${name} : ${res.status}`);
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done: end, value } = await reader.read();
+        if (end) break;
+        done[i] += value.byteLength;
+        report();
+      }
+    }),
+  );
+}
+
 let pyodidePromise = null;
 function getPyodide() {
-  pyodidePromise ??= import(`${PYODIDE_URL}pyodide.mjs`).then((m) => m.loadPyodide({ indexURL: PYODIDE_URL }));
+  pyodidePromise ??= prefetch()
+    .catch(() => undefined) // Pyodide réessaiera lui-même et donnera l'erreur exacte.
+    .then(() => {
+      self.postMessage({ type: "statut", progression: true, message: "Démarrage de Python…" });
+      return import(`${PYODIDE_URL}pyodide.mjs`);
+    })
+    .then((m) => m.loadPyodide({ indexURL: PYODIDE_URL }))
+    .then((py) => {
+      self.postMessage({ type: "pret" });
+      return py;
+    });
   return pyodidePromise;
 }
 

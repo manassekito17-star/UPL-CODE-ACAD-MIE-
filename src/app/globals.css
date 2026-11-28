@@ -139,3 +139,9 @@ html.upl-plein-ecran [data-testid="editeur-algo"],
 html.upl-plein-ecran [data-plein-ecran] {
   visibility: visible;
 }
+
+/* Barre de chargement de page (src/components/layout/nav-progress.tsx). */
+@keyframes chargement {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}

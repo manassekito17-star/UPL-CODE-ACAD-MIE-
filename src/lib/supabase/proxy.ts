@@ -29,7 +29,7 @@ const PUBLIC_PATHS = new Set([
   "/reprendre",
   "/sw.js",
 ]);
-const PUBLIC_PREFIXES = ["/auth/", "/api/", "/certificats/", "/workers/", "/icons/", "/opengraph-image", "/twitter-image"];
+const PUBLIC_PREFIXES = ["/.well-known/", "/auth/", "/api/", "/certificats/", "/workers/", "/icons/", "/opengraph-image", "/twitter-image"];
 
 export function isPublicPath(path: string): boolean {
   return PUBLIC_PATHS.has(path) || PUBLIC_PREFIXES.some((p) => path.startsWith(p));

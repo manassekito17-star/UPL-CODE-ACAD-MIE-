@@ -23,6 +23,7 @@ test("sur téléphone : consignes, code et console sont accessibles", async ({ p
 test("sur téléphone : un balayage commencé sur un éditeur fait défiler la page (sans blocage)", async ({ page, context }) => {
   // Éditeur intégré dans une page (démonstration de l'accueil) ; la page Éditeur, elle, est en plein écran.
   await page.goto("/");
+  await page.getByTestId("demo-essayer").click();
   await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
   const cdp = await context.newCDPSession(page);
   const swipe = async (y1: number, y2: number) => {
@@ -111,6 +112,7 @@ test("sur téléphone : un toucher ailleurs efface la sélection (comme Bloc-not
 
 test("sur téléphone : appui long sur l'éditeur → menu Coller / Copier / Couper / Tout (comme les applications)", async ({ page, context }) => {
   await page.goto("/");
+  await page.getByTestId("demo-essayer").click();
   const editor = page.locator(".monaco-editor").first();
   await editor.waitFor({ timeout: 60_000 });
   await editor.scrollIntoViewIfNeeded();

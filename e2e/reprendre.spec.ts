@@ -23,7 +23,7 @@ test("ZENTECH Algo : le code non enregistré est retrouvé, chaque langage garde
 });
 
 test("ZENTECH IDE : onglets, fichier actif et entrées retrouvés", async ({ page }) => {
-  await page.goto("/ide");
+  await page.goto("/ide?langage=web");
   await ready(page);
   await page.keyboard.press("Control+p");
   await page.getByLabel("Rechercher un fichier").fill("script");

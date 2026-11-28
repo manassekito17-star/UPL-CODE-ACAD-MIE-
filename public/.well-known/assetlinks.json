@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.zentech.academie",
+      "sha256_cert_fingerprints": [
+        "A4:91:E2:7E:69:1D:F3:C3:E4:7E:FC:51:AF:3A:D4:37:35:EE:63:19:F0:3D:63:DB:33:12:7D:C5:AE:B0:25:65"
+      ]
+    }
+  }
+]
