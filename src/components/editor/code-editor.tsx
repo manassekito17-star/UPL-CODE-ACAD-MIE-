@@ -8,6 +8,7 @@ import { checkPseudocode } from "@/lib/pseudocode";
 import { emmetCSS, emmetHTML } from "emmet-monaco-es";
 import { letPageScrollOverEditor } from "./page-scroll";
 import { attachTouchEditMenu } from "./touch-edit-menu";
+import { attachTouchSuggest } from "./touch-suggest";
 import { registerKPlus } from "./kplus-language";
 import { registerPseudocode } from "./pseudocode-language";
 
@@ -229,6 +230,8 @@ export function CodeEditor({
         onEditor?.(editor);
         // Appui long : menu Coller / Copier / Couper / Tout (comme dans les applications du téléphone).
         if (touchMenu) attachTouchEditMenu(editor);
+        // Clavier du téléphone : liste des balises / mots dès la première lettre.
+        attachTouchSuggest(editor);
         if (!pageScroll) return;
         // Balayage sur l'éditeur : le code défile, puis la page (sinon la page reste bloquée).
         const stop = letPageScrollOverEditor(editor, { extendOnTap: extendSelectionOnTap });

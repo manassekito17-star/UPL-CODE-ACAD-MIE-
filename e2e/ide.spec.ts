@@ -503,3 +503,28 @@ test.describe("choix du langage sur téléphone", () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { monaco: { editor: { getModels(): Array<{ uri: { toString(): string }; getValue(): string }> } } }).monaco.editor.getModels().find((m) => m.uri.toString().endsWith("/main.py"))?.getValue()), { timeout: 60_000 }).toContain("Bonjour");
   });
 });
+
+test.describe("clavier du téléphone (composition)", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test("taper une lettre propose la liste des balises qui commencent par elle", async ({ page, context, browserName }) => {
+    test.skip(browserName !== "chromium", "Saisie du clavier simulée par CDP");
+    await page.goto("/ide?langage=web");
+    await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
+    await page.evaluate(() => {
+      const ed = (window as unknown as { monaco: { editor: { getEditors(): Array<{ getModel(): { setValue(v: string): void }; setPosition(p: object): void; focus(): void }> } } }).monaco.editor.getEditors()[0];
+      ed.getModel().setValue("<body>\n\n</body>");
+      ed.setPosition({ lineNumber: 2, column: 1 });
+      ed.focus();
+    });
+    const cdp = await context.newCDPSession(page);
+    // Clavier Android / iPhone : le mot est « composé » lettre par lettre.
+    await cdp.send("Input.imeSetComposition", { text: "d", selectionStart: 1, selectionEnd: 1 });
+    await expect(page.locator(".suggest-widget.visible")).toBeVisible();
+    await cdp.send("Input.imeSetComposition", { text: "di", selectionStart: 2, selectionEnd: 2 });
+    const row = page.locator(".suggest-widget.visible .monaco-list-row").filter({ hasText: /^div/ }).first();
+    await expect(row).toBeVisible();
+    await row.tap();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { monaco: { editor: { getEditors(): Array<{ getModel(): { getValue(): string } }> } } }).monaco.editor.getEditors()[0].getModel().getValue())).toContain("<div></div>");
+  });
+});

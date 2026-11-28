@@ -12,6 +12,7 @@ import { FixDialog } from "@/components/editor/fix-dialog";
 import { HistoryDialog } from "@/components/editor/history-dialog";
 import { sqlConsoleText } from "@/components/editor/result-extras";
 import { attachTouchEditMenu } from "@/components/editor/touch-edit-menu";
+import { attachTouchSuggest } from "@/components/editor/touch-suggest";
 import { WebPreview, type PreviewConsoleLine } from "@/components/editor/web-preview";
 import { runProgram } from "@/lib/execution/browser";
 import { buildPreviewDocument } from "@/lib/execution/web-document";
@@ -827,6 +828,8 @@ export function TexteStudio() {
   const onMount = (i: number) => (ed: MonacoEditor, monaco: Monaco) => {
     monacoRef.current = monaco;
     editors.current.set(i, ed);
+    // Clavier du téléphone : liste des suggestions dès la première lettre (si l'autocomplétion est active).
+    attachTouchSuggest(ed, () => settingsRef.current.auto_complete);
     for (const c of cmdRef.current.values()) {
       if (!c.inEditor || !c.kb) continue;
       const key = toMonaco(monaco, c.kb);
