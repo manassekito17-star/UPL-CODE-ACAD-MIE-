@@ -71,6 +71,8 @@ const SLOW_MS = 12_000;
 const CDN_PREFIXES = [
   "https://cdn.jsdelivr.net/npm/monaco-editor@",
   "https://cdn.jsdelivr.net/npm/pyodide@",
+  // Python léger (Skulpt) : première exécution immédiate pendant le téléchargement de Pyodide.
+  "https://cdn.jsdelivr.net/npm/skulpt@",
   // PHP 8.3 (php-wasm, PDO SQLite) et SQLite (sql.js) : moteurs WebAssembly, versions figées.
   "https://cdn.jsdelivr.net/npm/php-wasm@",
   "https://cdn.jsdelivr.net/npm/php-wasm-sqlite@",
