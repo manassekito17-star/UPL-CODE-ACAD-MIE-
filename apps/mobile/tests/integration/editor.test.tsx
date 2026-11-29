@@ -3,6 +3,7 @@ import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testin
 import type { Breakpoint } from '@/hooks/useBreakpoint';
 import { resetDocumentStore, useDocumentStore } from '@/stores/documentStore';
 import { resetEditorUiStore, useEditorUiStore } from '@/stores/editorUiStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 
 // La largeur d'écran est simulée en remplaçant le hook de classe de largeur.
 let mockBreakpoint: Breakpoint = 'compact';
@@ -26,6 +27,8 @@ async function openEditor(breakpoint: Breakpoint) {
 beforeEach(() => {
   resetDocumentStore();
   resetEditorUiStore();
+  // Les tests « petit écran » portent sur l'interface simplifiée ; l'espace studio du téléphone est testé à part.
+  useWorkspaceStore.setState({ phoneInterface: 'simple' });
 });
 
 describe('espace de travail', () => {
@@ -198,6 +201,59 @@ describe('espace de travail', () => {
       expect(item.props.accessibilityState).toMatchObject({ checked: true });
       await fireEvent.press(item);
       expect(screen.getByTestId('sheet-properties')).toBeTruthy();
+    });
+  });
+
+  describe('téléphone : espace studio (par défaut)', () => {
+    beforeEach(() => {
+      useWorkspaceStore.setState({ phoneInterface: 'studio' });
+    });
+
+    it('menus, barre d’options, outils à gauche, colonne de panneaux à droite, sans dock', async () => {
+      await openEditor('compact');
+      expect(screen.getByTestId('phone-studio')).toBeTruthy();
+      for (const id of ['menu-bar', 'options-bar', 'tool-rail', 'doc-tabs', 'document-canvas', 'panel-strip']) {
+        expect(screen.getByTestId(id)).toBeTruthy();
+      }
+      expect(screen.queryByTestId('dock')).toBeNull();
+      expect(screen.queryByTestId('status-bar')).toBeNull();
+      expect(screen.queryByTestId('editor-top-bar')).toBeNull(); // pas la barre de l'interface simplifiée
+      // Tous les panneaux sont dans la colonne, y compris ceux du dock de la tablette.
+      for (const panel of ['color', 'swatches', 'properties', 'layers', 'channels', 'history', 'navigator']) {
+        expect(screen.getByTestId(`strip-${panel}`)).toBeTruthy();
+      }
+    });
+
+    it('un panneau s’ouvre en fenêtre flottante, avec les onglets de son groupe', async () => {
+      await openEditor('compact');
+      await fireEvent.press(screen.getByTestId('strip-layers'));
+      const floating = within(screen.getByTestId('strip-popover'));
+      expect(floating.getByTestId('layers-panel')).toBeTruthy();
+      expect(floating.getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(['Calques', 'Couches', 'Tracés']);
+      expect(floating.getByRole('tab', { name: 'Calques' })).toBeSelected();
+      await fireEvent.press(floating.getByRole('tab', { name: 'Couches' }));
+      expect(within(screen.getByTestId('strip-popover')).getByRole('tab', { name: 'Couches' })).toBeSelected();
+      expect(within(screen.getByTestId('strip-popover')).queryByTestId('layers-panel')).toBeNull();
+    });
+
+    it('les menus agissent ; Affichage › Interface simplifiée bascule et revient', async () => {
+      const doc = await openEditor('compact');
+      await fireEvent.press(screen.getByRole('button', { name: 'Menu Calque' }));
+      await fireEvent.press(within(screen.getByTestId('menu-dropdown')).getByRole('menuitem', { name: 'Texte' }));
+      expect(useDocumentStore.getState().documents[doc.id]?.layers.map((l) => l.type)).toEqual(['text']);
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Menu Affichage' }));
+      await fireEvent.press(within(screen.getByTestId('menu-dropdown')).getByRole('menuitem', { name: 'Interface simplifiée (téléphone)' }));
+      expect(screen.queryByTestId('phone-studio')).toBeNull();
+      expect(screen.getByTestId('editor-top-bar')).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Menus' }));
+      const drawer = within(screen.getByTestId('menu-drawer'));
+      await fireEvent.press(drawer.getByRole('button', { name: 'Menu Affichage' }));
+      const item = drawer.getByRole('menuitem', { name: 'Interface simplifiée (téléphone)' });
+      expect(item.props.accessibilityState).toMatchObject({ checked: true });
+      await fireEvent.press(item);
+      expect(screen.getByTestId('phone-studio')).toBeTruthy();
     });
   });
 

@@ -14,6 +14,8 @@ const WRITE_DELAY_MS = 300;
 
 export interface StoredWorkspaces {
   current: string;
+  /** Interface sur téléphone (absente des réglages anciens : studio). */
+  phoneInterface?: 'studio' | 'simple';
   live: WorkspaceLayout;
   saved: SavedWorkspace[];
 }
@@ -42,11 +44,11 @@ export function parseStoredWorkspaces(json: string | null): StoredWorkspaces | n
     saved.push({ name, layout });
   }
   const current = typeof o.current === 'string' && saved.some((s) => s.name === o.current) ? o.current : DEFAULT_WORKSPACE;
-  return { current, live, saved };
+  return { current, live, saved, phoneInterface: o.phoneInterface === 'simple' ? 'simple' : 'studio' };
 }
 
 export function serializeWorkspaces(s: StoredWorkspaces): string {
-  return JSON.stringify({ format: FORMAT, current: s.current, live: s.live, saved: s.saved });
+  return JSON.stringify({ format: FORMAT, current: s.current, live: s.live, saved: s.saved, phoneInterface: s.phoneInterface ?? 'studio' });
 }
 
 let loading: Promise<void> | null = null;
@@ -57,14 +59,15 @@ export function loadWorkspaces(): Promise<void> {
   loading ??= (async () => {
     try {
       const stored = parseStoredWorkspaces(await getSettingsRepository().get(KEY));
-      if (stored) useWorkspaceStore.setState({ ...stored.live, savedWorkspaces: stored.saved, workspaceName: stored.current });
+      if (stored)
+        useWorkspaceStore.setState({ ...stored.live, savedWorkspaces: stored.saved, workspaceName: stored.current, phoneInterface: stored.phoneInterface ?? 'studio' });
     } catch {
       // Réglages illisibles : on garde la disposition par défaut.
     }
     let timer: ReturnType<typeof setTimeout> | null = null;
     let last = '';
     unsubscribe = useWorkspaceStore.subscribe((s) => {
-      const json = serializeWorkspaces({ current: s.workspaceName, live: layoutOf(s), saved: [...s.savedWorkspaces] });
+      const json = serializeWorkspaces({ current: s.workspaceName, live: layoutOf(s), saved: [...s.savedWorkspaces], phoneInterface: s.phoneInterface });
       if (json === last) return;
       last = json;
       if (timer) clearTimeout(timer);

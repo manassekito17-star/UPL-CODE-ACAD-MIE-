@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText, Button, Icon, IconButton, Screen } from '@/components/ui';
 import { useViewSharedValues, type CanvasController } from '@/engine/canvas';
@@ -8,7 +8,7 @@ import { ExportDialog } from '@/features/export';
 import { commandClose } from '@/features/files/fileCommands';
 import { useThumbnailWriter } from '@/features/projects/useThumbnailWriter';
 import { RenderResourcesProvider } from '@/features/rendering/RenderResourcesProvider';
-import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { usePhoneLayout } from '@/hooks/usePhoneLayout';
 import { useDocumentStore } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
@@ -22,15 +22,12 @@ import { EditorToolbar } from './EditorToolbar';
 import { EditorTopBar, goHome } from './EditorTopBar';
 import { ViewDialogs } from '@/features/guides/ViewDialogs';
 
+import { loadWorkspaces } from '@/features/workspace/workspacePersistence';
+
 import { MenuDrawer } from './MenuDrawer';
 import { BOTTOM_BAR_PANELS, PHONE_PANELS, PhonePanelContent } from './phonePanels';
 
-/**
- * Hauteur minimale de l'espace studio (menus, options, règles, dock) : en
- * dessous (téléphone en paysage), la toile garderait trop peu de place et
- * l'espace téléphone est utilisé.
- */
-export const STUDIO_MIN_HEIGHT = 520;
+export { STUDIO_MIN_HEIGHT } from '@/hooks/usePhoneLayout';
 
 export interface EditorScreenProps {
   projectId: string;
@@ -38,9 +35,15 @@ export interface EditorScreenProps {
 
 export function EditorScreen({ projectId }: EditorScreenProps) {
   const document = useDocumentStore((s) => s.documents[projectId]);
-  const breakpoint = useBreakpoint();
-  const { height } = useWindowDimensions();
-  const studio = breakpoint !== 'compact' && height >= STUDIO_MIN_HEIGHT;
+  // Téléphone : espace studio (comme sur ordinateur) par défaut, ou interface simplifiée au choix.
+  const phone = usePhoneLayout();
+  const phoneInterface = useWorkspaceStore((s) => s.phoneInterface);
+  const studio = !phone || phoneInterface === 'studio';
+  useEffect(() => {
+    void loadWorkspaces();
+  }, []);
+  // Bouton retour d'Android : même avertissement que « Fermer », dans les deux espaces.
+  useHardwareBack(projectId);
   const resetForDocument = useEditorUiStore((s) => s.resetForDocument);
 
   const openDocument = useWorkspaceStore((s) => s.openDocument);
@@ -96,7 +99,6 @@ function useHardwareBack(documentId: string) {
  * tablette : menus et panneaux sont partagés.
  */
 function CompactWorkspace({ document }: { document: GraphicDocument }) {
-  useHardwareBack(document.id);
   const sheet = useEditorUiStore((s) => s.compactSheet);
   const toggleSheet = useEditorUiStore((s) => s.toggleCompactSheet);
   const closeSheet = useEditorUiStore((s) => s.closeCompactSheet);

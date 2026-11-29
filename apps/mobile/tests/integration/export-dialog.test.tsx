@@ -6,6 +6,7 @@ import { resetExportStore } from '@/features/export';
 import type { Breakpoint } from '@/hooks/useBreakpoint';
 import { saveExportToFolder, shareExport } from '@/services/export/exportFiles';
 import { resetDocumentStore, useDocumentStore } from '@/stores/documentStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { resetEditorUiStore } from '@/stores/editorUiStore';
 
 let mockBreakpoint: Breakpoint = 'compact';
@@ -60,6 +61,8 @@ beforeEach(() => {
   resetDocumentStore();
   resetEditorUiStore();
   resetExportStore();
+  // Ces parcours passent par l'interface simplifiée du téléphone (bouton Exporter de la barre supérieure).
+  useWorkspaceStore.setState({ phoneInterface: 'simple' });
   exportMock.mockClear();
   shareMock.mockClear();
   folderMock.mockClear();

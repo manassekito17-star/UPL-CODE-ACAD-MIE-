@@ -38,6 +38,9 @@ const server = http.createServer((req, res) => {
     await page.getByRole('button', { name: /^Contenu de l’arrière-plan/ }).click(); await page.getByRole('menuitem', { name: 'Transparent', exact: true }).click();
     await shot('p1-new-document.png');
     await page.getByTestId('create-document').click(); await page.waitForTimeout(2000);
+    // Ce parcours suit l'interface simplifiée (tiroir de menus, feuilles) ; l'espace studio est l'interface par défaut.
+    await btn('Menu Affichage').click(); await page.waitForTimeout(300);
+    await page.getByRole('menuitem', { name: 'Interface simplifiée (téléphone)', exact: true }).click(); await page.waitForTimeout(800);
     await sheet('properties');
     const props = await page.getByTestId('sheet-properties').innerText();
     if (!/1920 × 1080/.test(props) || !/Transparent/.test(props)) throw new Error('propriétés : ' + props.slice(0, 160));

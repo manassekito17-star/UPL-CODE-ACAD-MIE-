@@ -5,6 +5,13 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Téléphone : espace studio, comme sur ordinateur
+
+- Sur téléphone, l'éditeur prend par défaut l'organisation d'un logiciel de bureau : barre de menus (défilante), barre d'options, barre d'outils à gauche, onglet du document, règles, et à droite une colonne d'icônes donnant accès à tous les panneaux ; chaque panneau s'ouvre en fenêtre flottante au-dessus de la toile, avec les onglets de son groupe (ex. Calques | Couches | Tracés).
+- L'interface tactile précédente (tiroir de menus, panneaux en feuilles, grands boutons) reste disponible : Affichage › Interface simplifiée (téléphone) ; le choix est conservé sur l'appareil.
+- Bouton retour d'Android : l'avertissement des modifications non enregistrées s'applique maintenant aussi dans l'espace studio (téléphone et tablette).
+- Tests : 382 (379 avant). Parcours TEST 1 à 6 rejoués dans le navigateur : réussis.
+
 ### Nouveau nom : ZENORA DESIGN
 
 - L'application s'appelle désormais **ZENORA DESIGN** (auparavant ZENTECH DESIGN) : nom de l'application (`expo.name`), écrans, menus, fenêtres, application web installable (manifeste, page d'installation), documentation.

@@ -82,7 +82,7 @@ describe('disposition : relecture', () => {
   it('espaces enregistrés : lecture prudente', () => {
     const live = movePanel(DEFAULT_LAYOUT, 'color', { strip: true });
     const json = serializeWorkspaces({ current: 'Retouche', live, saved: [{ name: 'Retouche', layout: live }] });
-    expect(parseStoredWorkspaces(json)).toEqual({ current: 'Retouche', live, saved: [{ name: 'Retouche', layout: live }] });
+    expect(parseStoredWorkspaces(json)).toEqual({ current: 'Retouche', live, saved: [{ name: 'Retouche', layout: live }], phoneInterface: 'studio' });
     const data = JSON.parse(json);
     data.saved.push({ name: DEFAULT_WORKSPACE, layout: live }, { name: 'Retouche', layout: live }, { name: '', layout: live }, { name: 'Sans disposition' });
     data.current = 'Inconnu';

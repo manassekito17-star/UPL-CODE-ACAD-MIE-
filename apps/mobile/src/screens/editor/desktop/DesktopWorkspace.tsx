@@ -11,17 +11,17 @@ import { guideActions } from '@/features/guides/guideActions';
 import { useGuideCanvasProps } from '@/features/guides/useGuideCanvasProps';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { WorkspaceDialogs } from '@/features/workspace/WorkspaceDialogs';
-import { loadWorkspaces } from '@/features/workspace/workspacePersistence';
 import { useRenderResources } from '@/features/rendering/RenderResourcesProvider';
 import { registerCanvas } from '@/features/shortcuts/dispatcher';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { usePhoneLayout } from '@/hooks/usePhoneLayout';
 import { useDocumentStore } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { ws, wsMetrics } from '@/theme';
 
 import { DocTabs, StatusBar, showDocument } from './DocChrome';
-import { Dock } from './Dock';
+import { Dock, PanelColumn } from './Dock';
 import { MenuBar } from './MenuBar';
 import { OptionsBar } from './OptionsBar';
 import { RulersFrame } from './Rulers';
@@ -105,6 +105,7 @@ export function LayerDialogs({ document }: { document: GraphicDocument }) {
  */
 export function DesktopWorkspace({ document }: { document: GraphicDocument }) {
   const breakpoint = useBreakpoint();
+  const phone = usePhoneLayout();
   const tool = useEditorUiStore((s) => s.activeTool);
   const selectedLayerId = useEditorUiStore((s) => s.selectedLayerId);
   const rulersVisible = useWorkspaceStore((s) => s.rulersVisible);
@@ -127,9 +128,6 @@ export function DesktopWorkspace({ document }: { document: GraphicDocument }) {
   const controller = useRef<CanvasController>(null);
   const view = useViewSharedValues();
   useEffect(() => registerCanvas(controller), []);
-  useEffect(() => {
-    void loadWorkspaces();
-  }, []);
   const [zoom, setZoom] = useState<number | null>(null);
 
   const context = useMemo<WorkspaceContextValue>(() => ({ document, controller, view, zoom, setZoom }), [document, view, zoom]);
@@ -137,7 +135,7 @@ export function DesktopWorkspace({ document }: { document: GraphicDocument }) {
   return (
     <WorkspaceContext.Provider value={context}>
       <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.root} testID="editor-screen">
-        <View style={styles.root} testID="desktop-workspace">
+        <View style={styles.root} testID={phone ? 'phone-studio' : 'desktop-workspace'}>
           <MenuBar />
           {panelsHidden ? null : <OptionsBar />}
           <View style={styles.row}>
@@ -164,9 +162,9 @@ export function DesktopWorkspace({ document }: { document: GraphicDocument }) {
                 />
               </RulersFrame>
             </View>
-            {panelsHidden ? null : <Dock width={breakpoint === 'expanded' ? wsMetrics.dockWidth : wsMetrics.dockWidthMedium} />}
+            {panelsHidden ? null : phone ? <PanelColumn /> : <Dock width={breakpoint === 'expanded' ? wsMetrics.dockWidth : wsMetrics.dockWidthMedium} />}
           </View>
-          <StatusBar />
+          {phone ? null : <StatusBar />}
         </View>
         <WorkspaceDialogs />
       </SafeAreaView>

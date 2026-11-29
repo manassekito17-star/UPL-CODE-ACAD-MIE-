@@ -119,6 +119,13 @@ export interface WorkspaceState extends WorkspaceLayout {
   toggleGuidesLocked: () => void;
   toggleSnap: () => void;
   setGrid: (grid: GridSettings) => void;
+  /**
+   * Interface sur téléphone : « studio » (menus, options, outils, colonne de
+   * panneaux flottants, comme sur ordinateur) ou « simple » (tiroir de
+   * menus, panneaux en feuilles, grands boutons).
+   */
+  phoneInterface: 'studio' | 'simple';
+  setPhoneInterface: (value: 'studio' | 'simple') => void;
   /** Boîte ouverte depuis le menu Affichage. */
   viewDialog: 'newGuide' | 'grid' | null;
   setViewDialog: (dialog: 'newGuide' | 'grid' | null) => void;
@@ -166,6 +173,7 @@ const initialState = {
   snapEnabled: true,
   grid: DEFAULT_GRID,
   viewDialog: null as 'newGuide' | 'grid' | null,
+  phoneInterface: 'studio' as 'studio' | 'simple',
   openDocuments: [] as readonly string[],
   saveAsRequest: null as { documentId: string; mode: 'saveAs' | 'duplicate' } | null,
   pendingDeleteLayerId: null as string | null,
@@ -276,6 +284,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   toggleSnap: () => set((s) => ({ snapEnabled: !s.snapEnabled })),
   setGrid: (grid) => set({ grid, gridVisible: true }),
   setViewDialog: (viewDialog) => set({ viewDialog }),
+  setPhoneInterface: (phoneInterface) => set({ phoneInterface, openStripPanel: null }),
 
   openDocument: (id) => set((s) => (s.openDocuments.includes(id) ? s : { openDocuments: [...s.openDocuments, id] })),
   closeDocument: (id) => {

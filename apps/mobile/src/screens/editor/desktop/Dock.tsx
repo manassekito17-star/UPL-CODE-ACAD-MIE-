@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useWorkspaceStore, type DockGroup, type PanelGroupId, type PanelId } from '@/stores/workspaceStore';
 import { ws, wsMetrics } from '@/theme';
@@ -169,14 +169,15 @@ function PanelGroup({ group: { id: group, panels: all } }: { group: DockGroup })
 }
 
 /** Colonne d'icônes : panneaux réduits qui s'ouvrent en fenêtre flottante à gauche. */
-function PanelStrip() {
+function PanelStrip({ panels: only, popoverWidth = 260 }: { panels?: readonly PanelId[]; popoverWidth?: number } = {}) {
   const hidden = useWorkspaceStore((s) => s.hiddenPanels);
   const open = useWorkspaceStore((s) => s.openStripPanel);
   const setOpen = useWorkspaceStore((s) => s.setOpenStripPanel);
   const refs = useRef<Partial<Record<PanelId, ViewRef | null>>>({});
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const strip = useWorkspaceStore((s) => s.strip);
-  const panels = strip.filter((p) => !hidden.includes(p));
+  const groups = useWorkspaceStore((s) => s.groups);
+  const panels = (only ?? strip).filter((p) => !hidden.includes(p));
   if (panels.length === 0) return null;
 
   const toggle = (panel: PanelId) => {
@@ -190,6 +191,8 @@ function PanelStrip() {
     });
   };
   const shown = open && panels.includes(open) ? open : null;
+  // Onglets de la fenêtre flottante (téléphone) : les panneaux visibles du même groupe.
+  const mates = only && shown ? (groups.find((g) => g.panels.includes(shown))?.panels.filter((p) => panels.includes(p)) ?? [shown]) : [];
 
   return (
     <View style={styles.strip} testID="panel-strip">
@@ -208,11 +211,32 @@ function PanelStrip() {
           testID={`strip-${panel}`}
         />
       ))}
-      <Popover anchor={shown ? (anchor ?? { x: 0, y: 0, width: 0, height: 0 }) : null} placement="left" onClose={() => setOpen(null)} width={260} testID="strip-popover">
+      <Popover anchor={shown ? (anchor ?? { x: 0, y: 0, width: 0, height: 0 }) : null} placement="left" onClose={() => setOpen(null)} width={popoverWidth} testID="strip-popover">
         {shown ? (
           <View>
             <View style={styles.floatingHeader}>
-              <WText style={[styles.tabTextActive, styles.flex]}>{PANEL_META[shown].label}</WText>
+              {mates.length > 1 ? (
+                // Téléphone : les onglets du groupe du panneau, comme dans le dock.
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.flex} contentContainerStyle={styles.tabStrip} accessibilityRole="tablist">
+                  {mates.map((p) => (
+                    <Pressable
+                      key={p}
+                      accessibilityRole="tab"
+                      accessibilityLabel={PANEL_META[p].label}
+                      accessibilityState={{ selected: p === shown }}
+                      onPress={() => setOpen(p)}
+                      style={[styles.tab, p === shown && styles.tabActive]}
+                      testID={`floating-tab-${p}`}
+                    >
+                      <WText dim={p !== shown} style={p === shown ? styles.tabTextActive : undefined}>
+                        {PANEL_META[p].label}
+                      </WText>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : (
+                <WText style={[styles.tabTextActive, styles.flex]}>{PANEL_META[shown].label}</WText>
+              )}
               <StripPanelMenu panel={shown} />
               <WIconButton icon="chevron-double-right" label={`Réduire ${PANEL_META[shown].label}`} size={14} style={styles.headerButton} onPress={() => setOpen(null)} />
             </View>
@@ -222,6 +246,19 @@ function PanelStrip() {
       </Popover>
     </View>
   );
+}
+
+/**
+ * Téléphone : pas de dock. Tous les panneaux visibles (ceux des groupes puis
+ * ceux de la colonne d'icônes) sont des icônes à droite de la toile ; chacun
+ * s'ouvre en fenêtre flottante au-dessus de la toile.
+ */
+export function PanelColumn() {
+  const groups = useWorkspaceStore((s) => s.groups);
+  const strip = useWorkspaceStore((s) => s.strip);
+  const { width } = useWindowDimensions();
+  const panels = [...groups.flatMap((g) => g.panels), ...strip];
+  return <PanelStrip panels={panels} popoverWidth={Math.min(300, width - 96)} />;
 }
 
 /** Menu « ≡ » d'un panneau flottant de la colonne d'icônes : l'ancrer dans le dock, le fermer. */

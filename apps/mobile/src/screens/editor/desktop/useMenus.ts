@@ -7,6 +7,7 @@ import { guideActions } from '@/features/guides/guideActions';
 import { useHistory } from '@/features/history/useHistory';
 import { openImageAsNewDocument, useImageImport } from '@/features/image-import/useImageImport';
 import { useLayerActions } from '@/features/layers/useLayerActions';
+import { usePhoneLayout } from '@/hooks/usePhoneLayout';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { ALL_PANELS, DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
 
@@ -57,6 +58,7 @@ export function useMenus(): MenuDef[] {
   const setTool = useEditorUiStore((s) => s.setTool);
   const setNotice = useEditorUiStore((s) => s.setNotice);
   const ws = useWorkspaceStore();
+  const phone = usePhoneLayout();
   const documents = useDocumentStore((s) => s.documents);
   const order = useDocumentStore((s) => s.order);
   const recent = order
@@ -291,6 +293,17 @@ export function useMenus(): MenuDef[] {
         { type: 'item', label: 'Effacer les repères', disabled: document.guides.length === 0, onPress: () => guideActions.clear(document.id) },
         { type: 'item', label: 'Nouveau repère…', onPress: () => ws.setViewDialog('newGuide') },
         { type: 'item', label: 'Paramètres de la grille…', onPress: () => ws.setViewDialog('grid') },
+        ...(phone
+          ? [
+              sep,
+              {
+                type: 'item',
+                label: 'Interface simplifiée (téléphone)',
+                checked: ws.phoneInterface === 'simple',
+                onPress: () => ws.setPhoneInterface(ws.phoneInterface === 'simple' ? 'studio' : 'simple'),
+              } as MenuEntry,
+            ]
+          : []),
       ],
     },
     {

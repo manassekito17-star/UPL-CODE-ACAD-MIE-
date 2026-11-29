@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ws, wsMetrics } from '@/theme';
 
@@ -27,21 +27,24 @@ export function MenuBar() {
         <View style={[styles.plate, { left: 3, top: 3, backgroundColor: '#1F68E0' }]} />
         <View style={[styles.plate, { left: 6, top: 0, backgroundColor: ws.accent }]} />
       </View>
-      {menus.map((menu, index) => (
-        <Pressable
-          key={menu.title}
-          ref={(node) => {
-            refs.current[index] = node;
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Menu ${menu.title}`}
-          accessibilityState={{ expanded: open?.index === index }}
-          onPress={() => openMenu(index)}
-          style={({ pressed }) => [styles.item, (pressed || open?.index === index) && styles.itemOpen]}
-        >
-          <WText>{menu.title}</WText>
-        </Pressable>
-      ))}
+      {/* Sur un écran étroit (téléphone), la barre défile horizontalement. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.items}>
+        {menus.map((menu, index) => (
+          <Pressable
+            key={menu.title}
+            ref={(node) => {
+              refs.current[index] = node;
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Menu ${menu.title}`}
+            accessibilityState={{ expanded: open?.index === index }}
+            onPress={() => openMenu(index)}
+            style={({ pressed }) => [styles.item, (pressed || open?.index === index) && styles.itemOpen]}
+          >
+            <WText>{menu.title}</WText>
+          </Pressable>
+        ))}
+      </ScrollView>
       <Popover anchor={open?.anchor ?? null} onClose={() => setOpen(null)} testID="menu-dropdown">
         {current ? <MenuList entries={current.entries} onClose={() => setOpen(null)} /> : null}
       </Popover>
@@ -63,4 +66,5 @@ const styles = StyleSheet.create({
   plate: { position: 'absolute', width: 12, height: 12, borderRadius: 2, borderWidth: 1, borderColor: ws.chrome },
   item: { height: wsMetrics.menuBar - 4, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 3 },
   itemOpen: { backgroundColor: ws.raised },
+  items: { alignItems: 'center' },
 });
