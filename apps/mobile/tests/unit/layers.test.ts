@@ -66,6 +66,10 @@ describe('création', () => {
       visible: true,
       locked: false,
       fill: '#3685FF',
+      blendMode: 'normal',
+      fillOpacity: 1,
+      locks: { position: false, pixels: false },
+      parentId: null,
     });
   });
 

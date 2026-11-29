@@ -42,6 +42,7 @@ export const vec = (x: number, y: number) => ({ x, y });
 export const Skia = neutral;
 export const ImageFormat = { JPEG: 3, PNG: 4, WEBP: 6 };
 export const TileMode = { Clamp: 0, Repeat: 1, Mirror: 2, Decal: 3 };
+export const BlendMode = { Clear: 0, Src: 1, Dst: 2, SrcOver: 3, Plus: 12, Screen: 14, Overlay: 15, Darken: 16, Lighten: 17, ColorDodge: 18, ColorBurn: 19, HardLight: 20, SoftLight: 21, Difference: 22, Exclusion: 23, Multiply: 24, Hue: 25, Saturation: 26, Color: 27, Luminosity: 28 };
 export const FilterMode = { Nearest: 0, Linear: 1 };
 export const MipmapMode = { None: 0, Nearest: 1, Linear: 2 };
 export const TextAlign = { Left: 0, Right: 1, Center: 2, Justify: 3, Start: 4, End: 5 };

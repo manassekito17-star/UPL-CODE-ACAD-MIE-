@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { findLayer } from '@/engine/layers';
+import { ADJUSTMENT_NAMES, findLayer, isEffectivelyLocked } from '@/engine/layers';
 import { DEFAULT_EXPORT } from '@/engine/renderer';
 import { useExport, useExportStore } from '@/features/export';
 import { guideActions } from '@/features/guides/guideActions';
@@ -22,6 +22,7 @@ import { goHome } from '../EditorTopBar';
 import { requestCloseTab, showDocument } from './DocChrome';
 import { useInsertMenu } from '../useInsertMenu';
 import { PANEL_LABELS } from './panelMeta';
+import { blendEntries } from './panels/LayersPanel';
 import type { MenuEntry } from '@/components/workspace/ui';
 import { ZOOM_STEP, useWorkspace } from './WorkspaceContext';
 
@@ -175,19 +176,26 @@ export function useMenus(): MenuDef[] {
       title: 'Calque',
       entries: [
         { type: 'header', label: 'Nouveau calque' },
+        { type: 'item', label: 'Calque', icon: 'checkerboard', right: k('layer.new'), onPress: actions.addPixel },
         { type: 'item', label: 'Texte', icon: 'format-text', onPress: () => void insertMenu.insert('text') },
         { type: 'item', label: 'Rectangle', icon: 'square-outline', onPress: () => void insertMenu.insert('rectangle') },
         { type: 'item', label: 'Ellipse', icon: 'circle-outline', onPress: () => void insertMenu.insert('ellipse') },
         { type: 'item', label: 'Ligne', icon: 'minus', onPress: () => void insertMenu.insert('line') },
         { type: 'item', label: 'Image de la galerie…', icon: 'image-plus', onPress: () => void insertMenu.insert('image') },
-        planned('Calque de pixels', 'M5'),
+        { type: 'header', label: 'Nouveau calque de remplissage' },
+        { type: 'item', label: 'Couleur unie…', icon: 'format-color-fill', onPress: actions.addFill },
+        { type: 'item', label: 'Dégradé…', icon: 'gradient-horizontal', onPress: actions.addGradient },
+        { type: 'header', label: 'Nouveau calque de réglage' },
+        ...(['brightness-contrast', 'hue-saturation', 'exposure', 'black-white', 'invert'] as const).map(
+          (kind): MenuEntry => ({ type: 'item', label: `${ADJUSTMENT_NAMES[kind]}…`, onPress: () => actions.addAdjustment(kind) }),
+        ),
         sep,
         { type: 'item', label: 'Dupliquer le calque', right: k('layer.duplicate'), disabled: !layer, onPress: () => layer && actions.duplicate(layer.id) },
         {
           type: 'item',
           label: 'Supprimer le calque…',
           right: k('layer.delete'),
-          disabled: !layer || layer.locked,
+          disabled: !layer || isEffectivelyLocked(document, layer.id),
           onPress: () => layer && ws.requestDeleteLayer(layer.id),
         },
         { type: 'item', label: 'Renommer le calque…', disabled: !layer, onPress: () => layer && ws.requestRenameLayer(layer.id) },
@@ -211,13 +219,21 @@ export function useMenus(): MenuDef[] {
         { type: 'item', label: 'Reculer', disabled: !layer, onPress: () => layer && actions.moveDown(layer.id) },
         { type: 'item', label: 'Arrière-plan', disabled: !layer, onPress: () => layer && actions.toBack(layer.id) },
         sep,
-        planned('Grouper les calques', 'M7'),
-        planned('Fusionner vers le bas', 'M7'),
-        planned('Aplatir l’image', 'M7'),
+        { type: 'item', label: layer ? 'Grouper les calques' : 'Nouveau groupe', right: k('layer.group'), onPress: () => actions.group(layer?.id ?? null) },
+        { type: 'item', label: 'Dissocier les calques', right: k('layer.ungroup'), disabled: layer?.type !== 'group', onPress: () => layer && actions.ungroup(layer.id) },
         sep,
-        planned('Masque de fusion', 'M7'),
-        planned('Masque vectoriel', 'M12'),
-        planned('Style de calque…', 'M7'),
+        { type: 'header', label: 'Mode de fusion' },
+        ...blendEntries(layer && !isEffectivelyLocked(document, layer.id) ? layer : undefined, (mode) => layer && actions.setBlendMode(layer.id, mode)),
+        sep,
+        planned('Fusionner vers le bas', 'phase 4'),
+        planned('Fusionner les calques visibles', 'phase 4'),
+        planned('Aplatir l’image', 'phase 4'),
+        planned('Pixelliser', 'phase 4'),
+        sep,
+        planned('Masque de fusion', 'phase 6'),
+        planned('Masque d’écrêtage', 'phase 6'),
+        planned('Masque vectoriel', 'phase 5'),
+        planned('Style de calque…', 'phase 6'),
       ],
     },
     {

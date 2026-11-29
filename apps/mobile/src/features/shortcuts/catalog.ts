@@ -17,6 +17,9 @@ export type CommandId =
   | 'edit.undo'
   | 'edit.redo'
   | 'layer.duplicate'
+  | 'layer.new'
+  | 'layer.group'
+  | 'layer.ungroup'
   | 'layer.delete'
   | 'view.fit'
   | 'view.actual'
@@ -51,6 +54,9 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { chord: 'mod+shift+z', command: 'edit.redo', label: 'Rétablir', group: 'Édition' },
   { chord: 'mod+y', command: 'edit.redo', label: 'Rétablir', group: 'Édition' },
   { chord: 'mod+j', command: 'layer.duplicate', label: 'Dupliquer le calque', group: 'Calque' },
+  { chord: 'mod+shift+n', command: 'layer.new', label: 'Nouveau calque', group: 'Calque' },
+  { chord: 'mod+g', command: 'layer.group', label: 'Grouper les calques', group: 'Calque' },
+  { chord: 'mod+shift+g', command: 'layer.ungroup', label: 'Dissocier les calques', group: 'Calque' },
   { chord: 'delete', command: 'layer.delete', label: 'Supprimer le calque', group: 'Calque' },
   { chord: 'backspace', command: 'layer.delete', label: 'Supprimer le calque', group: 'Calque' },
   { chord: 'mod+0', command: 'view.fit', label: 'Ajuster à l’écran', group: 'Affichage' },

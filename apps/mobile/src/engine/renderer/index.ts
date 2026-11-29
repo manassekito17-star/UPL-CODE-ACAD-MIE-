@@ -7,7 +7,9 @@ export {
   drawBackground,
   drawDocument,
   drawLayer,
+  drawLayerChildren,
   drawLayerContent,
+  drawLayerNode,
   layoutText,
   measureTextHeight,
   opacityPaint,
@@ -33,3 +35,4 @@ export {
   type ExportResult,
   type ExportSettings,
 } from './export';
+export { IDENTITY_COLOR_MATRIX, adjustmentColorFilter, adjustmentMatrix, contentAlpha, drawDocumentWideLayer, gradientShader, layerPaint, skiaBlendMode } from './compose';

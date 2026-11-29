@@ -10,7 +10,40 @@
  * pourrait se désynchroniser du tableau ; `layerOrder()` le donne à la demande.
  */
 
-export type LayerType = 'shape' | 'text' | 'image';
+export type LayerType = 'shape' | 'text' | 'image' | 'pixel' | 'fill' | 'gradient' | 'adjustment' | 'group';
+
+/**
+ * Modes de fusion réellement rendus par le moteur (Skia), à l'écran comme à
+ * l'export. `pass-through` (« Transfert ») n'existe que pour les groupes :
+ * leurs calques se composent directement avec ce qui est dessous.
+ */
+export type BlendMode =
+  | 'pass-through'
+  | 'normal'
+  | 'darken'
+  | 'multiply'
+  | 'color-burn'
+  | 'lighten'
+  | 'screen'
+  | 'color-dodge'
+  | 'plus'
+  | 'overlay'
+  | 'soft-light'
+  | 'hard-light'
+  | 'difference'
+  | 'exclusion'
+  | 'hue'
+  | 'saturation'
+  | 'color'
+  | 'luminosity';
+
+/** Verrous fins (le verrou global reste `locked`). */
+export interface LayerLocks {
+  /** Position : ni déplacement, ni transformation. */
+  position: boolean;
+  /** Pixels / contenu : ni retouche, ni changement de style, ni fusion vers ce calque. */
+  pixels: boolean;
+}
 
 export interface LayerBase {
   id: string;
@@ -27,6 +60,16 @@ export interface LayerBase {
   visible: boolean;
   /** Verrouillé : ni déplacement, ni transformation, ni suppression, ni changement de style. */
   locked: boolean;
+  /** Mode de fusion avec ce qui est dessous. */
+  blendMode: BlendMode;
+  /**
+   * « Fond » : opacité du contenu seul, 0 à 1 (sans effet sur les styles de
+   * calque, quand il y en aura) ; elle se multiplie à `opacity`.
+   */
+  fillOpacity: number;
+  locks: LayerLocks;
+  /** Groupe parent, ou null au premier niveau. */
+  parentId: string | null;
 }
 
 /**
@@ -84,4 +127,87 @@ export interface ImageLayer extends LayerBase {
   asset: ImageAsset;
 }
 
-export type Layer = ShapeLayer | TextLayer | ImageLayer;
+/** Côté d'une tuile de pixels. */
+export const PIXEL_TILE_SIZE = 256;
+
+/**
+ * Calque de pixels : une image de `pixelWidth` × `pixelHeight` découpée en
+ * tuiles de PIXEL_TILE_SIZE. Chaque tuile est un fichier PNG immuable
+ * (`tiles["col,row"]` = son URI) ; une tuile absente est transparente.
+ * Modifier des pixels crée de nouvelles tuiles : l'historique partage les
+ * anciennes sans les copier. La boîte du calque (x, y, width, height) place
+ * et étire l'image dans le document.
+ */
+export interface PixelLayer extends LayerBase {
+  type: 'pixel';
+  pixelWidth: number;
+  pixelHeight: number;
+  tiles: Readonly<Record<string, string>>;
+}
+
+/** Calque de remplissage de couleur unie, sur tout le document. */
+export interface FillLayer extends LayerBase {
+  type: 'fill';
+  /** Couleur « #RRGGBB ». */
+  color: string;
+}
+
+export type GradientKind = 'linear' | 'radial' | 'angle' | 'reflected' | 'diamond';
+
+export interface GradientStop {
+  /** Position, 0 (départ) à 1 (fin). */
+  offset: number;
+  /** Couleur « #RRGGBB ». */
+  color: string;
+  /** Opacité du point, 0 à 1. */
+  opacity: number;
+}
+
+export interface GradientDef {
+  kind: GradientKind;
+  /** Au moins deux points, triés par position. */
+  stops: readonly GradientStop[];
+  /** Angle en degrés (0 = de gauche à droite, sens trigonométrique). */
+  angle: number;
+  /** Échelle en pourcentage de la demi-diagonale du document (10 à 1000). */
+  scale: number;
+  /** Inverser le sens. */
+  reverse: boolean;
+}
+
+/** Calque de dégradé, sur tout le document. */
+export interface GradientLayer extends LayerBase {
+  type: 'gradient';
+  gradient: GradientDef;
+}
+
+/** Réglages non destructifs : ils modifient l'aspect de ce qui est dessous, sans toucher aux pixels. */
+export type Adjustment =
+  | { kind: 'brightness-contrast'; /** −150 à 150 */ brightness: number; /** −50 à 100 */ contrast: number }
+  | { kind: 'hue-saturation'; /** −180 à 180 */ hue: number; /** −100 à 100 */ saturation: number; /** −100 à 100 */ lightness: number }
+  | { kind: 'exposure'; /** −5 à 5 IL */ exposure: number; /** −0,5 à 0,5 */ offset: number }
+  | { kind: 'black-white' }
+  | { kind: 'invert' };
+
+export type AdjustmentKind = Adjustment['kind'];
+
+export interface AdjustmentLayer extends LayerBase {
+  type: 'adjustment';
+  adjustment: Adjustment;
+}
+
+/** Groupe de calques : ses calques portent `parentId` = son identifiant. */
+export interface GroupLayer extends LayerBase {
+  type: 'group';
+  /** Replié dans le panneau Calques. */
+  collapsed: boolean;
+}
+
+export type Layer = ShapeLayer | TextLayer | ImageLayer | PixelLayer | FillLayer | GradientLayer | AdjustmentLayer | GroupLayer;
+
+/** Calques dont le contenu occupe tout le document (pas de transformation propre). */
+export type DocumentWideLayer = FillLayer | GradientLayer | AdjustmentLayer | GroupLayer;
+
+export function isDocumentWide(layer: Layer): layer is DocumentWideLayer {
+  return layer.type === 'fill' || layer.type === 'gradient' || layer.type === 'adjustment' || layer.type === 'group';
+}

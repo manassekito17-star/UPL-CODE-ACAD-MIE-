@@ -1,6 +1,29 @@
 import type { GraphicDocument } from '@/engine/documents/types';
 
-import type { ImageAsset, ImageLayer, LayerBase, ShapeKind, ShapeLayer, TextLayer } from './types';
+import type {
+  Adjustment,
+  AdjustmentKind,
+  AdjustmentLayer,
+  FillLayer,
+  GradientDef,
+  GradientLayer,
+  GroupLayer,
+  ImageAsset,
+  ImageLayer,
+  LayerBase,
+  PixelLayer,
+  ShapeKind,
+  ShapeLayer,
+  TextLayer,
+} from './types';
+
+/** Propriétés communes par défaut (format 4) : rendu normal, sans verrou, au premier niveau. */
+export const DEFAULT_LAYER_PROPS = {
+  blendMode: 'normal',
+  fillOpacity: 1,
+  locks: { position: false, pixels: false },
+  parentId: null,
+} as const satisfies Pick<LayerBase, 'blendMode' | 'fillOpacity' | 'locks' | 'parentId'>;
 
 /** Couleur des nouvelles formes (accent de l'application). */
 export const DEFAULT_SHAPE_FILL = '#3685FF';
@@ -30,7 +53,14 @@ function base(doc: DocInfo, id: string, name: string, width: number, height: num
     opacity: 1,
     visible: true,
     locked: false,
+    ...DEFAULT_LAYER_PROPS,
+    locks: { ...DEFAULT_LAYER_PROPS.locks },
   };
+}
+
+/** Boîte couvrant tout le document. */
+function documentBox(doc: DocInfo, id: string, name: string): LayerBase {
+  return { ...base(doc, id, name, doc.width, doc.height), x: 0, y: 0 };
 }
 
 /**
@@ -82,4 +112,65 @@ export function createImageLayer(doc: DocInfo, asset: ImageAsset, id: string): I
   const width = Math.max(1, Math.round(asset.width * scale));
   const height = Math.max(1, Math.round(asset.height * scale));
   return { ...base(doc, id, nextLayerName(doc, 'Image'), width, height), type: 'image', asset };
+}
+
+/** Calque de pixels vide (transparent) de la taille du document. */
+export function createPixelLayer(doc: DocInfo, id: string): PixelLayer {
+  return { ...documentBox(doc, id, nextLayerName(doc, 'Calque')), type: 'pixel', pixelWidth: doc.width, pixelHeight: doc.height, tiles: {} };
+}
+
+/** Calque de couleur unie. */
+export function createFillLayer(doc: DocInfo, id: string, color: string): FillLayer {
+  return { ...documentBox(doc, id, nextLayerName(doc, 'Couleur unie')), type: 'fill', color: color.toUpperCase() };
+}
+
+/** Dégradé linéaire par défaut : premier plan → arrière-plan, de gauche à droite. */
+export function defaultGradient(from: string, to: string): GradientDef {
+  return {
+    kind: 'linear',
+    stops: [
+      { offset: 0, color: from.toUpperCase(), opacity: 1 },
+      { offset: 1, color: to.toUpperCase(), opacity: 1 },
+    ],
+    angle: 0,
+    scale: 100,
+    reverse: false,
+  };
+}
+
+export function createGradientLayer(doc: DocInfo, id: string, gradient: GradientDef): GradientLayer {
+  return { ...documentBox(doc, id, nextLayerName(doc, 'Dégradé')), type: 'gradient', gradient };
+}
+
+export const ADJUSTMENT_NAMES: Record<AdjustmentKind, string> = {
+  'brightness-contrast': 'Luminosité/Contraste',
+  'hue-saturation': 'Teinte/Saturation',
+  exposure: 'Exposition',
+  'black-white': 'Noir et blanc',
+  invert: 'Négatif',
+};
+
+/** Réglage neutre (sans effet tant qu'on ne le modifie pas), sauf Noir et blanc et Négatif. */
+export function defaultAdjustment(kind: AdjustmentKind): Adjustment {
+  switch (kind) {
+    case 'brightness-contrast':
+      return { kind, brightness: 0, contrast: 0 };
+    case 'hue-saturation':
+      return { kind, hue: 0, saturation: 0, lightness: 0 };
+    case 'exposure':
+      return { kind, exposure: 0, offset: 0 };
+    case 'black-white':
+      return { kind };
+    case 'invert':
+      return { kind };
+  }
+}
+
+export function createAdjustmentLayer(doc: DocInfo, id: string, kind: AdjustmentKind): AdjustmentLayer {
+  return { ...documentBox(doc, id, nextLayerName(doc, ADJUSTMENT_NAMES[kind])), type: 'adjustment', adjustment: defaultAdjustment(kind) };
+}
+
+/** Groupe vide ; « Transfert » : ses calques se composent avec ce qui est dessous. */
+export function createGroupLayer(doc: DocInfo, id: string): GroupLayer {
+  return { ...documentBox(doc, id, nextLayerName(doc, 'Groupe')), type: 'group', blendMode: 'pass-through', collapsed: false };
 }

@@ -1,90 +1,18 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { estimateLayerBytes, formatBytes, orientationOf } from '@/engine/documents';
-import { TEXT_MAX_LENGTH, findLayer, normalizeHexColor, type Layer, type TextLayer } from '@/engine/layers';
+import { TEXT_MAX_LENGTH, findLayer, isDocumentWide, isEffectivelyLocked, type Layer, type TextLayer } from '@/engine/layers';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { BACKGROUND_LABELS, ORIENTATION_LABELS, formatDimensions } from '@/features/projects/labels';
 import { useEditorUiStore } from '@/stores/editorUiStore';
-import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { ws, wsMetrics } from '@/theme';
 
 import { layerTypeLabel } from '../../panels';
 import { Divider, WIconButton, WNumberField, WText } from '@/components/workspace/ui';
 import { useWorkspace } from '../WorkspaceContext';
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <WText style={styles.sectionTitle} dim>
-        {title}
-      </WText>
-      {children}
-    </View>
-  );
-}
-
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.info} accessible accessibilityLabel={`${label} : ${value}`}>
-      <WText dim>{label}</WText>
-      <WText style={styles.infoValue} numberOfLines={1}>
-        {value}
-      </WText>
-    </View>
-  );
-}
-
-/** Couleur : pastille, code hexadécimal modifiable, bouton « couleur de premier plan ». */
-function ColorRow({ label, value, editable, onCommit, testID }: { label: string; value: string; editable: boolean; onCommit: (hex: string) => string | null; testID?: string }) {
-  const foreground = useWorkspaceStore((s) => s.foreground);
-  const [text, setText] = useState(value);
-  const [shown, setShown] = useState(value);
-  const [error, setError] = useState<string | null>(null);
-  if (shown !== value) {
-    setShown(value);
-    setText(value);
-  }
-  const commit = () => {
-    if (text === value) return;
-    const hex = normalizeHexColor(text);
-    const message = hex ? onCommit(hex) : 'Code couleur invalide (ex. #3685FF).';
-    setError(message);
-    if (message) setText(value);
-  };
-  return (
-    <View>
-      <View style={styles.colorRow}>
-        <WText dim style={styles.colorLabel}>
-          {label}
-        </WText>
-        <View style={[styles.chip, { backgroundColor: value }]} />
-        <TextInput
-          accessibilityLabel={`${label} (code hexadécimal)`}
-          value={text}
-          editable={editable}
-          onChangeText={setText}
-          onBlur={commit}
-          onSubmitEditing={commit}
-          autoCapitalize="characters"
-          maxLength={7}
-          style={[styles.hex, !editable && styles.off]}
-          testID={testID}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Appliquer la couleur de premier plan (${foreground})`}
-          disabled={!editable}
-          onPress={() => setError(onCommit(foreground.toUpperCase()))}
-          style={({ pressed }) => [styles.fgButton, pressed && styles.pressed, !editable && styles.off]}
-        >
-          <View style={[styles.miniChip, { backgroundColor: foreground }]} />
-        </Pressable>
-      </View>
-      {error ? <WText style={styles.error}>{error}</WText> : null}
-    </View>
-  );
-}
+import { LayerKindProperties } from './LayerKindProperties';
+import { ColorRow, Info, Section } from './propertyParts';
 
 function TextContent({ layer, onCommit }: { layer: TextLayer; onCommit: (text: string) => string | null }) {
   const [text, setText] = useState(layer.text);
@@ -121,7 +49,8 @@ function TextContent({ layer, onCommit }: { layer: TextLayer; onCommit: (text: s
 function LayerSections({ layer }: { layer: Layer }) {
   const { document } = useWorkspace();
   const actions = useLayerActions(document.id);
-  const editable = !layer.locked;
+  const editable = !isEffectivelyLocked(document, layer.id);
+  const geometryEditable = editable && !layer.locks.position;
   const update = (patch: Parameters<typeof actions.update>[1]) => actions.update(layer.id, patch);
   const setStyle = (patch: Parameters<typeof actions.setStyle>[1]) => actions.setStyle(layer.id, patch);
 
@@ -136,11 +65,15 @@ function LayerSections({ layer }: { layer: Layer }) {
       {layer.locked ? <WText dim style={styles.pad}>Calque verrouillé : déverrouillez-le pour le modifier.</WText> : null}
       <Section title="Transformation">
         <View style={styles.grid}>
-          <WNumberField label="L" value={layer.width} suffix="px" editable={editable} onCommit={(width) => update({ width })} testID="prop-width" />
-          <WNumberField label="H" value={layer.height} suffix="px" editable={editable} onCommit={(height) => update({ height })} testID="prop-height" />
-          <WNumberField label="X" value={layer.x} suffix="px" editable={editable} onCommit={(x) => update({ x })} testID="prop-x" />
-          <WNumberField label="Y" value={layer.y} suffix="px" editable={editable} onCommit={(y) => update({ y })} testID="prop-y" />
-          <WNumberField label="Angle" value={layer.rotation} suffix="°" decimals={1} editable={editable} onCommit={(rotation) => update({ rotation })} testID="prop-rotation" />
+          {isDocumentWide(layer) ? null : (
+            <>
+              <WNumberField label="L" value={layer.width} suffix="px" editable={geometryEditable} onCommit={(width) => update({ width })} testID="prop-width" />
+              <WNumberField label="H" value={layer.height} suffix="px" editable={geometryEditable} onCommit={(height) => update({ height })} testID="prop-height" />
+              <WNumberField label="X" value={layer.x} suffix="px" editable={geometryEditable} onCommit={(x) => update({ x })} testID="prop-x" />
+              <WNumberField label="Y" value={layer.y} suffix="px" editable={geometryEditable} onCommit={(y) => update({ y })} testID="prop-y" />
+              <WNumberField label="Angle" value={layer.rotation} suffix="°" decimals={1} editable={geometryEditable} onCommit={(rotation) => update({ rotation })} testID="prop-rotation" />
+            </>
+          )}
           <WNumberField
             label="Opacité"
             value={layer.opacity * 100}
@@ -150,6 +83,7 @@ function LayerSections({ layer }: { layer: Layer }) {
             testID="prop-opacity"
           />
         </View>
+        {isDocumentWide(layer) ? <WText dim style={styles.small}>Couvre tout le document : pas de position ni de taille propres.</WText> : null}
       </Section>
 
       {layer.type === 'shape' ? (
@@ -181,6 +115,8 @@ function LayerSections({ layer }: { layer: Layer }) {
           <WText disabled>Interlignage, approche, paragraphe : prévu · M13</WText>
         </Section>
       ) : null}
+
+      <LayerKindProperties document={document} layer={layer} />
 
       {layer.type === 'image' ? (
         <Section title="Image">

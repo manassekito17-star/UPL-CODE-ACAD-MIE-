@@ -22,6 +22,7 @@ import { useEditorUiStore } from '@/stores/editorUiStore';
 import { colors, radius, spacing } from '@/theme';
 import { formatDateTime } from '@/utils/date';
 
+import { LayerKindProperties } from './desktop/panels/LayerKindProperties';
 import { useInsertMenu } from './useInsertMenu';
 
 interface PanelContentProps {
@@ -320,6 +321,9 @@ function LayerStyle({ document, layer }: { document: GraphicDocument; layer: Lay
   if (layer.type === 'shape') {
     return <ColorField label="Couleur" value={layer.fill} editable={editable} onCommit={(color) => setStyle({ color })} testID="field-color" />;
   }
+
+  // Couleur unie, dégradé, réglage, groupe, pixels : propriétés communes à la tablette.
+  if (layer.type !== 'text') return <LayerKindProperties document={document} layer={layer} />;
 
   return (
     <View style={styles.group} testID="text-properties">

@@ -2,6 +2,26 @@ import { useMemo } from 'react';
 
 import type { GraphicDocument } from '@/engine/documents';
 import {
+  ADJUSTMENT_NAMES,
+  createAdjustmentLayer,
+  createFillLayer,
+  createGradientLayer,
+  createGroupLayer,
+  createPixelLayer,
+  defaultGradient,
+  descendantIds,
+  groupLayers,
+  setBlendMode,
+  setFillOpacity,
+  setGroupCollapsed,
+  setLayerLocks,
+  ungroupLayer,
+  updateAdjustment,
+  updateGradient,
+  type AdjustmentKind,
+  type BlendMode,
+  type GradientDef,
+  type LayerLocks,
   addLayer,
   alignLayer,
   bringForward,
@@ -11,6 +31,7 @@ import {
   createTextLayer,
   duplicateLayer,
   findLayer,
+  hitCandidates,
   hitTest,
   removeLayer,
   renameLayer,
@@ -64,7 +85,27 @@ export interface LayerActions {
   select: (id: string | null) => void;
   /** Sélectionne le calque visible le plus haut au point du document, ou rien. */
   selectAt: (x: number, y: number) => void;
+
+  /** Nouveau calque de pixels vide (transparent). */
+  addPixel: () => void;
+  /** Calque de couleur unie (couleur de premier plan). */
+  addFill: () => void;
+  /** Calque de dégradé (premier plan → arrière-plan). */
+  addGradient: () => void;
+  addAdjustment: (kind: AdjustmentKind) => void;
+  /** Grouper le calque (ou créer un groupe vide si aucun calque n'est donné). */
+  group: (id: string | null) => void;
+  ungroup: (id: string) => void;
+  setCollapsed: (id: string, collapsed: boolean) => void;
+  setBlendMode: (id: string, mode: BlendMode) => void;
+  /** « Fond », en pourcentage ; renvoie l'erreur à afficher ou null. */
+  setFillOpacity: (id: string, percent: number) => string | null;
+  setLocks: (id: string, patch: Partial<LayerLocks>) => void;
+  setGradient: (id: string, patch: Partial<GradientDef>) => string | null;
+  setAdjustment: (id: string, patch: Parameters<typeof updateAdjustment>[2]) => string | null;
 }
+
+const BLEND_LABEL = 'Mode de fusion';
 
 /**
  * Pour un texte, ajuste la hauteur du calque à celle du texte mis en page
@@ -135,18 +176,34 @@ export function useLayerActions(documentId: string): LayerActions {
     const currentDoc = () => useDocumentStore.getState().documents[documentId];
     const foreground = () => useWorkspaceStore.getState().foreground.toUpperCase();
 
-    /** Insère au-dessus du calque sélectionné (ou en haut), sélectionne et passe à l'outil Sélection. */
-    const insert = (make: (doc: GraphicDocument) => Layer, label: string) => {
+    /**
+     * Insère au-dessus du calque sélectionné, dans son groupe ; si c'est un
+     * groupe, en haut de son contenu. Sinon tout en haut. Sélectionne le
+     * nouveau calque et passe à l'outil Sélection.
+     */
+    const insert = (make: (doc: GraphicDocument) => Layer, label: string, selectTool = true) => {
       const doc = currentDoc();
       if (!doc) return;
-      const layer = make(doc);
+      const made = make(doc);
       const ui = useEditorUiStore.getState();
-      const above = ui.selectedLayerId && findLayer(doc, ui.selectedLayerId) ? ui.selectedLayerId : null;
+      const selected = ui.selectedLayerId ? findLayer(doc, ui.selectedLayerId) : undefined;
+      let above: string | null = null;
+      let parentId: string | null = null;
+      if (selected?.type === 'group') {
+        parentId = selected.id;
+        const inside = descendantIds(doc, selected.id);
+        above = inside[inside.length - 1] ?? selected.id;
+      } else if (selected) {
+        parentId = selected.parentId;
+        above = selected.id;
+      }
+      const layer = { ...made, parentId };
       if (run(withTextFitted((d) => addLayer(d, layer, above), layer.id, fonts), label)) {
         selectLayer(layer.id);
-        ui.setTool('select');
+        if (selectTool) ui.setTool('select');
       }
     };
+    const background = () => useWorkspaceStore.getState().background.toUpperCase();
 
     return {
       // Les nouvelles formes et les nouveaux textes prennent la couleur de premier plan.
@@ -215,9 +272,39 @@ export function useLayerActions(documentId: string): LayerActions {
       selectAt: (x, y) => {
         const doc = currentDoc();
         if (!doc) return;
-        selectLayer(hitTest(doc.layers, x, y)?.id ?? null);
+        selectLayer(hitTest(hitCandidates(doc.layers), x, y)?.id ?? null);
         setNotice(null);
       },
+
+      addPixel: () => insert((doc) => createPixelLayer(doc, createLocalId('layer')), 'Nouveau calque', false),
+      addFill: () => insert((doc) => createFillLayer(doc, createLocalId('layer'), foreground()), 'Nouveau calque de remplissage', false),
+      addGradient: () =>
+        insert((doc) => createGradientLayer(doc, createLocalId('layer'), defaultGradient(foreground(), background())), 'Nouveau calque de dégradé', false),
+      addAdjustment: (kind) => insert((doc) => createAdjustmentLayer(doc, createLocalId('layer'), kind), `Nouveau réglage ${ADJUSTMENT_NAMES[kind]}`, false),
+      group: (id) => {
+        const doc = currentDoc();
+        if (!doc) return;
+        const group = createGroupLayer(doc, createLocalId('layer'));
+        const ok = id ? run((d) => groupLayers(d, [id], group), 'Grouper les calques') : run((d) => addLayer(d, group), 'Nouveau groupe');
+        if (ok) selectLayer(group.id);
+      },
+      ungroup: (id) => {
+        if (run((d) => ungroupLayer(d, id), 'Dissocier les calques')) selectLayer(null);
+      },
+      setCollapsed: (id, collapsed) => {
+        // Replier un groupe n'est qu'un affichage : pas d'étape d'historique propre, mais il est enregistré.
+        run((d) => setGroupCollapsed(d, id, collapsed), collapsed ? 'Replier le groupe' : 'Déplier le groupe');
+      },
+      setBlendMode: (id, mode) => {
+        run((d) => setBlendMode(d, id, mode), BLEND_LABEL);
+      },
+      setFillOpacity: (id, percent) =>
+        percent < 0 || percent > 100 ? 'Entre 0 et 100 %.' : runForField((d) => setFillOpacity(d, id, percent / 100), 'Fond du calque'),
+      setLocks: (id, patch) => {
+        run((d) => setLayerLocks(d, id, patch), 'Verrouiller');
+      },
+      setGradient: (id, patch) => runForField((d) => updateGradient(d, id, patch), 'Modifier le dégradé'),
+      setAdjustment: (id, patch) => runForField((d) => updateAdjustment(d, id, patch), 'Modifier le réglage'),
     };
   }, [documentId, mutate, selectLayer, setNotice, fonts]);
 }

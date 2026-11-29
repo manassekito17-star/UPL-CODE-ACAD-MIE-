@@ -5,6 +5,17 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Mission « 100 % opérationnel », phase 2 — Moteur central, calques avancés
+
+- **Modèle de calques v4** (format de projet 4, migration automatique des projets 1 à 3) : propriétés communes **mode de fusion**, **fond** (opacité du contenu), **verrous fins** (position, contenu), **groupe parent** ; nouveaux types : **calque de pixels** (tuiles de 256 × 256, fichiers immuables partagés par l'historique), **couleur unie**, **dégradé** (linéaire, radial, angulaire, réfléchi, losange ; points de couleur avec position et opacité ; angle, échelle, inversion), **réglage non destructif** (Luminosité/Contraste, Teinte/Saturation, Exposition en lumière linéaire, Noir et blanc, Négatif), **groupe** (isolé ou Transfert, replié/déplié).
+- **Compositeur** commun à l'écran et à l'export : 17 modes de fusion (Normal, Obscurcir, Produit, Densité couleur +, Éclaircir, Superposition, Densité couleur −, Densité linéaire −, Incrustation, Lumière tamisée, Lumière crue, Différence, Exclusion, Teinte, Saturation, Couleur, Luminosité) + Transfert pour les groupes ; réglages appliqués à ce qui est dessous sans toucher aux pixels ; damier de transparence isolé de la composition.
+- **Panneau Calques** : mode de fusion, Fond et verrous de position et de contenu actifs ; arbre des groupes ; barre du bas : couleur unie, dégradé et réglages, grouper, nouveau calque (vide, image, texte, formes), supprimer. **Propriétés** : couleur unie, dégradé (type, points, angle, échelle, inversion), paramètres de chaque réglage (bornés), groupe, pixels.
+- **Menu Calque** : Nouveau calque (Ctrl+Maj+N), calques de remplissage et de réglage, Grouper (Ctrl+G), Dissocier (Ctrl+Maj+G), Mode de fusion.
+- **Stockage web** : IndexedDB au lieu de localStorage (centaines de Mo au lieu de quelques Mo) ; projets d'une version précédente repris automatiquement. Vérifié avec un projet de 33 Mo enregistré puis rouvert.
+- Corrigé : une grande image importée sur le web rendait le projet illisible à la réouverture (adresse d'image intégrée limitée à 10 000 caractères).
+- Toujours « Prévu » (avec leur phase) : Fusionner, Aplatir, Pixelliser (phase 4), masques, écrêtage, effets (phase 6), liaison des calques (phase 3), verrou de transparence (phase 4).
+- Tests : 410 (382 avant), dont 21 tests de rendu au pixel près sur le vrai moteur Skia ; parcours TEST 1 à 6 rejoués (tablette et téléphone).
+
 ### Téléphone : espace studio, comme sur ordinateur
 
 - Sur téléphone, l'éditeur prend par défaut l'organisation d'un logiciel de bureau : barre de menus (défilante), barre d'options, barre d'outils à gauche, onglet du document, règles, et à droite une colonne d'icônes donnant accès à tous les panneaux ; chaque panneau s'ouvre en fenêtre flottante au-dessus de la toile, avec les onglets de son groupe (ex. Calques | Couches | Tracés).

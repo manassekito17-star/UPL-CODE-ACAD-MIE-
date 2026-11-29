@@ -7,6 +7,7 @@ import { useHistory } from '@/features/history/useHistory';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { SHORTCUTS, TOOL_KEYS } from '@/features/shortcuts/catalog';
 import { activeCanvasController, pushShortcutHandler, useShortcutHelp, useToast } from '@/features/shortcuts/dispatcher';
+import { useDocumentStore } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 
@@ -100,6 +101,19 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
           const id = selected();
           if (id) a.duplicate(id);
           else toast('Sélectionnez d’abord un calque.');
+          return true;
+        }
+        case 'layer.new':
+          a.addPixel();
+          return true;
+        case 'layer.group':
+          a.group(selected());
+          return true;
+        case 'layer.ungroup': {
+          const id = selected();
+          const layer = id ? useDocumentStore.getState().documents[documentId]?.layers.find((l: { id: string }) => l.id === id) : undefined;
+          if (layer?.type !== 'group') return false;
+          a.ungroup(layer.id);
           return true;
         }
         case 'layer.delete': {

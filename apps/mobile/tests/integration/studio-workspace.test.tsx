@@ -125,7 +125,7 @@ describe('espace studio : menus', () => {
     await openStudio();
     await openMenu('Calque');
     expect(menuItem('Dupliquer le calque')).toBeDisabled(); // aucun calque sélectionné
-    expect(menuItem('Grouper les calques')).toBeDisabled(); // prévu M7
+    expect(menuItem('Aplatir l’image')).toBeDisabled(); // prévu, phase 4
     await fireEvent.press(menuItem('Rectangle'));
     expect(layers().map((l) => l.name)).toEqual(['Rectangle 1']);
     expect(useEditorUiStore.getState().activeTool).toBe('select');
@@ -394,7 +394,11 @@ describe('espace studio : dock', () => {
     await fireEvent.press(screen.getByTestId('layers-filter-switch'));
     expect(panel.getByRole('button', { name: 'Calque Texte 1' })).toBeTruthy();
     expect(panel.getByTestId('layer-background')).toBeTruthy();
-    expect(screen.getByLabelText('Fond')).not.toBeEnabled();
+    // « Fond » est l'opacité du contenu du calque sélectionné (Texte 1).
+    const fill = screen.getByTestId('layers-fill');
+    await fireEvent.changeText(fill, '40');
+    await fireEvent(fill, 'blur');
+    expect(layers().find((l) => l.name === 'Texte 1')?.fillOpacity).toBeCloseTo(0.4);
 
     await fireEvent(panel.getByRole('button', { name: 'Calque Rectangle 1' }), 'longPress');
     const prompt = screen.getByTestId('prompt-dialog');
@@ -472,6 +476,112 @@ describe('espace studio : dock', () => {
     await fireEvent.press(nav.getByRole('button', { name: 'Zoom avant' }));
     expect(nav.getByText('156 %')).toBeTruthy();
     expect(nav.getByLabelText('Vignette du document : toucher pour centrer la vue')).toBeTruthy();
+  });
+});
+
+describe('espace studio : calques avancés (phase 2)', () => {
+  const panel = () => within(screen.getByTestId('layers-panel'));
+  const popItem = (testID: string, name: string) => within(screen.getByTestId(`${testID}-menu`)).getByRole('menuitem', { name });
+  const lastLabel = () => useDocumentStore.getState().histories[docId]?.states.at(-1)?.label;
+
+  it('mode de fusion, verrous fins : appliqués au calque et à l’historique', async () => {
+    await openStudio();
+    await addRectangle();
+    const id = useEditorUiStore.getState().selectedLayerId as string;
+    await fireEvent.press(screen.getByTestId('layers-blend'));
+    await fireEvent.press(within(screen.getByTestId('select-dropdown')).getByRole('menuitem', { name: 'Produit' }));
+    expect(layers().find((l) => l.id === id)?.blendMode).toBe('multiply');
+    expect(lastLabel()).toBe('Mode de fusion');
+    expect(within(screen.getByTestId(`layer-row-${id}`)).getByText('Produit')).toBeTruthy(); // le mode est rappelé dans la ligne du calque
+
+    await fireEvent.press(screen.getByTestId('layers-lock-position'));
+    expect(layers().find((l) => l.id === id)?.locks.position).toBe(true);
+    // Position verrouillée : la géométrie est refusée, l'opacité reste modifiable.
+    expect(useDocumentStore.getState().mutateDocument(docId, (d) => d, 'x').ok).toBe(true);
+    const x = screen.getByTestId('prop-x');
+    await fireEvent.changeText(x, '5');
+    await fireEvent(x, 'blur');
+    expect(layers().find((l) => l.id === id)?.x).not.toBe(5);
+    await fireEvent.press(screen.getByTestId('layers-lock-pixels'));
+    expect(layers().find((l) => l.id === id)?.locks).toEqual({ position: true, pixels: true });
+  });
+
+  it('bouton Remplissage/Réglage : couleur unie, dégradé et réglages, modifiables dans Propriétés', async () => {
+    await openStudio();
+    await fireEvent.press(screen.getByTestId('layers-adjustment'));
+    await fireEvent.press(popItem('layers-adjustment', 'Couleur unie…'));
+    expect(layers().at(-1)).toMatchObject({ type: 'fill', color: '#000000' });
+    const fillColor = screen.getByTestId('prop-fill-color');
+    await fireEvent.changeText(fillColor, '#12AB34');
+    await fireEvent(fillColor, 'blur');
+    expect(layers().at(-1)).toMatchObject({ type: 'fill', color: '#12AB34' });
+
+    await fireEvent.press(screen.getByTestId('layers-adjustment'));
+    await fireEvent.press(popItem('layers-adjustment', 'Dégradé…'));
+    expect(layers().at(-1)).toMatchObject({ type: 'gradient', gradient: { kind: 'linear', stops: [{ color: '#000000' }, { color: '#FFFFFF' }] } });
+    await fireEvent.press(screen.getByTestId('prop-gradient-kind'));
+    await fireEvent.press(within(screen.getByTestId('select-dropdown')).getByRole('menuitem', { name: 'Radial' }));
+    const angle = screen.getByTestId('prop-gradient-angle');
+    await fireEvent.changeText(angle, '45');
+    await fireEvent(angle, 'blur');
+    await fireEvent.press(screen.getByTestId('prop-gradient-add-stop'));
+    const stop1 = screen.getByTestId('prop-gradient-stop-1-color');
+    await fireEvent.changeText(stop1, '#FF0000');
+    await fireEvent(stop1, 'blur');
+    expect(layers().at(-1)).toMatchObject({ type: 'gradient', gradient: { kind: 'radial', angle: 45 } });
+    const g = layers().at(-1);
+    expect(g?.type === 'gradient' && g.gradient.stops.map((s) => s.color)).toEqual(['#000000', '#FF0000', '#FFFFFF']);
+
+    await fireEvent.press(screen.getByTestId('layers-adjustment'));
+    await fireEvent.press(popItem('layers-adjustment', 'Luminosité/Contraste…'));
+    expect(lastLabel()).toBe('Nouveau réglage Luminosité/Contraste');
+    const brightness = screen.getByTestId('prop-adjust-brightness');
+    await fireEvent.changeText(brightness, '40');
+    await fireEvent(brightness, 'blur');
+    expect(layers().at(-1)).toMatchObject({ type: 'adjustment', adjustment: { kind: 'brightness-contrast', brightness: 40 } });
+    await fireEvent.changeText(brightness, '400');
+    await fireEvent(brightness, 'blur');
+    // Hors limites : refusé, la valeur précédente est rétablie.
+    expect(layers().at(-1)).toMatchObject({ adjustment: { brightness: 40 } });
+    expect(screen.getByTestId('prop-adjust-brightness').props.value).toBe('40');
+
+    // Désactiver puis réactiver le réglage : la visibilité (TEST E).
+    const adjId = layers().at(-1)?.id as string;
+    await fireEvent.press(panel().getByRole('button', { name: /^Masquer Luminosité/ }));
+    expect(layers().find((l) => l.id === adjId)?.visible).toBe(false);
+    await fireEvent.press(panel().getByRole('button', { name: /^Afficher Luminosité/ }));
+    expect(layers().find((l) => l.id === adjId)?.visible).toBe(true);
+  });
+
+  it('groupes : grouper, afficher en arbre, replier, nouveau calque dans le groupe, dissocier', async () => {
+    await openStudio();
+    await addRectangle();
+    const rectId = useEditorUiStore.getState().selectedLayerId as string;
+    await fireEvent.press(screen.getByTestId('layers-group'));
+    const group = layers().find((l) => l.type === 'group');
+    expect(group).toBeTruthy();
+    expect(layers().find((l) => l.id === rectId)?.parentId).toBe(group?.id);
+    expect(lastLabel()).toBe('Grouper les calques');
+    expect(panel().getByRole('button', { name: 'Calque Rectangle 1' })).toBeTruthy();
+
+    // Le groupe sélectionné : un nouveau calque va dedans, en haut.
+    await fireEvent.press(screen.getByTestId('layers-add'));
+    await fireEvent.press(popItem('layers-add', 'Nouveau calque'));
+    const pixel = layers().find((l) => l.type === 'pixel');
+    expect(pixel).toMatchObject({ parentId: group?.id, tiles: {} });
+
+    await fireEvent.press(screen.getByTestId(`layer-disclosure-${group?.id}`));
+    expect(panel().queryByRole('button', { name: 'Calque Rectangle 1' })).toBeNull();
+    await fireEvent.press(screen.getByTestId(`layer-disclosure-${group?.id}`));
+    expect(panel().getByRole('button', { name: 'Calque Rectangle 1' })).toBeTruthy();
+
+    await act(async () => {
+      useEditorUiStore.getState().selectLayer(group?.id ?? null);
+    });
+    await openMenu('Calque');
+    await fireEvent.press(menuItem('Dissocier les calques'));
+    expect(layers().some((l) => l.type === 'group')).toBe(false);
+    expect(layers().find((l) => l.id === rectId)?.parentId).toBeNull();
   });
 });
 

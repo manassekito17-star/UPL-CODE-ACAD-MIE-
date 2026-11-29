@@ -83,6 +83,9 @@ describe('rendu du document', () => {
   });
 });
 
+/** Propriétés communes du format 4 (fusion normale, fond plein, sans verrou, sans groupe). */
+const DEFAULT_LAYER_PROPS = { blendMode: 'normal', fillOpacity: 1, locks: { position: false, pixels: false }, parentId: null } as const;
+
 const rect = (over: Partial<import('@/engine/layers').ShapeLayer> = {}): import('@/engine/layers').ShapeLayer => ({
   id: 'r',
   type: 'shape',
@@ -96,6 +99,7 @@ const rect = (over: Partial<import('@/engine/layers').ShapeLayer> = {}): import(
   opacity: 1,
   visible: true,
   locked: false,
+  ...DEFAULT_LAYER_PROPS,
   fill: '#FF0000',
   ...over,
 });
@@ -198,7 +202,7 @@ describe('formes, texte et image', () => {
   }
   const resources = (images: Map<string, ReturnType<typeof renderer.renderDocumentToImage>> = new Map()) => ({ fonts, images });
 
-  const base = { id: 'l', name: 'L', x: 0, y: 0, rotation: 0, opacity: 1, visible: true, locked: false };
+  const base = { id: 'l', name: 'L', x: 0, y: 0, rotation: 0, opacity: 1, visible: true, locked: false, ...DEFAULT_LAYER_PROPS };
   const RED = [255, 0, 0, 255];
   const WHITE = [255, 255, 255, 255];
 

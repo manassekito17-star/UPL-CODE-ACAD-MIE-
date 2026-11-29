@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 
 import { DOCUMENT_FORMAT_VERSION, type GraphicDocument } from '@/engine/documents/types';
+import { layerFiles, mapLayerFiles } from '@/engine/layers/files';
 import type { Layer } from '@/engine/layers/types';
 
 import { parseProject, serializeDocument } from './serialization';
@@ -41,7 +42,7 @@ function assetName(uri: string, index: number): string {
 function mapAssets(doc: GraphicDocument, map: (uri: string) => string): GraphicDocument {
   return {
     ...doc,
-    layers: doc.layers.map((l: Layer) => (l.type === 'image' ? { ...l, asset: { ...l.asset, uri: map(l.asset.uri), originalUri: map(l.asset.originalUri) } } : l)),
+    layers: doc.layers.map((l: Layer) => mapLayerFiles(l, map)),
   };
 }
 
@@ -110,8 +111,7 @@ export function readPackage(bytes: Uint8Array): ReadPackageResult {
   if (!parsed.ok) return parsed;
   const assets: Record<string, Uint8Array> = {};
   for (const layer of parsed.document.layers) {
-    if (layer.type !== 'image') continue;
-    for (const p of [layer.asset.uri, layer.asset.originalUri]) {
+    for (const p of layerFiles(layer)) {
       // Seuls des chemins internes « assets/nom » sont acceptés (jamais « ../ » ni absolus).
       if (!/^assets\/[^/\\]+$/.test(p) || p.includes('..')) return { ok: false, message: `Projet endommagé — chemin d’image invalide (« ${p} »).` };
       const data = entries[p];

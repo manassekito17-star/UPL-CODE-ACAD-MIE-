@@ -402,3 +402,24 @@ un test).
 | Génération native continue (CNG) | `android/` et `ios/` sont générés par `expo prebuild` et ignorés par Git ; toute configuration native passe par `app.json` et les plugins. |
 | `react-native-web` installé | Requis par Expo Router, et utile pour des captures d'écran automatisées de l'interface. Le web n'est pas une plateforme cible de la V0.1. |
 | Thème indépendant d'Expo Router | `src/theme/index.ts` n'exporte que des valeurs pures ; le thème de navigation est importé séparément par la racine. Le moteur peut ainsi utiliser les couleurs sans tirer la navigation. |
+
+## Moteur central (mission « 100 % opérationnel », phase 2)
+
+- `engine/layers/types.ts` : 8 types de calques ; propriétés communes
+  `blendMode`, `fillOpacity`, `locks`, `parentId`. Les groupes sont des
+  calques `group` ; leurs calques portent `parentId`. L'ordre se lit niveau
+  par niveau (index dans le tableau, parmi les calques de même parent).
+- `engine/layers/operations.ts` : opérations pures, conscientes des groupes
+  (ordre parmi les frères, suppression et duplication récursives, verrous
+  hérités, `groupLayers`, `ungroupLayer`, `setBlendMode`, `setFillOpacity`,
+  `setLayerLocks`, `updateGradient`, `updateAdjustment`, `hitCandidates`).
+- `engine/layers/files.ts` : seul point qui connaît les fichiers d'un calque
+  (images, tuiles) pour l'enregistrement, l'archive, le nettoyage.
+- `engine/renderer/compose.ts` : modes de fusion Skia, peinture de calque,
+  matrices de réglage, shaders de dégradé (losange en SkSL), calques
+  couvrant le document. `drawDocument` compose l'arbre ; la toile
+  (`DocumentCanvas`) en fait autant, dans une couche isolée du damier.
+- Pixels : tuiles PNG immuables de 256 × 256 (`tiles["col,row"]`) ; modifier
+  des pixels créera de nouvelles tuiles, l'historique partage les autres.
+- Web : `services/projects/repository.web.ts` — IndexedDB avec copie en
+  mémoire, écritures ordonnées, reprise de localStorage.

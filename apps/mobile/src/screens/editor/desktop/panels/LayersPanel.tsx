@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BackgroundSwatch, Icon, type IconName } from '@/components/ui';
-import { findLayer, type Layer } from '@/engine/layers';
+import { ADJUSTMENT_NAMES, findLayer, isEffectivelyLocked, type AdjustmentKind, type BlendMode, type Layer } from '@/engine/layers';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { BACKGROUND_LABELS } from '@/features/projects/labels';
 import { useEditorUiStore } from '@/stores/editorUiStore';
@@ -11,22 +11,114 @@ import { ws, wsMetrics } from '@/theme';
 
 import { layerTypeLabel } from '../../panels';
 import { useInsertMenu } from '../../useInsertMenu';
-import { Divider, WIconButton, WNumberField, WSelect, WText } from '@/components/workspace/ui';
+import { Divider, MenuList, Popover, WIconButton, WNumberField, WSelect, WText, type Anchor, type MenuEntry, type ViewRef } from '@/components/workspace/ui';
+import { measureAnchor } from '@/components/workspace/measure';
 import { useWorkspace } from '../WorkspaceContext';
 
+const ADJUSTMENT_KINDS: readonly AdjustmentKind[] = ['brightness-contrast', 'hue-saturation', 'exposure', 'black-white', 'invert'];
+
+type FilterKind = 'pixels' | 'adjustments' | 'text' | 'shape';
+
 /** Filtres par type, dans l'ordre habituel : pixels, réglages, textes, formes, objets dynamiques. */
-const KIND_FILTERS: readonly { label: string; icon: IconName; kind: Layer['type'] | null; module?: string }[] = [
-  { label: 'calques d’image', icon: 'image-outline', kind: 'image' },
-  { label: 'calques de réglage', icon: 'circle-half-full', kind: null, module: 'M9' },
-  { label: 'calques de texte', icon: 'format-text', kind: 'text' },
-  { label: 'calques de forme', icon: 'vector-square', kind: 'shape' },
-  { label: 'objets dynamiques', icon: 'file-image-outline', kind: null, module: 'M7' },
+const KIND_FILTERS: readonly { label: string; icon: IconName; kind: FilterKind | null; types?: readonly Layer['type'][]; module?: string }[] = [
+  { label: 'calques de pixels et d’image', icon: 'image-outline', kind: 'pixels', types: ['pixel', 'image'] },
+  { label: 'calques de réglage et de remplissage', icon: 'circle-half-full', kind: 'adjustments', types: ['adjustment', 'fill', 'gradient'] },
+  { label: 'calques de texte', icon: 'format-text', kind: 'text', types: ['text'] },
+  { label: 'calques de forme', icon: 'vector-square', kind: 'shape', types: ['shape'] },
+  { label: 'objets dynamiques', icon: 'file-image-outline', kind: null, module: 'phase 6' },
 ];
 
-/** Modes de fusion : seul « Normal » est rendu aujourd'hui ; les autres arrivent avec M7. */
-const BLEND_MODES = ['Produit', 'Superposition', 'Lumière tamisée', 'Écran', 'Différence', 'Teinte', 'Saturation', 'Couleur', 'Luminosité'];
+/** Noms des modes de fusion, groupés comme dans les logiciels de retouche. */
+export const BLEND_LABELS: Record<BlendMode, string> = {
+  'pass-through': 'Transfert',
+  normal: 'Normal',
+  darken: 'Obscurcir',
+  multiply: 'Produit',
+  'color-burn': 'Densité couleur +',
+  lighten: 'Éclaircir',
+  screen: 'Superposition',
+  'color-dodge': 'Densité couleur −',
+  plus: 'Densité linéaire − (Ajout)',
+  overlay: 'Incrustation',
+  'soft-light': 'Lumière tamisée',
+  'hard-light': 'Lumière crue',
+  difference: 'Différence',
+  exclusion: 'Exclusion',
+  hue: 'Teinte',
+  saturation: 'Saturation',
+  color: 'Couleur',
+  luminosity: 'Luminosité',
+};
+
+const BLEND_GROUPS: readonly (readonly BlendMode[])[] = [
+  ['normal'],
+  ['darken', 'multiply', 'color-burn'],
+  ['lighten', 'screen', 'color-dodge', 'plus'],
+  ['overlay', 'soft-light', 'hard-light'],
+  ['difference', 'exclusion'],
+  ['hue', 'saturation', 'color', 'luminosity'],
+];
+
+/** Liste du sélecteur de mode de fusion (Transfert en tête pour un groupe). */
+export function blendEntries(layer: Layer | undefined, onPick: (mode: BlendMode) => void): MenuEntry[] {
+  const groups = layer?.type === 'group' ? [['pass-through'] as const, ...BLEND_GROUPS] : BLEND_GROUPS;
+  return groups.flatMap((group, i) => [
+    ...(i > 0 ? [{ type: 'separator' } as MenuEntry] : []),
+    ...group.map((mode): MenuEntry => ({ type: 'item', label: BLEND_LABELS[mode], checked: layer?.blendMode === mode, disabled: !layer, onPress: () => onPick(mode) })),
+  ]);
+}
+
+/** Lignes du panneau, du haut vers le bas, avec leur niveau d'imbrication (groupes dépliés). */
+function treeRows(layers: readonly Layer[], parentId: string | null, depth: number): { layer: Layer; depth: number }[] {
+  return [...layers]
+    .reverse()
+    .filter((l) => l.parentId === parentId)
+    .flatMap((layer) => [{ layer, depth }, ...(layer.type === 'group' && !layer.collapsed ? treeRows(layers, layer.id, depth + 1) : [])]);
+}
+
+/** Bouton-icône qui ouvre un menu (barre du bas du panneau). */
+function IconMenuButton({ icon, label, entries, testID }: { icon: IconName; label: string; entries: () => MenuEntry[]; testID?: string }) {
+  const ref = useRef<ViewRef | null>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  return (
+    <>
+      <WIconButton
+        innerRef={(node) => {
+          ref.current = node;
+        }}
+        icon={icon}
+        label={label}
+        size={16}
+        onPress={() => measureAnchor(ref.current, setAnchor)}
+        testID={testID}
+      />
+      <Popover anchor={anchor} onClose={() => setAnchor(null)} width={240} testID={testID ? `${testID}-menu` : undefined}>
+        {anchor ? <MenuList entries={entries()} onClose={() => setAnchor(null)} /> : null}
+      </Popover>
+    </>
+  );
+}
 
 function Thumb({ layer }: { layer: Layer }) {
+  if (layer.type === 'fill') return <View style={[styles.thumb, { backgroundColor: layer.color }, !layer.visible && styles.dimmed]} />;
+  if (layer.type === 'gradient') {
+    const first = layer.gradient.stops[0]?.color ?? '#000000';
+    const last = layer.gradient.stops[layer.gradient.stops.length - 1]?.color ?? '#FFFFFF';
+    return (
+      <View style={[styles.thumb, styles.thumbSplit, !layer.visible && styles.dimmed]}>
+        <View style={[styles.flex, { backgroundColor: layer.gradient.reverse ? last : first }]} />
+        <View style={[styles.flex, { backgroundColor: layer.gradient.reverse ? first : last }]} />
+      </View>
+    );
+  }
+  if (layer.type === 'adjustment' || layer.type === 'group' || layer.type === 'pixel') {
+    const icon: IconName = layer.type === 'adjustment' ? 'circle-half-full' : layer.type === 'group' ? 'folder-outline' : 'checkerboard';
+    return (
+      <View style={[styles.thumb, styles.thumbDark, !layer.visible && styles.dimmed]}>
+        <Icon name={icon} size={18} color={ws.text} />
+      </View>
+    );
+  }
   return (
     <View style={[styles.thumb, !layer.visible && styles.dimmed]}>
       {layer.type === 'image' ? (
@@ -46,7 +138,7 @@ function Thumb({ layer }: { layer: Layer }) {
   );
 }
 
-function LayerRow({ layer, selected }: { layer: Layer; selected: boolean }) {
+function LayerRow({ layer, selected, depth = 0 }: { layer: Layer; selected: boolean; depth?: number }) {
   const { document } = useWorkspace();
   const actions = useLayerActions(document.id);
   const requestRename = useWorkspaceStore((s) => s.requestRenameLayer);
@@ -59,6 +151,17 @@ function LayerRow({ layer, selected }: { layer: Layer; selected: boolean }) {
         style={styles.eye}
         onPress={() => actions.setVisible(layer.id, !layer.visible)}
       />
+      {depth > 0 ? <View style={{ width: depth * 14 }} /> : null}
+      {layer.type === 'group' ? (
+        <WIconButton
+          icon={layer.collapsed ? 'chevron-right' : 'chevron-down'}
+          label={layer.collapsed ? `Déplier ${layer.name}` : `Replier ${layer.name}`}
+          size={14}
+          style={styles.disclosure}
+          onPress={() => actions.setCollapsed(layer.id, !layer.collapsed)}
+          testID={`layer-disclosure-${layer.id}`}
+        />
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Calque ${layer.name}`}
@@ -73,6 +176,7 @@ function LayerRow({ layer, selected }: { layer: Layer; selected: boolean }) {
         <WText numberOfLines={1} style={styles.name} disabled={!layer.visible}>
           {layer.name}
         </WText>
+        {layer.blendMode !== 'normal' && layer.blendMode !== 'pass-through' ? <WText dim style={styles.small}>{BLEND_LABELS[layer.blendMode]}</WText> : null}
         {layer.opacity < 1 ? <WText dim style={styles.small}>{Math.round(layer.opacity * 100)} %</WText> : null}
       </Pressable>
       {layer.locked ? (
@@ -90,16 +194,18 @@ export function LayersPanel() {
   const notice = useEditorUiStore((s) => s.notice);
   const requestDelete = useWorkspaceStore((s) => s.requestDeleteLayer);
   const insertMenu = useInsertMenu(document.id);
-  const [kinds, setKinds] = useState<readonly Layer['type'][]>([]);
+  const [kinds, setKinds] = useState<readonly FilterKind[]>([]);
   const [filterOn, setFilterOn] = useState(true);
   const selected = selectedId ? findLayer(document, selectedId) : undefined;
   const filtering = filterOn && kinds.length > 0;
-  const shown = [...document.layers].reverse().filter((l) => !filtering || kinds.includes(l.type));
-  const toggleKind = (kind: Layer['type']) => {
+  const types = new Set(KIND_FILTERS.filter((f) => f.kind && kinds.includes(f.kind)).flatMap((f) => f.types ?? []));
+  // Sans filtre : l'arbre (groupes dépliés) ; avec filtre : la liste à plat des calques retenus.
+  const shown = filtering ? [...document.layers].reverse().filter((l) => types.has(l.type)).map((layer) => ({ layer, depth: 0 })) : treeRows(document.layers, null, 0);
+  const toggleKind = (kind: FilterKind) => {
     setFilterOn(true);
     setKinds((k) => (k.includes(kind) ? k.filter((x) => x !== kind) : [...k, kind]));
   };
-  const editable = !!selected && !selected.locked;
+  const editable = !!selected && !isEffectivelyLocked(document, selected.id);
 
   return (
     <View style={styles.panel} testID="layers-panel">
@@ -145,9 +251,10 @@ export function LayersPanel() {
       <View style={styles.toolbar}>
         <WSelect
           label="Mode de fusion"
-          value="Normal"
+          value={selected ? BLEND_LABELS[selected.blendMode] : 'Normal'}
           width={112}
-          entries={[{ type: 'item', label: 'Normal', checked: true, disabled: true }, { type: 'separator' }, ...BLEND_MODES.map((label) => ({ type: 'item' as const, label, planned: true, right: 'M7' }))]}
+          testID="layers-blend"
+          entries={blendEntries(editable ? selected : undefined, (mode) => selected && actions.setBlendMode(selected.id, mode))}
         />
         <View style={styles.spacer} />
         <WNumberField
@@ -162,9 +269,29 @@ export function LayersPanel() {
       </View>
       <View style={styles.toolbar}>
         <WText dim>Verrou :</WText>
-        <WIconButton icon="checkerboard" label="Verrouiller les pixels transparents" hint="Prévu au module M5" size={15} style={styles.lockButton} disabled />
-        <WIconButton icon="brush" label="Verrouiller les pixels" hint="Prévu au module M5" size={15} style={styles.lockButton} disabled />
-        <WIconButton icon="arrow-all" label="Verrouiller la position" hint="Prévu au module M7" size={15} style={styles.lockButton} disabled />
+        <WIconButton icon="checkerboard" label="Verrouiller les pixels transparents" hint="Prévu avec les pinceaux (phase 4)" size={15} style={styles.lockButton} disabled />
+        <WIconButton
+          icon="brush"
+          label="Verrouiller les pixels"
+          hint="Contenu non modifiable (style, texte, pixels)"
+          size={15}
+          style={styles.lockButton}
+          active={selected?.locks.pixels}
+          disabled={!selected}
+          onPress={() => selected && actions.setLocks(selected.id, { pixels: !selected.locks.pixels })}
+          testID="layers-lock-pixels"
+        />
+        <WIconButton
+          icon="arrow-all"
+          label="Verrouiller la position"
+          hint="Ni déplacement ni transformation"
+          size={15}
+          style={styles.lockButton}
+          active={selected?.locks.position}
+          disabled={!selected}
+          onPress={() => selected && actions.setLocks(selected.id, { position: !selected.locks.position })}
+          testID="layers-lock-position"
+        />
         <WIconButton
           icon="lock"
           label={selected ? (selected.locked ? `Tout déverrouiller : ${selected.name}` : `Tout verrouiller : ${selected.name}`) : 'Tout verrouiller'}
@@ -176,7 +303,16 @@ export function LayersPanel() {
           testID="layers-lock"
         />
         <View style={styles.spacer} />
-        <WNumberField label="Fond :" value={100} suffix="%" width={52} editable={false} onCommit={() => null} hint="Prévu au module M7 (avec les styles de calque)" />
+        <WNumberField
+          label="Fond :"
+          value={selected ? selected.fillOpacity * 100 : 100}
+          suffix="%"
+          width={52}
+          editable={editable && selected?.type !== 'group'}
+          onCommit={(p) => (selected ? actions.setFillOpacity(selected.id, p) : null)}
+          hint="Opacité du contenu seul"
+          testID="layers-fill"
+        />
       </View>
       <Divider />
 
@@ -190,8 +326,8 @@ export function LayersPanel() {
       ) : null}
 
       <ScrollView style={styles.list} accessibilityLabel="Pile des calques, du haut vers le bas">
-        {shown.map((layer) => (
-          <LayerRow key={layer.id} layer={layer} selected={layer.id === selectedId} />
+        {shown.map(({ layer, depth }) => (
+          <LayerRow key={layer.id} layer={layer} depth={depth} selected={layer.id === selectedId} />
         ))}
         {document.layers.length > 0 && shown.length === 0 ? (
           <WText dim style={styles.empty}>
@@ -219,18 +355,48 @@ export function LayersPanel() {
 
       <Divider />
       <View style={styles.footer} accessibilityRole="toolbar" accessibilityLabel="Actions sur les calques">
-        <WIconButton icon="link-variant" label="Lier les calques" hint="Prévu au module M7" size={16} disabled />
-        <WIconButton icon="function-variant" label="Style de calque" hint="Prévu au module M7" size={16} disabled />
-        <WIconButton icon="rectangle-outline" label="Ajouter un masque" hint="Prévu au module M7" size={16} disabled />
-        <WIconButton icon="circle-half-full" label="Nouveau calque de réglage" hint="Prévu au module M9" size={16} disabled />
-        <WIconButton icon="folder-outline" label="Nouveau groupe" hint="Prévu au module M7" size={16} disabled />
-        <WIconButton icon="plus-box-outline" label="Ajouter un calque" size={16} onPress={insertMenu.openAll} testID="layers-add" />
+        <WIconButton icon="link-variant" label="Lier les calques" hint="Prévu avec les transformations (phase 3)" size={16} disabled />
+        <WIconButton icon="function-variant" label="Style de calque" hint="Prévu avec les effets (phase 6)" size={16} disabled />
+        <WIconButton icon="rectangle-outline" label="Ajouter un masque" hint="Prévu avec les masques (phase 6)" size={16} disabled />
+        <IconMenuButton
+          icon="circle-half-full"
+          label="Nouveau calque de remplissage ou de réglage"
+          testID="layers-adjustment"
+          entries={() => [
+            { type: 'item', label: 'Couleur unie…', icon: 'format-color-fill', onPress: actions.addFill },
+            { type: 'item', label: 'Dégradé…', icon: 'gradient-horizontal', onPress: actions.addGradient },
+            { type: 'separator' },
+            ...ADJUSTMENT_KINDS.map((kind): MenuEntry => ({ type: 'item', label: `${ADJUSTMENT_NAMES[kind]}…`, onPress: () => actions.addAdjustment(kind) })),
+          ]}
+        />
+        <WIconButton
+          icon="folder-outline"
+          label={selected ? 'Grouper le calque sélectionné' : 'Nouveau groupe'}
+          size={16}
+          disabled={!!selected && !editable}
+          onPress={() => actions.group(selected?.id ?? null)}
+          testID="layers-group"
+        />
+        <IconMenuButton
+          icon="plus-box-outline"
+          label="Ajouter un calque"
+          testID="layers-add"
+          entries={() => [
+            { type: 'item', label: 'Nouveau calque', icon: 'checkerboard', onPress: actions.addPixel },
+            { type: 'item', label: 'Image…', icon: 'image-plus', onPress: () => void insertMenu.insert('image') },
+            { type: 'separator' },
+            { type: 'item', label: 'Texte', icon: 'format-text', onPress: () => void insertMenu.insert('text') },
+            { type: 'item', label: 'Rectangle', icon: 'square-outline', onPress: () => void insertMenu.insert('rectangle') },
+            { type: 'item', label: 'Cercle', icon: 'circle-outline', onPress: () => void insertMenu.insert('ellipse') },
+            { type: 'item', label: 'Ligne', icon: 'minus', onPress: () => void insertMenu.insert('line') },
+          ]}
+        />
         <WIconButton
           icon="trash-can-outline"
           label="Supprimer le calque"
-          hint={selected?.locked ? 'Déverrouillez le calque pour le supprimer' : undefined}
+          hint={selected && !editable ? 'Déverrouillez le calque pour le supprimer' : undefined}
           size={16}
-          disabled={!selected || selected.locked}
+          disabled={!selected || !editable}
           onPress={() => selected && requestDelete(selected.id)}
           testID="layers-delete"
         />
@@ -257,6 +423,9 @@ const styles = StyleSheet.create({
   thumbEllipse: { borderRadius: 11 },
   thumbLine: { width: 22, height: 3 },
   thumbText: { color: '#222', fontWeight: '700', fontSize: 15 },
+  thumbSplit: { flexDirection: 'row', padding: 0, alignItems: 'stretch' },
+  thumbDark: { backgroundColor: ws.raised },
+  disclosure: { minWidth: 20, width: 20, paddingHorizontal: 0 },
   dimmed: { opacity: 0.4 },
   name: { flex: 1 },
   italic: { fontStyle: 'italic' },

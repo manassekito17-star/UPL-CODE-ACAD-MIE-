@@ -6,6 +6,7 @@
 import type * as SkiaModule from '@shopify/react-native-skia';
 
 import type { GraphicDocument } from '@/engine/documents';
+import { DEFAULT_LAYER_PROPS } from '@/engine/layers';
 import type { Layer, ShapeLayer } from '@/engine/layers';
 
 jest.mock('@shopify/react-native-skia', () => {
@@ -35,11 +36,12 @@ const rect = (id: string, x: number, fill: string, extra: Partial<ShapeLayer> = 
   opacity: 1,
   visible: true,
   locked: false,
+  ...DEFAULT_LAYER_PROPS,
   ...extra,
 });
 
 const doc = (layers: Layer[], background: GraphicDocument['background'] = 'transparent'): GraphicDocument => ({
-  formatVersion: 3,
+  formatVersion: 4,
   backgroundColor: '#FFFFFF',
   resolution: 300,
   id: 'd',

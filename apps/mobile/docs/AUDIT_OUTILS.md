@@ -166,7 +166,7 @@ L'appui long ouvre déjà les outils regroupés, sur téléphone comme sur table
 | Phase | Contenu | Livrables vérifiables |
 |---|---|---|
 | **1 — Audit** | Ce document | Fait |
-| **2 — Moteur central** | Modèle de calques v4 : pixels (tuiles), remplissage, dégradé, réglage, groupe ; propriétés communes (mode de fusion, fond, verrous fins, masque, écrêtage, effets) ; format `.zdesign` v4 + migration ; historique par références + budget mémoire ; compositeur (groupes, modes, réglages) partagé écran / export ; stockage web IndexedDB | Tests du moteur, d'enregistrement et de migration ; rendu comparé pixel à pixel écran / export |
+| **2 — Moteur central** (**livrée**) | Modèle de calques v4 : pixels (tuiles), remplissage, dégradé, réglage, groupe ; propriétés communes (mode de fusion, fond, verrous fins, masque, écrêtage, effets) ; format `.zdesign` v4 + migration ; historique par références + budget mémoire ; compositeur (groupes, modes, réglages) partagé écran / export ; stockage web IndexedDB | Tests du moteur, d'enregistrement et de migration ; rendu comparé pixel à pixel écran / export |
 | **3 — Déplacement, sélections, formes, transformations** | Sélections (rectangle, ellipse, ligne, colonne, lasso, polygonal) avec ajout / soustraction / intersection, contour progressif, dilater, contracter, inverser, tout / rien, resélectionner ; fourmis animées ; formes tracées au doigt (rectangle, arrondi, ellipse, polygone, ligne, forme personnalisée) avec fond et contour ; transformation libre, recadrage, taille de l'image et de la zone de travail, rotation ; clic-zoom | Tests A et G |
 | **4 — Pixels et couleur** | Calque de pixels ; pinceau, crayon, gomme (taille, dureté, opacité, flux, pression si disponible) ; pipette, échantillonneur ; pot de peinture, baguette magique, sélection rapide, gomme magique ; dégradés (linéaire, radial, angulaire, réfléchi, losange) avec éditeur, points de couleur, opacité, bibliothèque et préréglages ; Remplir, Contour, Couper / Copier / Coller ; nuancier complet | Tests B et C |
 | **5 — Texte et vecteurs** | Texte placé au doigt, édition sur la toile, polices libres embarquées (une sélection OFL), taille, graisse, italique, souligné, alignement, interlignage, approche, texte vertical, Caractère, Paragraphe ; Plume, plume libre, courbure, sélection de tracé et directe, panneau Tracés (créer, modifier, enregistrer, supprimer, convertir en sélection) | Test D |
@@ -185,6 +185,14 @@ L'appui long ouvre déjà les outils regroupés, sur téléphone comme sur table
 | CMJN, 16/32 bits | Surfaces Skia RGBA 8 bits | Non proposés (affichés désactivés avec la raison) |
 | Polices du système | Non accessibles de façon portable | Polices libres embarquées |
 | Tests sur appareils réels | Aucun appareil ici | Vos essais (Android), un Mac (iOS) |
+
+## Avancement
+
+- **Phase 2 livrée** (voir CHANGELOG) : modèle v4, compositeur, nouveaux types de
+  calques, panneau Calques et Propriétés, stockage web IndexedDB. Reste dans le
+  moteur pour les phases suivantes : écriture de pixels (pinceaux, fusion,
+  aplatissement : phase 4), masques et effets (phase 6), sélection de pixels
+  (phase 3).
 
 ## Ordre recommandé
 

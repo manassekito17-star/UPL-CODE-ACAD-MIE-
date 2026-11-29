@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/ui';
-import { findLayer, type AlignEdge, type Layer } from '@/engine/layers';
+import { findLayer, isDocumentWide, type AlignEdge, type Layer } from '@/engine/layers';
 import { useExportStore } from '@/features/export';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { useEditorUiStore } from '@/stores/editorUiStore';
@@ -45,7 +45,8 @@ function ColorChip({ label, color, onApply, disabled }: { label: string; color: 
 }
 
 function GeometryFields({ layer, onCommit }: { layer: Layer | undefined; onCommit: (patch: Record<string, number>) => string | null }) {
-  const editable = !!layer && !layer.locked;
+  // Calques couvrant le document (couleur unie, dégradé, réglage, groupe) : pas de géométrie propre.
+  const editable = !!layer && !layer.locked && !layer.locks.position && !isDocumentWide(layer);
   const v = layer ?? { x: 0, y: 0, width: 0, height: 0, rotation: 0 };
   return (
     <>

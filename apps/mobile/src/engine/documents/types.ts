@@ -25,7 +25,7 @@ export interface DocumentSpec {
  * Version du format natif de document. À incrémenter à chaque changement
  * incompatible du modèle, avec une migration dans engine/project/serialization.ts.
  */
-export const DOCUMENT_FORMAT_VERSION = 3 as const;
+export const DOCUMENT_FORMAT_VERSION = 4 as const;
 
 /**
  * Document graphique, enregistré au format de engine/project (module M3).

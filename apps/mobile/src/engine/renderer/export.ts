@@ -74,7 +74,13 @@ export function planExport(doc: Pick<GraphicDocument, 'width' | 'height' | 'back
  */
 export function missingResources(doc: GraphicDocument, resources: RenderResources): string[] {
   return doc.layers
-    .filter((l) => l.visible && ((l.type === 'text' && !resources.fonts) || (l.type === 'image' && !resources.images.has(l.asset.uri))))
+    .filter(
+      (l) =>
+        l.visible &&
+        ((l.type === 'text' && !resources.fonts) ||
+          (l.type === 'image' && !resources.images.has(l.asset.uri)) ||
+          (l.type === 'pixel' && Object.values(l.tiles).some((uri) => !resources.images.has(uri)))),
+    )
     .map((l) => l.name);
 }
 

@@ -1,7 +1,21 @@
 import { DOCUMENT_LIMITS } from '@/engine/documents/limits';
 import { DOCUMENT_FORMAT_VERSION, type DocumentBackground, type GraphicDocument } from '@/engine/documents/types';
 import { GUIDE_POSITION_LIMIT, MAX_GUIDES, type Guide } from '@/engine/guides';
-import type { ImageAsset, Layer, ShapeKind, TextAlignment } from '@/engine/layers/types';
+import { layerFiles } from '@/engine/layers/files';
+import { ADJUSTMENT_RANGES, BLEND_MODES, LayerError, normalizeGradient } from '@/engine/layers/operations';
+import {
+  PIXEL_TILE_SIZE,
+  type Adjustment,
+  type AdjustmentKind,
+  type BlendMode,
+  type GradientDef,
+  type GradientKind,
+  type GradientStop,
+  type ImageAsset,
+  type Layer,
+  type ShapeKind,
+  type TextAlignment,
+} from '@/engine/layers/types';
 
 /**
  * Format de projet ZENORA DESIGN : JSON versionné.
@@ -25,6 +39,13 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   1: (raw) => ({ ...raw, resolution: 72, backgroundColor: raw.background === 'black' ? '#000000' : '#FFFFFF' }),
   // Version 3 : repères.
   2: (raw) => ({ ...raw, guides: [] }),
+  // Version 4 : modes de fusion, fond, verrous fins, groupes (et nouveaux types de calques).
+  3: (raw) => ({
+    ...raw,
+    layers: Array.isArray(raw.layers)
+      ? raw.layers.map((l) => (isObject(l) ? { blendMode: 'normal', fillOpacity: 1, locks: { position: false, pixels: false }, parentId: null, ...l } : l))
+      : raw.layers,
+  }),
 };
 
 /** Résolution acceptée, en pixels par pouce. */
@@ -65,24 +86,103 @@ function color(o: Record<string, unknown>, key: string, where: string): string {
   return v.toUpperCase();
 }
 
+/** Longueur maximale d'une image intégrée « data: » (aperçu web) ; un chemin de fichier reste court. */
+export const MAX_DATA_URI_LENGTH = 200_000_000;
+
+/** Adresse d'un fichier d'image : chemin court, ou image intégrée « data: » (web), qui peut peser des dizaines de Mo. */
+function fileUri(o: Record<string, unknown>, key: string, where: string): string {
+  const v = o[key];
+  const max = typeof v === 'string' && v.startsWith('data:') ? MAX_DATA_URI_LENGTH : 10_000;
+  return str(o, key, where, max);
+}
+
 function parseAsset(raw: unknown, where: string): ImageAsset {
   if (!isObject(raw)) throw new InvalidProject(`${where} : image manquante.`);
   const fileName = raw.fileName;
   if (fileName !== null && typeof fileName !== 'string') throw new InvalidProject(`${where} : nom de fichier invalide.`);
   return {
-    uri: str(raw, 'uri', where),
+    uri: fileUri(raw, 'uri', where),
     width: num(raw, 'width', where),
     height: num(raw, 'height', where),
-    originalUri: str(raw, 'originalUri', where),
+    originalUri: fileUri(raw, 'originalUri', where),
     originalWidth: num(raw, 'originalWidth', where),
     originalHeight: num(raw, 'originalHeight', where),
     fileName: fileName as string | null,
   };
 }
 
+const BLEND_MODE_IDS: readonly BlendMode[] = ['pass-through', ...BLEND_MODES];
+const GRADIENT_KINDS: readonly GradientKind[] = ['linear', 'radial', 'angle', 'reflected', 'diamond'];
+
+function inRange(o: Record<string, unknown>, key: string, where: string, min: number, max: number): number {
+  const v = num(o, key, where);
+  if (v < min || v > max) throw new InvalidProject(`${where} : « ${key} » hors limites.`);
+  return v;
+}
+
+function parseAdjustment(raw: unknown, where: string): Adjustment {
+  if (!isObject(raw)) throw new InvalidProject(`${where} : réglage manquant.`);
+  const kind = oneOf<AdjustmentKind>(raw, 'kind', ['brightness-contrast', 'hue-saturation', 'exposure', 'black-white', 'invert'], where);
+  const r = (key: keyof typeof ADJUSTMENT_RANGES) => inRange(raw, key, where, ADJUSTMENT_RANGES[key][0], ADJUSTMENT_RANGES[key][1]);
+  switch (kind) {
+    case 'brightness-contrast':
+      return { kind, brightness: r('brightness'), contrast: r('contrast') };
+    case 'hue-saturation':
+      return { kind, hue: r('hue'), saturation: r('saturation'), lightness: r('lightness') };
+    case 'exposure':
+      return { kind, exposure: r('exposure'), offset: r('offset') };
+    case 'black-white':
+    case 'invert':
+      return { kind };
+  }
+}
+
+function parseGradient(raw: unknown, where: string): GradientDef {
+  if (!isObject(raw) || !Array.isArray(raw.stops)) throw new InvalidProject(`${where} : dégradé manquant.`);
+  const stops: GradientStop[] = raw.stops.map((stop, i) => {
+    const w = `${where}, point ${i + 1}`;
+    if (!isObject(stop)) throw new InvalidProject(`${w} : format invalide.`);
+    return { offset: inRange(stop, 'offset', w, 0, 1), color: color(stop, 'color', w), opacity: inRange(stop, 'opacity', w, 0, 1) };
+  });
+  try {
+    return normalizeGradient({
+      kind: oneOf(raw, 'kind', GRADIENT_KINDS, where),
+      stops,
+      angle: num(raw, 'angle', where),
+      scale: num(raw, 'scale', where),
+      reverse: bool(raw, 'reverse', where),
+    });
+  } catch (error) {
+    if (error instanceof LayerError) throw new InvalidProject(`${where} : ${error.message}`);
+    throw error;
+  }
+}
+
+const TILE_KEY = /^(\d{1,4}),(\d{1,4})$/;
+
+function parseTiles(raw: unknown, where: string, pixelWidth: number, pixelHeight: number): Record<string, string> {
+  if (!isObject(raw)) throw new InvalidProject(`${where} : tuiles manquantes.`);
+  const cols = Math.ceil(pixelWidth / PIXEL_TILE_SIZE);
+  const rows = Math.ceil(pixelHeight / PIXEL_TILE_SIZE);
+  const tiles: Record<string, string> = {};
+  for (const [key, uri] of Object.entries(raw)) {
+    const m = TILE_KEY.exec(key);
+    const limit = typeof uri === 'string' && uri.startsWith('data:') ? MAX_DATA_URI_LENGTH : 10_000;
+    if (!m || Number(m[1]) >= cols || Number(m[2]) >= rows || typeof uri !== 'string' || uri.length === 0 || uri.length > limit) {
+      throw new InvalidProject(`${where} : tuile « ${key} » invalide.`);
+    }
+    tiles[key] = uri;
+  }
+  return tiles;
+}
+
 function parseLayer(raw: unknown, index: number): Layer {
   const where = `Calque ${index + 1}`;
   if (!isObject(raw)) throw new InvalidProject(`${where} : format invalide.`);
+  const locks = raw.locks;
+  if (!isObject(locks)) throw new InvalidProject(`${where} : verrous invalides.`);
+  const parentId = raw.parentId;
+  if (parentId !== null && (typeof parentId !== 'string' || parentId.length > 200)) throw new InvalidProject(`${where} : groupe parent invalide.`);
   const base = {
     id: str(raw, 'id', where, 200),
     name: str(raw, 'name', where, 500),
@@ -94,10 +194,15 @@ function parseLayer(raw: unknown, index: number): Layer {
     opacity: num(raw, 'opacity', where),
     visible: bool(raw, 'visible', where),
     locked: bool(raw, 'locked', where),
+    blendMode: oneOf(raw, 'blendMode', BLEND_MODE_IDS, where),
+    fillOpacity: inRange(raw, 'fillOpacity', where, 0, 1),
+    locks: { position: bool(locks, 'position', where), pixels: bool(locks, 'pixels', where) },
+    parentId: parentId as string | null,
   };
   if (base.width <= 0 || base.height <= 0) throw new InvalidProject(`${where} : dimensions invalides.`);
   if (base.opacity < 0 || base.opacity > 1) throw new InvalidProject(`${where} : opacité invalide.`);
-  const type = oneOf(raw, 'type', ['shape', 'text', 'image'] as const, where);
+  const type = oneOf(raw, 'type', ['shape', 'text', 'image', 'pixel', 'fill', 'gradient', 'adjustment', 'group'] as const, where);
+  if (base.blendMode === 'pass-through' && type !== 'group') throw new InvalidProject(`${where} : mode Transfert réservé aux groupes.`);
   if (type === 'shape') {
     return { ...base, type, shape: oneOf<ShapeKind>(raw, 'shape', ['rectangle', 'ellipse', 'line'], where), fill: color(raw, 'fill', where) };
   }
@@ -113,7 +218,36 @@ function parseLayer(raw: unknown, index: number): Layer {
       fontFamily: oneOf(raw, 'fontFamily', ['Inter'] as const, where),
     };
   }
+  if (type === 'pixel') {
+    const pixelWidth = num(raw, 'pixelWidth', where);
+    const pixelHeight = num(raw, 'pixelHeight', where);
+    const { minDimension: min, maxDimension: max } = DOCUMENT_LIMITS;
+    if (!Number.isInteger(pixelWidth) || !Number.isInteger(pixelHeight) || pixelWidth < min || pixelHeight < min || pixelWidth > max || pixelHeight > max) {
+      throw new InvalidProject(`${where} : taille de l’image invalide.`);
+    }
+    return { ...base, type, pixelWidth, pixelHeight, tiles: parseTiles(raw.tiles, where, pixelWidth, pixelHeight) };
+  }
+  if (type === 'fill') return { ...base, type, color: color(raw, 'color', where) };
+  if (type === 'gradient') return { ...base, type, gradient: parseGradient(raw.gradient, where) };
+  if (type === 'adjustment') return { ...base, type, adjustment: parseAdjustment(raw.adjustment, where) };
+  if (type === 'group') return { ...base, type, collapsed: bool(raw, 'collapsed', where) };
   return { ...base, type, asset: parseAsset(raw.asset, where) };
+}
+
+/** Chaque parent doit être un groupe du document, sans boucle. */
+function checkHierarchy(layers: readonly Layer[]): void {
+  const byId = new Map(layers.map((l) => [l.id, l]));
+  for (const layer of layers) {
+    const seen = new Set<string>([layer.id]);
+    let parent = layer.parentId;
+    while (parent !== null) {
+      const p = byId.get(parent);
+      if (!p || p.type !== 'group') throw new InvalidProject(`Calque « ${layer.name} » : groupe parent introuvable.`);
+      if (seen.has(parent)) throw new InvalidProject('Document : groupes imbriqués en boucle.');
+      seen.add(parent);
+      parent = p.parentId;
+    }
+  }
 }
 
 function parseGuides(raw: unknown): Guide[] {
@@ -146,6 +280,7 @@ function parseDocumentObject(raw: Record<string, unknown>): GraphicDocument {
   if (!Array.isArray(raw.layers)) throw new InvalidProject('Document : liste des calques manquante.');
   const layers = raw.layers.map(parseLayer);
   if (new Set(layers.map((l) => l.id)).size !== layers.length) throw new InvalidProject('Document : deux calques portent le même identifiant.');
+  checkHierarchy(layers);
   return {
     formatVersion: DOCUMENT_FORMAT_VERSION,
     id: str(raw, 'id', where, 200),
@@ -193,5 +328,5 @@ export function parseProject(json: string): ParseResult {
 
 /** Fichiers d'images référencés par un document (copies de travail et originaux). */
 export function referencedFiles(doc: GraphicDocument): string[] {
-  return doc.layers.flatMap((l) => (l.type === 'image' ? [l.asset.uri, l.asset.originalUri] : []));
+  return doc.layers.flatMap(layerFiles);
 }

@@ -13,7 +13,9 @@ import {
 } from '@shopify/react-native-skia';
 
 import type { DocumentBackground, GraphicDocument } from '@/engine/documents';
-import { layerMatrix, type ImageLayer, type Layer, type ShapeLayer, type TextLayer } from '@/engine/layers';
+import { PIXEL_TILE_SIZE, isDocumentWide, layerMatrix, type ImageLayer, type Layer, type PixelLayer, type ShapeLayer, type TextLayer } from '@/engine/layers';
+
+import { drawDocumentWideLayer, layerPaint } from './compose';
 
 /** Couleurs de fond exactes écrites dans le document (et donc dans l'export). */
 export const BACKGROUND_FILL: Record<Exclude<DocumentBackground, 'transparent' | 'color'>, string> = {
@@ -115,6 +117,28 @@ function drawImage(canvas: SkCanvas, layer: ImageLayer, resources: RenderResourc
   );
 }
 
+/** Tuiles d'un calque de pixels, étirées à la boîte du calque. Une tuile non décodée n'est pas dessinée. */
+function drawPixels(canvas: SkCanvas, layer: PixelLayer, resources: RenderResources): void {
+  const sx = layer.width / layer.pixelWidth;
+  const sy = layer.height / layer.pixelHeight;
+  const paint = Skia.Paint();
+  for (const [key, uri] of Object.entries(layer.tiles)) {
+    const image = resources.images.get(uri);
+    if (!image) continue;
+    const [col, row] = key.split(',').map(Number) as [number, number];
+    const x = col * PIXEL_TILE_SIZE;
+    const y = row * PIXEL_TILE_SIZE;
+    canvas.drawImageRectOptions(
+      image,
+      Skia.XYWHRect(0, 0, image.width(), image.height()),
+      Skia.XYWHRect(x * sx, y * sy, image.width() * sx, image.height() * sy),
+      sx === 1 && sy === 1 ? FilterMode.Nearest : FilterMode.Linear,
+      MipmapMode.None,
+      paint,
+    );
+  }
+}
+
 /** Fond seul (sans calques). Un fond transparent n'écrit aucun pixel. */
 export function drawBackground(canvas: SkCanvas, doc: Pick<GraphicDocument, 'width' | 'height' | 'background'> & { backgroundColor?: string }): void {
   if (doc.background === 'transparent') return;
@@ -134,6 +158,12 @@ export function drawLayerContent(canvas: SkCanvas, layer: Layer, resources: Rend
       return;
     case 'image':
       drawImage(canvas, layer, resources);
+      return;
+    case 'pixel':
+      drawPixels(canvas, layer, resources);
+      return;
+    default:
+      // Couleur unie, dégradé, réglage, groupe : dessinés dans le repère du document (drawLayerNode).
       return;
   }
 }
@@ -155,11 +185,42 @@ export function drawLayer(canvas: SkCanvas, layer: Layer, resources: RenderResou
   if (!layer.visible || layer.opacity <= 0) return;
   canvas.save();
   canvas.concat(layerMatrix(layer));
-  const paint = opacityPaint(layer.opacity);
+  const paint = layerPaint(layer);
   if (paint) canvas.saveLayer(paint);
   drawLayerContent(canvas, layer, resources);
   if (paint) canvas.restore();
   canvas.restore();
+}
+
+type DocSize = Pick<GraphicDocument, 'width' | 'height'>;
+
+/**
+ * Un nœud de l'arbre des calques, dans le repère du document :
+ * - groupe : ses calques, dans une couche isolée composée avec l'opacité et
+ *   le mode du groupe ; en « Transfert » opaque, directement dans le parent ;
+ * - couleur unie, dégradé, réglage : sur tout le document ;
+ * - autres : contenu transformé (drawLayer).
+ */
+export function drawLayerNode(canvas: SkCanvas, layers: readonly Layer[], layer: Layer, doc: DocSize, resources: RenderResources): void {
+  if (!layer.visible || layer.opacity <= 0) return;
+  if (layer.type === 'group') {
+    const isolated = !(layer.blendMode === 'pass-through' && layer.opacity >= 1);
+    const paint = isolated ? (layerPaint({ ...layer, fillOpacity: 1 }) ?? Skia.Paint()) : null;
+    if (paint) canvas.saveLayer(paint);
+    drawLayerChildren(canvas, layers, layer.id, doc, resources);
+    if (paint) canvas.restore();
+    return;
+  }
+  if (isDocumentWide(layer)) {
+    drawDocumentWideLayer(canvas, layer, doc.width, doc.height);
+    return;
+  }
+  drawLayer(canvas, layer, resources);
+}
+
+/** Calques d'un niveau (groupe `parentId`, ou premier niveau), du bas vers le haut. */
+export function drawLayerChildren(canvas: SkCanvas, layers: readonly Layer[], parentId: string | null, doc: DocSize, resources: RenderResources): void {
+  for (const layer of layers) if (layer.parentId === parentId) drawLayerNode(canvas, layers, layer, doc, resources);
 }
 
 /**
@@ -173,7 +234,7 @@ export function drawLayer(canvas: SkCanvas, layer: Layer, resources: RenderResou
  */
 export function drawDocument(canvas: SkCanvas, doc: DrawableDocument, resources: RenderResources = NO_RESOURCES): void {
   drawBackground(canvas, doc);
-  for (const layer of doc.layers ?? []) drawLayer(canvas, layer, resources);
+  drawLayerChildren(canvas, doc.layers ?? [], null, doc, resources);
 }
 
 function record(width: number, height: number, draw: (canvas: SkCanvas) => void): SkPicture {

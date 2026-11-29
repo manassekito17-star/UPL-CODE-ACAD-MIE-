@@ -1,4 +1,5 @@
 import type { GraphicDocument } from '@/engine/documents';
+import { mapLayerFiles } from '@/engine/layers/files';
 
 /** Nom du dossier des images importées, dans le dossier privé de l'application. */
 export const ASSETS_FOLDER = 'assets';
@@ -21,12 +22,9 @@ export function relocateAssets(doc: GraphicDocument, assetsDirUri: string): Grap
   };
   let changed = false;
   const layers = doc.layers.map((layer) => {
-    if (layer.type !== 'image') return layer;
-    const uri = fix(layer.asset.uri);
-    const originalUri = fix(layer.asset.originalUri);
-    if (uri === layer.asset.uri && originalUri === layer.asset.originalUri) return layer;
-    changed = true;
-    return { ...layer, asset: { ...layer.asset, uri, originalUri } };
+    const next = mapLayerFiles(layer, fix);
+    if (next !== layer) changed = true;
+    return next;
   });
   return changed ? { ...doc, layers } : doc;
 }

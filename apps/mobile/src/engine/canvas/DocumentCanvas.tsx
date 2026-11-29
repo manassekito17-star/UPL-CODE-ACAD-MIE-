@@ -24,8 +24,12 @@ import {
 } from '@/engine/guides';
 import {
   handlePositions,
+  hitCandidates,
   hitHandle,
   hitTest,
+  isDocumentWide,
+  isEffectivelyLocked,
+  isEffectivelyVisible,
   layerMatrixForContent,
   resizeFromCorner,
   rotateFromPointer,
@@ -38,7 +42,8 @@ import {
   NO_RESOURCES,
   checkerCellFor,
   createCheckerShader,
-  opacityPaint,
+  drawDocumentWideLayer,
+  layerPaint,
   recordBackgroundPicture,
   recordLayerContentPicture,
   type DrawableDocument,
@@ -195,16 +200,18 @@ function geometryOf(l: LayerGeometry): LayerGeometry {
  * contenu est étiré en aperçu puis réenregistré au relâchement.
  */
 function LayerNode({ layer, m, resources }: { layer: Layer; m: Manipulation; resources: RenderResources }) {
-  const { x: _x, y: _y, rotation: _r, opacity, ...content } = layer;
+  const { x: _x, y: _y, rotation: _r, opacity, blendMode, fillOpacity, ...content } = layer;
   const contentKey = JSON.stringify(content);
   const image = layer.type === 'image' ? resources.images.get(layer.asset.uri) : undefined;
+  // Tuiles décodées d'un calque de pixels (le contenu change quand l'une d'elles arrive).
+  const tileKey = layer.type === 'pixel' ? Object.values(layer.tiles).map((uri) => (resources.images.has(uri) ? 1 : 0)).join('') : '';
   const picture = useMemo(
     () => recordLayerContentPicture(layer, resources),
     // Seul le contenu compte : déplacer ou tourner le calque ne réenregistre rien.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [contentKey, resources.fonts, image],
+    [contentKey, resources.fonts, image, tileKey],
   );
-  const paint = useMemo(() => opacityPaint(opacity) ?? undefined, [opacity]);
+  const paint = useMemo(() => layerPaint({ opacity, blendMode, fillOpacity }) ?? undefined, [opacity, blendMode, fillOpacity]);
   const matrix = useDerivedValue(() => {
     const g = m.id.get() === layer.id ? m.preview.get() : geometryOf(layer);
     return layerMatrixForContent(g, layer.width, layer.height);
@@ -213,6 +220,48 @@ function LayerNode({ layer, m, resources }: { layer: Layer; m: Manipulation; res
     <Group matrix={matrix} layer={paint}>
       <Picture picture={picture} />
     </Group>
+  );
+}
+
+/**
+ * Calque couvrant le document (couleur unie, dégradé, réglage), enregistré
+ * en Picture dans le repère du document. Le réglage y est une couche
+ * « backdrop » : rejouée dans la toile, elle filtre ce qui est dessous.
+ */
+function DocumentWideNode({ layer, width, height }: { layer: Layer; width: number; height: number }) {
+  const key = JSON.stringify(layer);
+  const picture = useMemo(
+    () => {
+      const recorder = Skia.PictureRecorder();
+      const canvas = recorder.beginRecording(Skia.XYWHRect(0, 0, Math.max(1, width), Math.max(1, height)));
+      drawDocumentWideLayer(canvas, layer, width, height);
+      return recorder.finishRecordingAsPicture();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key, width, height],
+  );
+  return <Picture picture={picture} />;
+}
+
+/** Arbre des calques (même composition que drawLayerChildren à l'export). */
+function LayerTree({ layers, parentId, m, resources, width, height }: { layers: readonly Layer[]; parentId: string | null; m: Manipulation; resources: RenderResources; width: number; height: number }) {
+  return (
+    <>
+      {layers.map((layer) => {
+        if (layer.parentId !== parentId || !layer.visible || layer.opacity <= 0) return null;
+        if (layer.type === 'group') {
+          const children = <LayerTree layers={layers} parentId={layer.id} m={m} resources={resources} width={width} height={height} />;
+          if (layer.blendMode === 'pass-through' && layer.opacity >= 1) return <Group key={layer.id}>{children}</Group>;
+          return (
+            <Group key={layer.id} layer={layerPaint({ ...layer, fillOpacity: 1 }) ?? Skia.Paint()}>
+              {children}
+            </Group>
+          );
+        }
+        if (isDocumentWide(layer)) return <DocumentWideNode key={layer.id} layer={layer} width={width} height={height} />;
+        return <LayerNode key={layer.id} layer={layer} m={m} resources={resources} />;
+      })}
+    </>
   );
 }
 
@@ -493,12 +542,14 @@ export function DocumentCanvas({
   );
 
   // Copies légères pour le thread UI : test d'atteinte et poignées.
-  const selectedLayer = layers.find((l) => l.id === selectedLayerId && l.visible) ?? null;
+  // Poignées : calques transformables visibles seulement (pas les calques couvrant le document ni les groupes).
+  const selectedLayer = layers.find((l) => l.id === selectedLayerId && !isDocumentWide(l) && isEffectivelyVisible({ layers: layers as Layer[] }, l.id)) ?? null;
+  const selectedEditable = !!selectedLayer && !isEffectivelyLocked({ layers: layers as Layer[] }, selectedLayer.id) && !selectedLayer.locks.position;
   useEffect(() => {
-    hitLayers.set(layers.map((l) => ({ id: l.id, ...geometryOf(l), visible: l.visible, locked: l.locked })));
+    hitLayers.set(hitCandidates(layers));
     layerLines.set(
       layers
-        .filter((l) => l.visible)
+        .filter((l) => l.visible && !isDocumentWide(l))
         .map((l) => {
           const b = boundsOf(l);
           return { id: l.id, xs: [b.left, (b.left + b.right) / 2, b.right], ys: [b.top, (b.top + b.bottom) / 2, b.bottom] };
@@ -509,12 +560,12 @@ export function DocumentCanvas({
         ? {
             id: selectedLayer.id,
             ...geometryOf(selectedLayer),
-            editable: !selectedLayer.locked,
+            editable: selectedEditable,
             keepAspect: selectedLayer.type === 'image',
           }
         : null,
     );
-  }, [layers, selectedLayer, hitLayers, selected, layerLines]);
+  }, [layers, selectedLayer, selectedEditable, hitLayers, selected, layerLines]);
 
   // Fin d'une manipulation : l'aperçu reste affiché jusqu'à ce que la nouvelle
   // géométrie du calque soit rendue, puis il est retiré (pas de retour visuel
@@ -814,6 +865,7 @@ export function DocumentCanvas({
   const gesture = useSimultaneousGestures(pinch, twoFingerPan, singleFingerPan, layerPan, singleTap, doubleTap);
 
   // ---------- Rendu Skia ----------
+  const isolationPaint = useMemo(() => Skia.Paint(), []);
   const transform = useDerivedValue(() => [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: scale.get() }]);
   // Bordure d'un point écran quel que soit le zoom.
   const borderWidth = useDerivedValue(() => 1 / scale.get());
@@ -837,13 +889,16 @@ export function DocumentCanvas({
           <Canvas style={StyleSheet.absoluteFill}>
             <Group transform={transform}>
               {checkerPicture ? <Picture picture={checkerPicture} /> : null}
-              <Picture picture={backgroundPicture} />
-              {layers.map((layer) => (layer.visible ? <LayerNode key={layer.id} layer={layer} m={m} resources={resources} /> : null))}
+              {/* Composition isolée du damier : les modes de fusion et les réglages ne voient que le document. */}
+              <Group layer={isolationPaint}>
+                <Picture picture={backgroundPicture} />
+                <LayerTree layers={layers} parentId={null} m={m} resources={resources} width={width} height={height} />
+              </Group>
               <Rect x={0} y={0} width={width} height={height} style="stroke" strokeWidth={borderWidth} color={colors.border} />
               {grid ? <GridOverlay width={width} height={height} grid={grid} scale={scale} /> : null}
               <GuidesOverlay guides={guidesSV} visible={guidesShown} view={viewValues} snapLines={snapLines} docSize={docSize} />
               {selectedLayer ? (
-                <SelectionOutline layer={selectedLayer} m={m} scale={scale} handles={tool === 'select' && showTransformControls && !selectedLayer.locked} />
+                <SelectionOutline layer={selectedLayer} m={m} scale={scale} handles={tool === 'select' && showTransformControls && selectedEditable} />
               ) : null}
             </Group>
           </Canvas>
