@@ -5,15 +5,15 @@
   "buildCommand": "npm run web:build",
   "outputDirectory": "dist/web",
   "cleanUrls": false,
-  "trailingSlash": false,
-  "redirects": [
+  "rewrites": [
     {
       "source": "/installer",
-      "destination": "/installer/",
-      "permanent": false
-    }
-  ],
-  "rewrites": [
+      "destination": "/installer/index.html"
+    },
+    {
+      "source": "/installer/",
+      "destination": "/installer/index.html"
+    },
     {
       "source": "/((?!_expo/|assets/|icons/|installer/|sw\\.js|manifest\\.json|canvaskit\\.wasm|favicon\\.ico).*)",
       "destination": "/index.html"
