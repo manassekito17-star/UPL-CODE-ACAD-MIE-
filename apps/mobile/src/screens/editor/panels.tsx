@@ -32,8 +32,24 @@ interface PanelContentProps {
 const SHAPE_LABELS = { rectangle: 'Rectangle', ellipse: 'Cercle', line: 'Ligne' } as const;
 
 export function layerTypeLabel(layer: Layer): string {
-  if (layer.type === 'shape') return SHAPE_LABELS[layer.shape];
-  return layer.type === 'text' ? 'Texte' : 'Image';
+  switch (layer.type) {
+    case 'shape':
+      return SHAPE_LABELS[layer.shape];
+    case 'text':
+      return 'Texte';
+    case 'image':
+      return 'Image';
+    case 'pixel':
+      return 'Pixels';
+    case 'fill':
+      return 'Couleur unie';
+    case 'gradient':
+      return 'Dégradé';
+    case 'adjustment':
+      return 'Réglage';
+    case 'group':
+      return 'Groupe';
+  }
 }
 
 /** Vignette d'un calque dans la liste : couleur de la forme, ou icône du type. */
