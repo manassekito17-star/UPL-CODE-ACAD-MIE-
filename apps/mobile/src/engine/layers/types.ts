@@ -65,6 +65,14 @@ export interface LayerBase {
   /** Symétrie horizontale / verticale du contenu (avant la rotation). Absent : non retourné. */
   flipX?: boolean;
   flipY?: boolean;
+  /**
+   * Déformation (inclinaison, perspective, torsion) : décalages des quatre
+   * coins de la boîte (haut-gauche, haut-droit, bas-droit, bas-gauche ; x puis
+   * y), dans le repère du calque. Absent : pas de déformation.
+   */
+  warp?: number[];
+  /** Masque vectoriel : seul l'intérieur de ce contour (SVG, repère du document) est visible. */
+  vectorMask?: string;
   /** Mode de fusion avec ce qui est dessous. */
   blendMode: BlendMode;
   /**
@@ -84,7 +92,7 @@ export interface LayerBase {
  * - ligne : segment horizontal de longueur `width` et d'épaisseur `height`,
  *   extrémités arrondies ; la rotation donne son angle.
  */
-export type ShapeKind = 'rectangle' | 'rounded-rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'heart' | 'arrow';
+export type ShapeKind = 'path' | 'rectangle' | 'rounded-rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'heart' | 'arrow';
 
 /** Contour d'une forme (centré sur le bord, comme dans les logiciels de dessin vectoriel). */
 export interface ShapeStroke {
@@ -107,6 +115,24 @@ export interface ShapeLayer extends LayerBase {
   cornerRadius?: number;
   /** Polygone et étoile : nombre de côtés (ou de branches), 3 à 64. */
   sides?: number;
+  /** Tracé (shape « path ») : nœuds, dans le repère naturel. */
+  nodes?: VectorNode[];
+  /** Tracé fermé (rempli) ou ouvert. */
+  closed?: boolean;
+  /** Tracé figé (texte converti) : contour SVG dans le repère naturel. */
+  svg?: string;
+  /** Boîte du tracé à sa création : le tracé est étiré si la boîte change. */
+  natural?: { width: number; height: number };
+}
+
+/** Nœud d'un tracé, avec ses poignées de courbe (entrée, sortie) s'il en a. */
+export interface VectorNode {
+  x: number;
+  y: number;
+  inX?: number;
+  inY?: number;
+  outX?: number;
+  outY?: number;
 }
 
 export type TextAlignment = 'left' | 'center' | 'right';
@@ -125,8 +151,20 @@ export interface TextLayer extends LayerBase {
   align: TextAlignment;
   bold: boolean;
   /** Police embarquée (rendu identique sur toutes les plateformes et à l'export). */
-  fontFamily: 'Inter';
+  fontFamily: TextFont;
+  italic?: boolean;
+  underline?: boolean;
+  /** Interlignage : multiple de la taille (absent : celui de la police). */
+  lineHeight?: number;
+  /** Approche : espace ajouté entre les lettres, en pixels du document. */
+  letterSpacing?: number;
+  /** Texte vertical : une lettre par ligne. */
+  vertical?: boolean;
 }
+
+/** Polices embarquées (licence OFL) : Inter, Playfair Display, Roboto Mono, Pacifico. */
+export const TEXT_FONTS = ['Inter', 'Playfair Display', 'Roboto Mono', 'Pacifico'] as const;
+export type TextFont = (typeof TEXT_FONTS)[number];
 
 /** Image importée : deux fichiers locaux, jamais l'image de la galerie elle-même. */
 export interface ImageAsset {

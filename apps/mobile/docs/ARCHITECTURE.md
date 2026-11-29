@@ -467,3 +467,18 @@ un test).
   `data:` (web). `features/rendering/tileCache` : images produites, gardées
   décodées pour l'affichage immédiat ; ressources de rendu courantes.
 - `features/pixels/pixelTools` : gestes des outils et commandes des menus.
+
+## Texte et vectoriel (mission, phase 5)
+
+- Polices : `features/rendering/RenderResourcesProvider` charge chaque
+  fichier (famille, graisse, italique) ; `RenderResources.typefaces` sert aux
+  contours des lettres (`typefaceFor`), la recherche par nom n'existant pas
+  sur le web.
+- `engine/vector` : tracés à nœuds (calque de forme `shape: 'path'`, repère
+  « naturel » étiré à la boîte), lissage (Catmull-Rom), simplification
+  (Ramer-Douglas-Peucker), sélection directe (`moveNode`, boîte recalée),
+  texte → forme, masque de texte, `setWarp` (inclinaison, perspective,
+  torsion : 4 coins → homographie `quadMatrix`, dans `renderer/warp`),
+  masques vectoriels (`vectorMask`, découpe dans `drawLayerNode` et à l'écran).
+- `features/vector/vectorTools` : gestes de la plume, du texte, du masque de
+  texte ; commandes des menus.

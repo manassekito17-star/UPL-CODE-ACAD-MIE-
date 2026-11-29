@@ -1,5 +1,5 @@
 import { Canvas, Circle, DashPathEffect, FillType, Group, Line, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { PixelRatio, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
   GestureDetector,
@@ -46,6 +46,7 @@ import {
   layerPaint,
   recordBackgroundPicture,
   recordLayerContentPicture,
+  warpMatrix,
   type DrawableDocument,
   type RenderResources,
 } from '@/engine/renderer';
@@ -146,6 +147,10 @@ export interface DocumentCanvasProps {
   cropBox?: { x: number; y: number; width: number; height: number } | null;
   /** Pinceau, crayon, gomme : aperçu du coup en cours (diamètre en pixels du document). */
   brushPreview?: BrushPreview | null;
+  /** Tracé en cours de construction (plume), SVG dans le repère du document. */
+  pendingPathSvg?: string | null;
+  /** Nœuds affichés (plume, sélection directe), repère du document. */
+  anchors?: readonly { x: number; y: number }[];
 }
 
 export interface BrushPreview {
@@ -238,11 +243,24 @@ function LayerNode({ layer, m, resources }: { layer: Layer; m: Manipulation; res
     const g = m.id.get() === layer.id ? m.preview.get() : geometryOf(layer);
     return layerMatrixForContent(g, layer.width, layer.height);
   }, [layer]);
+  const warp = useMemo(() => warpMatrix(layer), [layer]);
   return (
     <Group matrix={matrix} layer={paint}>
-      <Picture picture={picture} />
+      {warp ? (
+        <Group matrix={warp}>
+          <Picture picture={picture} />
+        </Group>
+      ) : (
+        <Picture picture={picture} />
+      )}
     </Group>
   );
+}
+
+/** Masque vectoriel d'un calque (contour dans le repère du document). */
+function MaskedNode({ mask, children }: { mask: string; children: ReactNode }) {
+  const path = useMemo(() => Skia.Path.MakeFromSVGString(mask), [mask]);
+  return path ? <Group clip={path}>{children}</Group> : <>{children}</>;
 }
 
 /**
@@ -266,11 +284,36 @@ function DocumentWideNode({ layer, width, height }: { layer: Layer; width: numbe
 }
 
 /** Arbre des calques (même composition que drawLayerChildren à l'export). */
-function LayerTree({ layers, parentId, m, resources, width, height }: { layers: readonly Layer[]; parentId: string | null; m: Manipulation; resources: RenderResources; width: number; height: number }) {
+function LayerTree({
+  layers,
+  parentId,
+  m,
+  resources,
+  width,
+  height,
+  only,
+}: {
+  layers: readonly Layer[];
+  parentId: string | null;
+  m: Manipulation;
+  resources: RenderResources;
+  width: number;
+  height: number;
+  /** Ce seul calque du niveau (rendu sous son masque vectoriel). */
+  only?: string;
+}) {
   return (
     <>
       {layers.map((layer) => {
         if (layer.parentId !== parentId || !layer.visible || layer.opacity <= 0) return null;
+        if (only !== undefined && layer.id !== only) return null;
+        if (layer.vectorMask && only === undefined) {
+          return (
+            <MaskedNode key={layer.id} mask={layer.vectorMask}>
+              <LayerTree layers={layers} parentId={parentId} m={m} resources={resources} width={width} height={height} only={layer.id} />
+            </MaskedNode>
+          );
+        }
         if (layer.type === 'group') {
           const children = <LayerTree layers={layers} parentId={layer.id} m={m} resources={resources} width={width} height={height} />;
           if (layer.blendMode === 'pass-through' && layer.opacity >= 1) return <Group key={layer.id}>{children}</Group>;
@@ -301,6 +344,8 @@ function ToolOverlay({
   pendingPoints,
   cropBox,
   brushPreview,
+  pendingPathSvg,
+  anchors,
   width,
   height,
 }: {
@@ -312,9 +357,13 @@ function ToolOverlay({
   pendingPoints?: readonly { x: number; y: number }[];
   cropBox: { x: number; y: number; width: number; height: number } | null;
   brushPreview: BrushPreview | null;
+  pendingPathSvg: string | null;
+  anchors?: readonly { x: number; y: number }[];
   width: number;
   height: number;
 }) {
+  const pendingVector = useMemo(() => (pendingPathSvg ? Skia.Path.MakeFromSVGString(pendingPathSvg) : null), [pendingPathSvg]);
+  const anchorRadius = useDerivedValue(() => 4 / scale.get());
   const stroke = useDerivedValue(() => 1 / scale.get());
   const dash = useDerivedValue(() => [4 / scale.get(), 4 / scale.get()]);
   const march = useSharedValue(0);
@@ -368,6 +417,10 @@ function ToolOverlay({
         </>
       ) : null}
       {pendingPath ? <Path path={pendingPath} style="stroke" strokeWidth={stroke} color={colors.accent} /> : null}
+      {pendingVector ? <Path path={pendingVector} style="stroke" strokeWidth={stroke} color={colors.accent} /> : null}
+      {anchors?.map((a, i) => (
+        <Circle key={i} cx={a.x} cy={a.y} r={anchorRadius} color={i === 0 ? colors.accent : '#FFFFFF'} />
+      ))}
       {brushPreview ? (
         <Path
           path={draftPath}
@@ -593,6 +646,8 @@ export function DocumentCanvas({
   pendingPoints,
   cropBox = null,
   brushPreview = null,
+  pendingPathSvg = null,
+  anchors,
 }: DocumentCanvasProps) {
   const pixelRatio = PixelRatio.get();
   const [viewSize, setViewSize] = useState<Size | null>(null);
@@ -1109,6 +1164,8 @@ export function DocumentCanvas({
                 pendingPoints={pendingPoints}
                 cropBox={cropBox}
                 brushPreview={brushPreview}
+                pendingPathSvg={pendingPathSvg}
+                anchors={anchors}
                 width={width}
                 height={height}
               />

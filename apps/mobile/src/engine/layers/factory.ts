@@ -31,6 +31,7 @@ export const DEFAULT_SHAPE_FILL = '#3685FF';
 type DocInfo = Pick<GraphicDocument, 'width' | 'height' | 'layers' | 'background'>;
 
 const SHAPE_NAMES: Record<ShapeKind, string> = {
+  path: 'Tracé',
   rectangle: 'Rectangle',
   'rounded-rectangle': 'Rectangle arrondi',
   ellipse: 'Cercle',

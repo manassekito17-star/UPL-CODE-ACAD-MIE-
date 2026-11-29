@@ -237,3 +237,17 @@ Limites connues : le lasso magnétique accroche chaque point au bord le plus
 marqué dans un rayon (pas de « fil » calculé en continu) ; la sélection
 rapide réunit les zones de couleur proche sous le tracé ; l'analyse des
 couleurs se fait à 4 Mpx au plus (au-delà, à échelle réduite).
+
+## Avancement — phase 5 (terminée)
+
+Fait et testé : texte posé au doigt (horizontal, vertical), 4 polices,
+italique, souligné, interlignage, approche ; convertir en forme ; masque de
+texte ; plume, plume libre, plume de courbure, sélection de tracé, sélection
+directe ; masque vectoriel ; sélection depuis le calque ; inclinaison,
+perspective, torsion. Vérifié par tests (vrai Skia) et `e2e/parcours-phase5.js`.
+
+Limites connues : texte → forme sur le web par tracé des pixels (4 ×) ;
+approche non reprise dans la conversion sur Android et iOS ; ajout et
+suppression de points sur un tracé existant, et poignées éditables une à
+une : non (déplacement de points seulement) ; transformation de déformation
+par valeurs (pas encore de poignées de coin sur la toile).

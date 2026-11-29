@@ -1,6 +1,7 @@
 import { DOCUMENT_LIMITS } from '@/engine/documents/limits';
 import { DOCUMENT_FORMAT_VERSION, type DocumentBackground, type GraphicDocument } from '@/engine/documents/types';
 import { GUIDE_POSITION_LIMIT, MAX_GUIDES, type Guide } from '@/engine/guides';
+import { TEXT_FONTS } from '@/engine/layers/types';
 import { layerFiles } from '@/engine/layers/files';
 import { ADJUSTMENT_RANGES, BLEND_MODES, LayerError, normalizeGradient } from '@/engine/layers/operations';
 import {
@@ -204,6 +205,7 @@ function parseLayer(raw: unknown, index: number): Layer {
     },
     parentId: parentId as string | null,
     ...(raw.flipX === true ? { flipX: true } : {}),
+    ...parseWarpAndMask(raw, where),
     ...(raw.flipY === true ? { flipY: true } : {}),
   };
   if (base.width <= 0 || base.height <= 0) throw new InvalidProject(`${where} : dimensions invalides.`);
@@ -214,7 +216,7 @@ function parseLayer(raw: unknown, index: number): Layer {
     const shape: ShapeLayer = {
       ...base,
       type,
-      shape: oneOf<ShapeKind>(raw, 'shape', ['rectangle', 'rounded-rectangle', 'ellipse', 'line', 'polygon', 'star', 'heart', 'arrow'], where),
+      shape: oneOf<ShapeKind>(raw, 'shape', ['path', 'rectangle', 'rounded-rectangle', 'ellipse', 'line', 'polygon', 'star', 'heart', 'arrow'], where),
       fill: color(raw, 'fill', where),
     };
     // Champs facultatifs (ajoutés au format 4 sans changer de version) : absents = valeurs par défaut.
@@ -225,6 +227,7 @@ function parseLayer(raw: unknown, index: number): Layer {
     }
     if (raw.cornerRadius !== undefined) shape.cornerRadius = inRange(raw, 'cornerRadius', where, 0, 100_000);
     if (raw.sides !== undefined) shape.sides = Math.round(inRange(raw, 'sides', where, 3, 64));
+    if (shape.shape === 'path') Object.assign(shape, parsePathFields(raw, where));
     return shape;
   }
   if (type === 'text') {
@@ -236,7 +239,8 @@ function parseLayer(raw: unknown, index: number): Layer {
       color: color(raw, 'color', where),
       align: oneOf<TextAlignment>(raw, 'align', ['left', 'center', 'right'], where),
       bold: bool(raw, 'bold', where),
-      fontFamily: oneOf(raw, 'fontFamily', ['Inter'] as const, where),
+      fontFamily: oneOf(raw, 'fontFamily', TEXT_FONTS, where),
+      ...optionalTextFields(raw, where),
     };
   }
   if (type === 'pixel') {
@@ -257,7 +261,68 @@ function parseLayer(raw: unknown, index: number): Layer {
 
 const SVG_PATH = /^[MLHVCSQTAZmlhvcsqtaz0-9eE.,\s+-]*$/;
 
+const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7;
+
+function parseWarpAndMask(raw: Record<string, unknown>, where: string): { warp?: number[]; vectorMask?: string } {
+  const out: { warp?: number[]; vectorMask?: string } = {};
+  if (raw.warp !== undefined) {
+    if (!Array.isArray(raw.warp) || raw.warp.length !== 8 || !raw.warp.every(finite)) throw new InvalidProject(`${where} : déformation invalide.`);
+    out.warp = raw.warp as number[];
+  }
+  if (raw.vectorMask !== undefined) {
+    if (typeof raw.vectorMask !== 'string' || raw.vectorMask.length > 2_000_000 || !SVG_PATH.test(raw.vectorMask)) throw new InvalidProject(`${where} : masque vectoriel invalide.`);
+    out.vectorMask = raw.vectorMask;
+  }
+  return out;
+}
+
+/** Tracé : nœuds (bornés) ou contour SVG, et boîte naturelle. */
+function parsePathFields(raw: Record<string, unknown>, where: string) {
+  const natural = raw.natural;
+  if (!isObject(natural) || !finite(natural.width) || !finite(natural.height) || (natural.width as number) <= 0 || (natural.height as number) <= 0) {
+    throw new InvalidProject(`${where} : boîte du tracé invalide.`);
+  }
+  const out: { nodes?: { x: number; y: number }[]; closed?: boolean; svg?: string; natural: { width: number; height: number } } = {
+    natural: { width: natural.width as number, height: natural.height as number },
+  };
+  if (raw.nodes !== undefined) {
+    if (!Array.isArray(raw.nodes) || raw.nodes.length < 2 || raw.nodes.length > 10_000) throw new InvalidProject(`${where} : nœuds invalides.`);
+    out.nodes = raw.nodes.map((n) => {
+      if (!isObject(n) || !finite(n.x) || !finite(n.y)) throw new InvalidProject(`${where} : nœud invalide.`);
+      const node: Record<string, number> = { x: n.x as number, y: n.y as number };
+      for (const k of ['inX', 'inY', 'outX', 'outY'] as const) {
+        if (n[k] === undefined) continue;
+        if (!finite(n[k])) throw new InvalidProject(`${where} : poignée invalide.`);
+        node[k] = n[k] as number;
+      }
+      return node as { x: number; y: number };
+    });
+    out.closed = raw.closed === true;
+  } else if (typeof raw.svg === 'string' && raw.svg.length <= 2_000_000 && SVG_PATH.test(raw.svg)) {
+    out.svg = raw.svg;
+  } else throw new InvalidProject(`${where} : tracé sans contenu.`);
+  return out;
+}
+
 /** Sélection et dernière sélection (facultatives) : contours SVG. */
+function optionalTextFields(raw: Record<string, unknown>, where: string) {
+  const out: { italic?: boolean; underline?: boolean; vertical?: boolean; lineHeight?: number; letterSpacing?: number } = {};
+  for (const k of ['italic', 'underline', 'vertical'] as const) {
+    if (raw[k] === undefined) continue;
+    if (typeof raw[k] !== 'boolean') throw new InvalidProject(`${where} : « ${k} » invalide.`);
+    if (raw[k]) out[k] = true;
+  }
+  if (raw.lineHeight !== undefined) {
+    if (typeof raw.lineHeight !== 'number' || !(raw.lineHeight >= 0.5 && raw.lineHeight <= 5)) throw new InvalidProject(`${where} : interlignage invalide.`);
+    out.lineHeight = raw.lineHeight;
+  }
+  if (raw.letterSpacing !== undefined) {
+    if (typeof raw.letterSpacing !== 'number' || !(raw.letterSpacing >= -50 && raw.letterSpacing <= 500)) throw new InvalidProject(`${where} : approche invalide.`);
+    out.letterSpacing = raw.letterSpacing;
+  }
+  return out;
+}
+
 type SelectionFields = Pick<GraphicDocument, 'selection' | 'lastSelection' | 'selectionFeather' | 'savedSelections'>;
 
 function parseSelections(raw: Record<string, unknown>): SelectionFields {

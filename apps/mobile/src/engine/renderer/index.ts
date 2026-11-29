@@ -11,6 +11,11 @@ export {
   drawLayerContent,
   drawLayerNode,
   layoutText,
+  typefaceFor,
+  typefaceKey,
+  nodesToPath,
+  shapePath,
+  verticalText,
   measureTextHeight,
   opacityPaint,
   recordBackgroundPicture,
@@ -36,3 +41,4 @@ export {
   type ExportSettings,
 } from './export';
 export { IDENTITY_COLOR_MATRIX, adjustmentColorFilter, adjustmentMatrix, contentAlpha, drawDocumentWideLayer, gradientShader, layerPaint, skiaBlendMode } from './compose';
+export { quadMatrix, warpMatrix } from './warp';

@@ -87,9 +87,11 @@ export {
   type LayerPatch,
   type LayerStylePatch,
 } from './operations';
-export { PIXEL_TILE_SIZE, isDocumentWide } from './types';
+export { PIXEL_TILE_SIZE, TEXT_FONTS, isDocumentWide } from './types';
 export { layerFiles, mapLayerFiles } from './files';
 export type {
+  TextFont,
+  VectorNode,
   Adjustment,
   AdjustmentKind,
   AdjustmentLayer,

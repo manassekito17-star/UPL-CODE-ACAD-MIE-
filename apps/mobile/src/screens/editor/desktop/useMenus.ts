@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { ADJUSTMENT_NAMES, findLayer, isEffectivelyLocked } from '@/engine/layers';
+import { ADJUSTMENT_NAMES, TEXT_FONTS, findLayer, isEffectivelyLocked } from '@/engine/layers';
 import { DEFAULT_EXPORT } from '@/engine/renderer';
 import { useExport, useExportStore } from '@/features/export';
 import { guideActions } from '@/features/guides/guideActions';
@@ -173,7 +173,10 @@ export function useMenus(): MenuDef[] {
             onPress: () => layer && tools.flipLayer(layer.id, axis),
           }),
         ),
-        planned('Torsion, perspective, déformation', 'phase 5'),
+        { type: 'item', label: 'Inclinaison…', disabled: !layer || layer.locked, onPress: () => ws.setDocumentDialog('skew') },
+        { type: 'item', label: 'Perspective…', disabled: !layer || layer.locked, onPress: () => ws.setDocumentDialog('perspective') },
+        { type: 'item', label: 'Torsion…', disabled: !layer || layer.locked, onPress: () => ws.setDocumentDialog('distort') },
+        { type: 'item', label: 'Retirer la déformation', disabled: !layer?.warp, onPress: () => layer && tools.vector.clearWarp(layer.id) },
         sep,
         { type: 'item', label: 'Préférences…', onPress: () => router.push('/settings') },
       ],
@@ -262,14 +265,19 @@ export function useMenus(): MenuDef[] {
         sep,
         planned('Masque de fusion', 'phase 6'),
         planned('Masque d’écrêtage', 'phase 6'),
-        planned('Masque vectoriel', 'phase 5'),
+        { type: 'item', label: 'Masque vectoriel : sélection actuelle', disabled: !layer || !hasSelection, onPress: () => layer && tools.vector.vectorMaskFromSelection(layer.id) },
+        { type: 'item', label: 'Supprimer le masque vectoriel', disabled: !layer?.vectorMask, onPress: () => layer && tools.vector.removeVectorMask(layer.id) },
         planned('Style de calque…', 'phase 6'),
       ],
     },
     {
       title: 'Texte',
       entries: [
-        { type: 'item', label: 'Police : Inter', checked: true, disabled: true },
+        { type: 'header', label: 'Police' },
+        ...TEXT_FONTS.map(
+          (f): MenuEntry => ({ type: 'item', label: f, checked: text?.fontFamily === f, disabled: !text || text.locked, onPress: () => text && actions.setStyle(text.id, { fontFamily: f }) }),
+        ),
+        sep,
         {
           type: 'item',
           label: 'Gras',
@@ -277,6 +285,8 @@ export function useMenus(): MenuDef[] {
           disabled: !text || text.locked,
           onPress: () => text && actions.setStyle(text.id, { bold: !text.bold }),
         },
+        { type: 'item', label: 'Italique', checked: !!text?.italic, disabled: !text || text.locked, onPress: () => text && actions.setStyle(text.id, { italic: !text.italic }) },
+        { type: 'item', label: 'Souligné', checked: !!text?.underline, disabled: !text || text.locked, onPress: () => text && actions.setStyle(text.id, { underline: !text.underline }) },
         sep,
         ...(['left', 'center', 'right'] as const).map(
           (align): MenuEntry => ({
@@ -288,9 +298,9 @@ export function useMenus(): MenuDef[] {
           }),
         ),
         sep,
-        planned('Interlignage, approche, crénage', 'M13'),
-        planned('Orientation verticale', 'M13'),
-        planned('Autres polices', 'M13'),
+        { type: 'item', label: 'Orientation verticale', checked: !!text?.vertical, disabled: !text || text.locked, onPress: () => text && actions.setStyle(text.id, { vertical: !text.vertical }) },
+        { type: 'item', label: 'Convertir en forme', disabled: !text || text.locked, onPress: () => text && tools.vector.textToShape(text.id) },
+        { type: 'item', label: 'Pixelliser le texte', disabled: !text || text.locked, onPress: () => text && tools.pixels.rasterize(text.id) },
       ],
     },
     {
@@ -303,6 +313,7 @@ export function useMenus(): MenuDef[] {
         sep,
         planned('Sujet', 'bloqué : modèle de segmentation'),
         { type: 'item', label: 'Plage de couleurs…', onPress: () => ws.setDocumentDialog('colorRange') },
+        { type: 'item', label: 'Sélection depuis le calque', disabled: !layer, onPress: () => layer && tools.vector.selectionFromLayer(layer.id) },
         { type: 'header', label: 'Modifier' },
         { type: 'item', label: 'Dilater…', disabled: !hasSelection, onPress: () => ws.setDocumentDialog('grow') },
         { type: 'item', label: 'Contracter…', disabled: !hasSelection, onPress: () => ws.setDocumentDialog('contract') },

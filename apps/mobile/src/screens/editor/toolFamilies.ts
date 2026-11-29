@@ -162,9 +162,9 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     label: 'Plumes',
     shortcut: 'P',
     items: [
-      todo('pen', 'Plume', 'fountain-pen-tip', 'phase 5'),
-      todo('freeform-pen', 'Plume libre', 'draw', 'phase 5'),
-      todo('curvature-pen', 'Plume de courbure', 'vector-curve', 'phase 5'),
+      ok('pen', 'Plume', 'fountain-pen-tip', { kind: 'mode', mode: 'pen' }, 'toucher : point ; glisser : courbe ; toucher le 1er point : fermer'),
+      ok('freeform-pen', 'Plume libre', 'draw', { kind: 'mode', mode: 'freeform-pen' }, 'tracé à main levée, lissé'),
+      ok('curvature-pen', 'Plume de courbure', 'vector-curve', { kind: 'mode', mode: 'curvature-pen' }, 'toucher : la courbe passe par chaque point'),
     ],
   },
   {
@@ -172,23 +172,16 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     label: 'Texte',
     shortcut: 'T',
     items: [
-      {
-        key: 'type-horizontal',
-        label: 'Texte horizontal',
-        icon: 'format-text',
-        status: 'partial',
-        note: 'insère un texte au centre ; placement au doigt : phase 5',
-        behavior: { kind: 'insert', insert: 'text', mode: 'select' },
-      },
-      todo('type-vertical', 'Texte vertical', 'format-text-rotation-vertical', 'phase 5'),
-      todo('type-mask', 'Masque de texte', 'format-text-variant-outline', 'phase 5'),
+      ok('type-horizontal', 'Texte horizontal', 'format-text', { kind: 'mode', mode: 'type-horizontal' }, 'toucher : pose un texte à cet endroit'),
+      ok('type-vertical', 'Texte vertical', 'format-text-rotation-vertical', { kind: 'mode', mode: 'type-vertical' }, 'toucher : pose un texte vertical'),
+      ok('type-mask', 'Masque de texte', 'format-text-variant-outline', { kind: 'mode', mode: 'type-mask' }, 'toucher : sélection en forme de texte'),
     ],
   },
   {
     id: 'path-select',
     label: 'Sélection de tracé',
     shortcut: 'A',
-    items: [todo('path-select', 'Sélection de tracé', 'cursor-default', 'phase 5'), todo('direct-select', 'Sélection directe', 'cursor-default-outline', 'phase 5')],
+    items: [ok('path-select', 'Sélection de tracé', 'cursor-default', { kind: 'mode', mode: 'select' }, 'déplace et transforme le tracé entier'), ok('direct-select', 'Sélection directe', 'cursor-default-outline', { kind: 'mode', mode: 'direct-select' }, 'glisser un point du tracé sélectionné')],
   },
   {
     id: 'shape',

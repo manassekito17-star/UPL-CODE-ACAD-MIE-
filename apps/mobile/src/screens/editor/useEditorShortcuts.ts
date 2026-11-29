@@ -210,11 +210,13 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
           // Entrée : seulement s'il y a un recadrage ou un lasso polygonal en cours.
           if (ws().cropBox) t.applyCrop();
           else if (ws().polygonPoints.length >= 3) t.closePolygon();
+          else if (ws().penNodes.length >= 2) t.vector.finishPen(false);
           else return false;
           return true;
         case 'tool.cancel':
           if (ws().cropBox) t.cancelCrop();
           else if (ws().polygonPoints.length > 0) t.cancelPolygon();
+          else if (ws().penNodes.length > 0) t.vector.cancelPen();
           else return false;
           return true;
         case 'color.default':

@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { estimateLayerBytes, formatBytes, orientationOf } from '@/engine/documents';
-import { TEXT_MAX_LENGTH, findLayer, isDocumentWide, isEffectivelyLocked, type Layer, type TextLayer } from '@/engine/layers';
+import { TEXT_FONTS, TEXT_MAX_LENGTH, findLayer, isDocumentWide, isEffectivelyLocked, type Layer, type TextLayer } from '@/engine/layers';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { BACKGROUND_LABELS, ORIENTATION_LABELS, formatDimensions } from '@/features/projects/labels';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { ws, wsMetrics } from '@/theme';
 
 import { layerTypeLabel } from '../../panels';
-import { Divider, WCheckbox, WIconButton, WNumberField, WText } from '@/components/workspace/ui';
+import { Divider, WCheckbox, WIconButton, WNumberField, WSelect, WText } from '@/components/workspace/ui';
 import { useWorkspace } from '../WorkspaceContext';
 import { LayerKindProperties } from './LayerKindProperties';
 import { ColorRow, Info, Section } from './propertyParts';
@@ -141,7 +141,29 @@ function LayerSections({ layer }: { layer: Layer }) {
             ))}
           </View>
           <ColorRow label="Couleur" value={layer.color} editable={editable} onCommit={(color) => setStyle({ color })} testID="prop-color" />
-          <WText disabled>Interlignage, approche, paragraphe : prévu · M13</WText>
+          <View style={styles.inline}>
+            <WSelect
+              label="Police"
+              value={layer.fontFamily}
+              width={150}
+              testID="prop-font"
+              entries={TEXT_FONTS.map((f) => ({ type: 'item', label: f, checked: layer.fontFamily === f, disabled: !editable, onPress: () => setStyle({ fontFamily: f }) }))}
+            />
+            <WIconButton icon="format-italic" label="Italique" active={!!layer.italic} disabled={!editable} onPress={() => setStyle({ italic: !layer.italic })} />
+            <WIconButton icon="format-underline" label="Souligné" active={!!layer.underline} disabled={!editable} onPress={() => setStyle({ underline: !layer.underline })} />
+            <WIconButton icon="format-text-rotation-vertical" label="Texte vertical" active={!!layer.vertical} disabled={!editable} onPress={() => setStyle({ vertical: !layer.vertical })} />
+          </View>
+          <View style={styles.inline}>
+            <WNumberField
+              label="Interlignage"
+              value={Math.round((layer.lineHeight ?? 1.2) * 100)}
+              suffix="%"
+              editable={editable}
+              onCommit={(v) => setStyle({ lineHeight: v / 100 })}
+              testID="prop-line-height"
+            />
+            <WNumberField label="Approche" value={layer.letterSpacing ?? 0} suffix="px" editable={editable} onCommit={(letterSpacing) => setStyle({ letterSpacing })} testID="prop-letter-spacing" />
+          </View>
         </Section>
       ) : null}
 

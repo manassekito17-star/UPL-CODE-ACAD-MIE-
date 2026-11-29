@@ -4,6 +4,7 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { AppText, DialogFrame, Icon, SegmentedControl, TextField } from '@/components/ui';
 import type { GraphicDocument } from '@/engine/documents';
 import type { Anchor } from '@/engine/transform';
+import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore, type DocumentDialog } from '@/stores/workspaceStore';
 import { colors, spacing } from '@/theme';
 
@@ -275,11 +276,93 @@ function FillBody({ document, onClose }: { document: GraphicDocument; onClose: (
   );
 }
 
+/** Deux valeurs (inclinaison, perspective). */
+function TwoFieldBody({
+  title,
+  labels,
+  suffix,
+  hint,
+  onSubmit,
+  onClose,
+  testID,
+}: {
+  title: string;
+  labels: [string, string];
+  suffix: string;
+  hint: string;
+  onSubmit: (a: number, b: number) => string | null;
+  onClose: () => void;
+  testID: string;
+}) {
+  const [a, setA] = useState('0');
+  const [b, setB] = useState('0');
+  const [error, setError] = useState<string | undefined>(undefined);
+  const submit = () => {
+    const message = onSubmit(parse(a), parse(b));
+    if (message) setError(message);
+    else onClose();
+  };
+  return (
+    <DialogFrame title={title} confirmLabel="OK" onConfirm={submit} onCancel={onClose} testID={testID}>
+      <AppText variant="caption" tone="secondary">
+        {hint}
+      </AppText>
+      <View style={styles.row}>
+        <TextField label={labels[0]} suffix={suffix} value={a} onChangeText={setA} keyboardType="numbers-and-punctuation" selectTextOnFocus testID={`${testID}-a`} />
+        <TextField label={labels[1]} suffix={suffix} value={b} onChangeText={setB} keyboardType="numbers-and-punctuation" selectTextOnFocus error={error} testID={`${testID}-b`} />
+      </View>
+    </DialogFrame>
+  );
+}
+
+const CORNERS = ['Haut-gauche', 'Haut-droit', 'Bas-droit', 'Bas-gauche'] as const;
+
+/** Édition › Transformation › Torsion… : décalage de chacun des quatre coins. */
+function DistortBody({ layerId, initial, onSubmit, onClose }: { layerId: string; initial: readonly number[]; onSubmit: (id: string, v: number[]) => string | null; onClose: () => void }) {
+  const [values, setValues] = useState<string[]>(Array.from({ length: 8 }, (_, i) => String(Math.round(initial[i] ?? 0))));
+  const [error, setError] = useState<string | undefined>(undefined);
+  const submit = () => {
+    const nums = values.map(parse);
+    if (nums.some((n) => !Number.isFinite(n))) {
+      setError('Saisissez des nombres.');
+      return;
+    }
+    const message = onSubmit(layerId, nums);
+    if (message) setError(message);
+    else onClose();
+  };
+  return (
+    <DialogFrame title="Torsion" confirmLabel="OK" onConfirm={submit} onCancel={onClose} testID="distort-dialog">
+      <AppText variant="caption" tone="secondary">
+        Déplacement de chaque coin du calque (pixels, x puis y).
+      </AppText>
+      {CORNERS.map((corner, c) => (
+        <View key={corner} style={styles.row}>
+          {[0, 1].map((k) => (
+            <TextField
+              key={k}
+              label={`${corner} ${k === 0 ? 'x' : 'y'}`}
+              suffix="px"
+              value={values[c * 2 + k] ?? '0'}
+              onChangeText={(t) => setValues((v) => v.map((old, i) => (i === c * 2 + k ? t : old)))}
+              keyboardType="numbers-and-punctuation"
+              selectTextOnFocus
+              error={c === 3 && k === 1 ? error : undefined}
+              testID={`distort-${c * 2 + k}`}
+            />
+          ))}
+        </View>
+      ))}
+    </DialogFrame>
+  );
+}
+
 /** Boîtes des menus Image et Sélection, communes au téléphone et à la tablette. */
 export function DocumentDialogs({ document }: { document: GraphicDocument }) {
   const dialog = useWorkspaceStore((s) => s.documentDialog);
   const setDialog = useWorkspaceStore((s) => s.setDocumentDialog);
   const tools = useDocumentTools(document.id);
+  const selectedId = useEditorUiStore((s) => s.selectedLayerId);
   const close = () => setDialog(null);
   const modal = (which: DocumentDialog, body: React.ReactNode) => (
     <Modal visible={dialog === which} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
@@ -293,6 +376,58 @@ export function DocumentDialogs({ document }: { document: GraphicDocument }) {
       {modal('grow', <GrowBody document={document} contract={false} onClose={close} />)}
       {modal('contract', <GrowBody document={document} contract onClose={close} />)}
       {modal('fill', <FillBody document={document} onClose={close} />)}
+      {modal(
+        'textMask',
+        <SingleFieldBody
+          title="Masque de texte"
+          label="Texte"
+          numeric={false}
+          initial="Texte"
+          hint="Les lettres (Inter gras, 120 px) deviennent la sélection, à partir du point touché."
+          onSubmit={(v) => tools.vector.textMask(v, 120)}
+          onClose={close}
+          testID="text-mask-dialog"
+        />,
+      )}
+      {selectedId
+        ? modal(
+            'skew',
+            <TwoFieldBody
+              title="Inclinaison"
+              labels={['Horizontale', 'Verticale']}
+              suffix="°"
+              hint="Incline le calque sélectionné (non destructif : Édition › Transformation › Retirer la déformation)."
+              onSubmit={(a, b) => tools.vector.skew(selectedId, a, b)}
+              onClose={close}
+              testID="skew-dialog"
+            />,
+          )
+        : null}
+      {selectedId
+        ? modal(
+            'perspective',
+            <TwoFieldBody
+              title="Perspective"
+              labels={['Horizontale', 'Verticale']}
+              suffix="%"
+              hint="Rétrécit le bord du haut (horizontale) ou de droite (verticale) ; valeurs négatives : l’autre bord."
+              onSubmit={(a, b) => tools.vector.perspective(selectedId, a, b)}
+              onClose={close}
+              testID="perspective-dialog"
+            />,
+          )
+        : null}
+      {selectedId
+        ? modal(
+            'distort',
+            <DistortBody
+              layerId={selectedId}
+              initial={document.layers.find((l) => l.id === selectedId)?.warp ?? []}
+              onSubmit={(id, v) => tools.vector.distort(id, v)}
+              onClose={close}
+            />,
+          )
+        : null}
       {modal(
         'feather',
         <SingleFieldBody

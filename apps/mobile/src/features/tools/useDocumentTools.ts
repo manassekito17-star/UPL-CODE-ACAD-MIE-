@@ -2,10 +2,12 @@ import { useMemo, type RefObject } from 'react';
 
 import type { CanvasController, ToolId, ToolStroke } from '@/engine/canvas';
 import type { GraphicDocument } from '@/engine/documents';
-import { LayerError, createShapeInBox } from '@/engine/layers';
+import { LayerError, createShapeInBox, findLayer } from '@/engine/layers';
 import { NO_RESOURCES, type RenderResources } from '@/engine/renderer';
 import { isPixelTool, pixelCommands, pixelToolStroke } from '@/features/pixels/pixelTools';
 import { currentResources } from '@/features/rendering/tileCache';
+import { finishPen, isVectorTool, pendingPenSvg, vectorCommands, vectorToolStroke } from '@/features/vector/vectorTools';
+import { nodesInDocument } from '@/engine/vector';
 import {
   combineSelection,
   growSelection,
@@ -72,6 +74,8 @@ export interface DocumentTools {
   loadSelection: (name: string) => void;
   /** Pixels : couper, copier, coller, remplir, contour, pixelliser, fusionner, aplatir, plage de couleurs. */
   pixels: ReturnType<typeof pixelCommands>;
+  /** Vectoriel et texte : convertir, masques vectoriels, déformations, plume. */
+  vector: ReturnType<typeof vectorCommands> & { finishPen: (closed: boolean) => void; cancelPen: () => void };
 }
 
 /**
@@ -118,11 +122,20 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
       run((d) => setSelection(d, combineSelection(d.selection, shape, ws().selectionMode)), label);
     const scale = () => controller?.current?.getScale() ?? 1;
     const pixelDeps = { documentId, run, select, resources, setNotice, doc };
+    const vectorDeps = { run, select, resources, setNotice, doc, scale };
 
     const onToolStroke = (stroke: ToolStroke) => {
       const d = doc();
       if (!d) return;
       const tool = useEditorUiStore.getState().activeTool;
+      if (isVectorTool(tool)) {
+        try {
+          vectorToolStroke(vectorDeps, tool, stroke);
+        } catch (e) {
+          setNotice(e instanceof Error ? e.message : String(e));
+        }
+        return;
+      }
       if (isPixelTool(tool)) {
         try {
           pixelToolStroke(pixelDeps, tool, stroke);
@@ -255,6 +268,7 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
         if (saved) select(saved.path, 'Récupérer la sélection');
       },
       pixels: pixelCommands(pixelDeps),
+      vector: { ...vectorCommands(vectorDeps), finishPen: (closed) => finishPen(vectorDeps, closed), cancelPen: () => ws().setPenNodes([]) },
       flipLayer: (id, axis) => {
         run((x) => flipLayer(x, id, axis), axis === 'horizontal' ? 'Symétrie axe vertical' : 'Symétrie axe horizontal');
       },
@@ -280,5 +294,11 @@ export function useToolCanvasProps(document: GraphicDocument, controller: RefObj
         : tool === 'eraser'
           ? { color: foreground, size: paint.eraserSize, opacity: 1, erase: true }
           : null;
-  return { selection: document.selection ?? null, onToolStroke: tools.onToolStroke, pendingPoints, cropBox, brushPreview };
+  const penNodes = useWorkspaceStore((s) => s.penNodes);
+  const selectedId = useEditorUiStore((s) => s.selectedLayerId);
+  const penTool = tool === 'pen' || tool === 'curvature-pen';
+  const selectedLayer = selectedId ? findLayer(document, selectedId) : undefined;
+  const pendingPathSvg = penTool ? pendingPenSvg(tool, penNodes) : null;
+  const anchors = penTool ? penNodes : tool === 'direct-select' && selectedLayer ? nodesInDocument(selectedLayer) : undefined;
+  return { selection: document.selection ?? null, onToolStroke: tools.onToolStroke, pendingPoints, cropBox, brushPreview, pendingPathSvg, anchors };
 }

@@ -84,6 +84,13 @@ describe('catalogue d’outils', () => {
         'magic-wand',
         'quick-select',
         'lasso-magnetic',
+        'type-vertical',
+        'type-mask',
+        'path-select',
+        'direct-select',
+        'pen',
+        'freeform-pen',
+        'curvature-pen',
       ].sort(),
     );
   });

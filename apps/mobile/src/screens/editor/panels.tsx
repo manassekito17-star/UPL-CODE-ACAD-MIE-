@@ -30,6 +30,7 @@ interface PanelContentProps {
 }
 
 const SHAPE_LABELS: Record<ShapeKind, string> = {
+  path: 'Tracé',
   rectangle: 'Rectangle',
   'rounded-rectangle': 'Rectangle arrondi',
   ellipse: 'Cercle',

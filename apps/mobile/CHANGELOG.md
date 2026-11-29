@@ -5,6 +5,14 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Mission « 100 % opérationnel », phase 5 — Texte et vectoriel
+
+- **Texte** : posé au doigt (outils Texte horizontal et Texte vertical), 4 polices embarquées (Inter, Playfair Display, Roboto Mono, Pacifico — licence OFL), gras, italique, souligné, interlignage, approche, orientation verticale ; menu Texte complet ; **Convertir en forme** ; **Masque de texte** (sélection en forme de lettres).
+- **Vectoriel** : Plume (toucher = point, glisser = courbe, toucher le premier point = fermer, Entrée = tracé ouvert, Échap = annuler), Plume libre (lissée), Plume de courbure ; Sélection de tracé ; **Sélection directe** (glisser un point ; la boîte suit le tracé) ; tracés fermés remplis, ouverts en contour.
+- **Masque vectoriel** (Calque : sélection actuelle / supprimer) ; **Sélection depuis le calque** ; **Inclinaison, Perspective, Torsion** (Édition › Transformation, non destructives, retirables), au même rendu à l'écran et à l'export.
+- Sur le web, Skia ne fournit pas le contour vectoriel des lettres : texte → forme et masque de texte y passent par un tracé des pixels du texte rendu à 4 × ; sur Android et iOS, contour vectoriel exact (pas encore vérifié sur appareil).
+- Tests : 451 (441 avant) ; parcours navigateur `e2e/parcours-phase5.js` (plume, sélection directe, plume de courbure, texte au doigt, police, conversion, masque de texte, masque vectoriel, perspective, rechargement).
+
 ### Mission « 100 % opérationnel », phase 4 — Pixels et couleur
 
 - **Moteur de pixels par tuiles** : peindre ne réécrit que les tuiles touchées (PNG immuables : fichiers sur l'appareil, intégrées au projet sur le web) ; chaque action est une étape d'historique ; les tuiles produites s'affichent tout de suite (pas de clignotement).

@@ -37,7 +37,14 @@ export type ToolId =
   | 'eyedropper'
   | 'magic-wand'
   | 'quick-select'
-  | 'lasso-magnetic';
+  | 'lasso-magnetic'
+  | 'pen'
+  | 'freeform-pen'
+  | 'curvature-pen'
+  | 'direct-select'
+  | 'type-horizontal'
+  | 'type-vertical'
+  | 'type-mask';
 
 /**
  * Geste à un doigt des outils de tracé :
@@ -56,6 +63,8 @@ export function drawGestureOf(tool: ToolId): DrawGesture {
     case 'shape-draw':
     case 'crop':
     case 'gradient':
+    case 'pen':
+    case 'direct-select':
       return 'box';
     case 'lasso':
     case 'lasso-magnetic':
@@ -63,7 +72,12 @@ export function drawGestureOf(tool: ToolId): DrawGesture {
     case 'pencil':
     case 'eraser':
     case 'quick-select':
+    case 'freeform-pen':
       return 'path';
+    case 'curvature-pen':
+    case 'type-horizontal':
+    case 'type-vertical':
+    case 'type-mask':
     case 'magic-eraser':
     case 'paint-bucket':
     case 'eyedropper':

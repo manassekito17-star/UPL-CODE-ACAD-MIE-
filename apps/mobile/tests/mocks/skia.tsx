@@ -51,7 +51,11 @@ export const StrokeJoin = { Bevel: 0, Miter: 1, Round: 2 };
 export const FillType = { Winding: 0, EvenOdd: 1, InverseWinding: 2, InverseEvenOdd: 3 };
 export const MipmapMode = { None: 0, Nearest: 1, Linear: 2 };
 export const TextAlign = { Left: 0, Right: 1, Center: 2, Justify: 3, Start: 4, End: 5 };
+export const FontSlant = { Upright: 0, Italic: 1, Oblique: 2 };
+export const TextDecoration = { NoDecoration: 0, Underline: 1, Overline: 2, LineThrough: 4 };
 /** Pas de police ni d'image dans les tests d'interface : textes et images non dessinés. */
 export const useFonts = () => null;
+/** Polices : pas de fichiers lus sous Jest (comme useFonts : pas de police). */
+export const loadData = () => Promise.resolve(null);
 export const useImage = () => null;
 export const useFont = () => null;

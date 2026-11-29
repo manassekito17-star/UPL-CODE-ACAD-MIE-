@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/ui';
-import { findLayer, isDocumentWide, type AlignEdge, type Layer, type ShapeKind } from '@/engine/layers';
+import { TEXT_FONTS, findLayer, isDocumentWide, type AlignEdge, type Layer, type ShapeKind } from '@/engine/layers';
 import { useExportStore } from '@/features/export';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { useDocumentTools } from '@/features/tools/useDocumentTools';
@@ -140,6 +140,7 @@ export function OptionsBar() {
   const setZoomOut = useWorkspaceStore((s) => s.setZoomOut);
   const tools = useDocumentTools(document.id, controller);
   const paint = useWorkspaceStore((s) => s.paint);
+  const penNodes = useWorkspaceStore((s) => s.penNodes);
   const setPaint = useWorkspaceStore((s) => s.setPaint);
   const background = useWorkspaceStore((s) => s.background);
   const layer = selectedId ? findLayer(document, selectedId) : undefined;
@@ -299,12 +300,39 @@ export function OptionsBar() {
         <WText dim>Un doigt déplace la vue ; deux doigts zooment ; double tap : ajuster ou 100 %</WText>
       </>
     );
-  } else if (key === 'type-horizontal') {
+  } else if (key === 'pen' || key === 'curvature-pen' || key === 'freeform-pen' || key === 'direct-select') {
+    content = (
+      <>
+        {key === 'pen' || key === 'curvature-pen' ? (
+          <>
+            <WText dim>
+              {penNodes.length} point{penNodes.length > 1 ? 's' : ''}
+            </WText>
+            <TextButton label="Fermer le tracé" disabled={penNodes.length < 3} onPress={() => tools.vector.finishPen(true)} testID="opt-pen-close" />
+            <TextButton label="Terminer (ouvert)" disabled={penNodes.length < 2} onPress={() => tools.vector.finishPen(false)} testID="opt-pen-finish" />
+            <TextButton label="Annuler" disabled={penNodes.length === 0} onPress={tools.vector.cancelPen} />
+            <Divider vertical />
+          </>
+        ) : null}
+        <WText dim>
+          {key === 'direct-select'
+            ? 'Glissez un point du tracé sélectionné pour le déplacer.'
+            : 'Tracé fermé : rempli de la couleur de premier plan ; ouvert : contour.'}
+        </WText>
+      </>
+    );
+  } else if (key === 'type-horizontal' || key === 'type-vertical' || key === 'type-mask') {
     const text = layer?.type === 'text' ? layer : undefined;
     const off = !text || text.locked;
     content = (
       <>
-        <WSelect label="Police" value="Inter" width={110} entries={[{ type: 'item', label: 'Inter', checked: true, disabled: true }, { type: 'item', label: 'Autres polices', planned: true, right: 'M13' }]} />
+        {key === 'type-mask' ? <WText dim>Touchez l’image pour créer une sélection en forme de texte.</WText> : null}
+        <WSelect
+          label="Police"
+          value={text?.fontFamily ?? 'Inter'}
+          width={140}
+          entries={TEXT_FONTS.map((f) => ({ type: 'item', label: f, checked: text?.fontFamily === f, disabled: off, onPress: () => text && actions.setStyle(text.id, { fontFamily: f }) }))}
+        />
         <WSelect
           label="Graisse"
           value={text?.bold ? 'Gras' : 'Normal'}

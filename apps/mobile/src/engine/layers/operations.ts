@@ -1,7 +1,7 @@
 import type { GraphicDocument } from '@/engine/documents/types';
 
 import { normalizeRotation, type HitCandidate } from './geometry';
-import { isDocumentWide, type Adjustment, type BlendMode, type GradientDef, type GradientStop, type Layer, type LayerLocks, type ShapeLayer, type TextAlignment } from './types';
+import { TEXT_FONTS, isDocumentWide, type Adjustment, type BlendMode, type GradientDef, type GradientStop, type Layer, type LayerLocks, type ShapeLayer, type TextFont, type TextAlignment } from './types';
 
 /**
  * Opérations sur la pile de calques. Toutes sont PURES : elles renvoient un
@@ -266,6 +266,12 @@ export interface LayerStylePatch {
   fontSize?: number;
   align?: TextAlignment;
   bold?: boolean;
+  fontFamily?: TextFont;
+  italic?: boolean;
+  underline?: boolean;
+  lineHeight?: number;
+  letterSpacing?: number;
+  vertical?: boolean;
   /** Formes : remplissage visible ou non. */
   filled?: boolean;
   /** Formes : contour (épaisseur 0 = aucun contour). */
@@ -277,6 +283,7 @@ export interface LayerStylePatch {
 }
 
 const SHAPE_ONLY: readonly (keyof LayerStylePatch)[] = ['filled', 'stroke', 'cornerRadius', 'sides'];
+const TEXT_ONLY: readonly (keyof LayerStylePatch)[] = ['text', 'fontSize', 'align', 'bold', 'fontFamily', 'italic', 'underline', 'lineHeight', 'letterSpacing', 'vertical'];
 
 /**
  * Modifie le style d'un calque (couleur, texte, taille, alignement, gras).
@@ -296,9 +303,7 @@ export function updateLayerStyle(doc: GraphicDocument, id: string, patch: LayerS
   }
 
   if (layer.type === 'shape') {
-    if (patch.text !== undefined || patch.fontSize !== undefined || patch.align !== undefined || patch.bold !== undefined) {
-      throw new LayerError('Cette propriété ne concerne que les textes.', 'invalid');
-    }
+    if (TEXT_ONLY.some((k) => patch[k] !== undefined)) throw new LayerError('Cette propriété ne concerne que les textes.', 'invalid');
     let stroke = layer.stroke;
     if (patch.stroke !== undefined) {
       const strokeColor = normalizeHexColor(patch.stroke.color);
@@ -334,6 +339,9 @@ export function updateLayerStyle(doc: GraphicDocument, id: string, patch: LayerS
         throw new LayerError(`Le texte ne doit pas dépasser ${TEXT_MAX_LENGTH} caractères.`, 'invalid');
       }
     }
+    if (patch.fontFamily !== undefined && !TEXT_FONTS.includes(patch.fontFamily)) throw new LayerError('Police inconnue.', 'invalid');
+    if (patch.lineHeight !== undefined && !(patch.lineHeight >= 0.5 && patch.lineHeight <= 5)) throw new LayerError('Interlignage : entre 0,5 et 5 fois la taille.', 'invalid');
+    if (patch.letterSpacing !== undefined && !(patch.letterSpacing >= -50 && patch.letterSpacing <= 500)) throw new LayerError('Approche : entre −50 et 500 px.', 'invalid');
     if (
       patch.fontSize !== undefined &&
       (!Number.isFinite(patch.fontSize) || patch.fontSize < MIN_FONT_SIZE || patch.fontSize > MAX_FONT_SIZE)
@@ -349,12 +357,18 @@ export function updateLayerStyle(doc: GraphicDocument, id: string, patch: LayerS
         ...(patch.fontSize !== undefined ? { fontSize: patch.fontSize } : {}),
         ...(patch.align !== undefined ? { align: patch.align } : {}),
         ...(patch.bold !== undefined ? { bold: patch.bold } : {}),
+        ...(patch.fontFamily !== undefined ? { fontFamily: patch.fontFamily } : {}),
+        ...(patch.italic !== undefined ? { italic: patch.italic } : {}),
+        ...(patch.underline !== undefined ? { underline: patch.underline } : {}),
+        ...(patch.lineHeight !== undefined ? { lineHeight: patch.lineHeight } : {}),
+        ...(patch.letterSpacing !== undefined ? { letterSpacing: patch.letterSpacing } : {}),
+        ...(patch.vertical !== undefined ? { vertical: patch.vertical } : {}),
       }),
     );
   }
 
   if (layer.type === 'fill') {
-    if (patch.text !== undefined || patch.fontSize !== undefined || patch.align !== undefined || patch.bold !== undefined) {
+    if (TEXT_ONLY.some((k) => patch[k] !== undefined)) {
       throw new LayerError('Cette propriété ne concerne que les textes.', 'invalid');
     }
     return color === undefined ? doc : withLayers(doc, replaceAt(doc.layers, index, { ...layer, color }));

@@ -1,5 +1,8 @@
 import {
+  ClipOp,
   FilterMode,
+  FontSlant,
+  TextDecoration,
   MipmapMode,
   PaintStyle,
   StrokeJoin,
@@ -12,13 +15,15 @@ import {
   type SkPath,
   type SkPicture,
   type SkShader,
+  type SkTypeface,
   type SkTypefaceFontProvider,
 } from '@shopify/react-native-skia';
 
 import type { DocumentBackground, GraphicDocument } from '@/engine/documents';
-import { PIXEL_TILE_SIZE, isDocumentWide, layerMatrix, type ImageLayer, type Layer, type PixelLayer, type ShapeLayer, type TextLayer } from '@/engine/layers';
+import { PIXEL_TILE_SIZE, isDocumentWide, layerMatrix, type ImageLayer, type Layer, type PixelLayer, type ShapeLayer, type TextLayer, type VectorNode } from '@/engine/layers';
 
 import { drawDocumentWideLayer, layerPaint } from './compose';
+import { warpMatrix } from './warp';
 
 /** Couleurs de fond exactes écrites dans le document (et donc dans l'export). */
 export const BACKGROUND_FILL: Record<Exclude<DocumentBackground, 'transparent' | 'color'>, string> = {
@@ -41,6 +46,27 @@ export type DrawableDocument = Pick<GraphicDocument, 'width' | 'height' | 'backg
 export interface RenderResources {
   fonts: SkTypefaceFontProvider | null;
   images: ReadonlyMap<string, SkImage>;
+  /**
+   * Polices une à une (« famille/graisse/i|n »), pour les contours des
+   * lettres (texte → forme, masque de texte) : la recherche par nom n'existe
+   * pas dans la version web de Skia.
+   */
+  typefaces?: ReadonlyMap<string, SkTypeface>;
+}
+
+export const typefaceKey = (family: string, weight: number, italic: boolean) => `${family}/${weight}/${italic ? 'i' : 'n'}`;
+
+/** Police la plus proche : style exact, sinon sans italique, sinon regular, sinon Inter. */
+export function typefaceFor(typefaces: ReadonlyMap<string, SkTypeface> | undefined, family: string, bold: boolean, italic: boolean): SkTypeface | null {
+  if (!typefaces) return null;
+  const w = bold ? 700 : 400;
+  return (
+    typefaces.get(typefaceKey(family, w, italic)) ??
+    typefaces.get(typefaceKey(family, w, false)) ??
+    typefaces.get(typefaceKey(family, 400, false)) ??
+    typefaces.get(typefaceKey(TEXT_FONT_FAMILY, w, false)) ??
+    null
+  );
 }
 
 export const NO_RESOURCES: RenderResources = { fonts: null, images: new Map() };
@@ -54,17 +80,32 @@ const TEXT_ALIGN: Record<TextLayer['align'], TextAlign> = {
   right: TextAlign.Right,
 };
 
+/** Champs du texte utiles à la mise en page. */
+export type TextLayout = Pick<TextLayer, 'text' | 'fontSize' | 'color' | 'align' | 'bold' | 'width'> &
+  Partial<Pick<TextLayer, 'fontFamily' | 'italic' | 'underline' | 'lineHeight' | 'letterSpacing' | 'vertical'>>;
+
+/** Texte vertical : une lettre par ligne (les retours à la ligne séparent les colonnes par une ligne vide). */
+export function verticalText(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => [...line].join('\n'))
+    .join('\n\n');
+}
+
 /** Paragraphe Skia mis en page dans la largeur du calque (null sans police). */
-export function layoutText(layer: Pick<TextLayer, 'text' | 'fontSize' | 'color' | 'align' | 'bold' | 'width'>, fonts: SkTypefaceFontProvider | null) {
+export function layoutText(layer: TextLayout, fonts: SkTypefaceFontProvider | null) {
   if (!fonts) return null;
-  const paragraph = Skia.ParagraphBuilder.Make({ textAlign: TEXT_ALIGN[layer.align] }, fonts)
+  const paragraph = Skia.ParagraphBuilder.Make({ textAlign: TEXT_ALIGN[layer.vertical ? 'center' : layer.align] }, fonts)
     .pushStyle({
       color: Skia.Color(layer.color),
-      fontFamilies: [TEXT_FONT_FAMILY],
+      fontFamilies: [layer.fontFamily ?? TEXT_FONT_FAMILY, TEXT_FONT_FAMILY],
       fontSize: layer.fontSize,
-      fontStyle: { weight: layer.bold ? 700 : 400 },
+      fontStyle: { weight: layer.bold ? 700 : 400, slant: layer.italic ? FontSlant.Italic : FontSlant.Upright },
+      ...(layer.underline ? { decoration: TextDecoration.Underline, decorationColor: Skia.Color(layer.color), decorationThickness: 1 } : {}),
+      ...(layer.lineHeight ? { heightMultiplier: layer.lineHeight } : {}),
+      ...(layer.letterSpacing ? { letterSpacing: layer.letterSpacing } : {}),
     })
-    .addText(layer.text)
+    .addText(layer.vertical ? verticalText(layer.text) : layer.text)
     .pop()
     .build();
   paragraph.layout(layer.width);
@@ -73,11 +114,29 @@ export function layoutText(layer: Pick<TextLayer, 'text' | 'fontSize' | 'color' 
 
 /** Hauteur occupée par le texte dans la largeur du calque (null sans police). */
 export function measureTextHeight(
-  layer: Pick<TextLayer, 'text' | 'fontSize' | 'color' | 'align' | 'bold' | 'width'>,
+  layer: TextLayout,
   fonts: SkTypefaceFontProvider | null,
 ): number | null {
   const paragraph = layoutText(layer, fonts);
   return paragraph ? paragraph.getHeight() : null;
+}
+
+/** Chemin Skia des nœuds d'un tracé (segments droits, ou courbes de Bézier si des poignées existent). */
+export function nodesToPath(nodes: readonly VectorNode[], closed: boolean): SkPath {
+  const b = Skia.PathBuilder.Make();
+  if (nodes.length === 0) return b.build();
+  const first = nodes[0] as VectorNode;
+  b.moveTo(first.x, first.y);
+  const segment = (a: VectorNode, c: VectorNode) => {
+    if (a.outX !== undefined || c.inX !== undefined) b.cubicTo(a.outX ?? a.x, a.outY ?? a.y, c.inX ?? c.x, c.inY ?? c.y, c.x, c.y);
+    else b.lineTo(c.x, c.y);
+  };
+  for (let i = 1; i < nodes.length; i += 1) segment(nodes[i - 1] as VectorNode, nodes[i] as VectorNode);
+  if (closed && nodes.length > 2) {
+    segment(nodes[nodes.length - 1] as VectorNode, first);
+    b.close();
+  }
+  return b.build();
 }
 
 /**
@@ -85,11 +144,23 @@ export function measureTextHeight(
  * étoile sont inscrits dans l'ellipse de la boîte, pointe en haut ; le cœur
  * et la flèche occupent la boîte.
  */
-export function shapePath(layer: Pick<ShapeLayer, 'shape' | 'width' | 'height' | 'cornerRadius' | 'sides'>): SkPath {
+export function shapePath(
+  layer: Pick<ShapeLayer, 'shape' | 'width' | 'height' | 'cornerRadius' | 'sides'> & Partial<Pick<ShapeLayer, 'nodes' | 'closed' | 'svg' | 'natural'>>,
+): SkPath {
   const w = layer.width;
   const h = layer.height;
   const path = Skia.PathBuilder.Make();
   switch (layer.shape) {
+    case 'path': {
+      // Tracé (plume) ou texte converti : repère naturel étiré à la boîte.
+      const raw = layer.nodes ? nodesToPath(layer.nodes, !!layer.closed) : layer.svg ? Skia.Path.MakeFromSVGString(layer.svg) : null;
+      if (raw) {
+        const nat = layer.natural ?? { width: w, height: h };
+        path.addPath(raw);
+        path.transform([w / Math.max(1e-6, nat.width), 0, 0, 0, h / Math.max(1e-6, nat.height), 0, 0, 0, 1]);
+      }
+      break;
+    }
     case 'rectangle':
       path.addRect(Skia.XYWHRect(0, 0, w, h));
       break;
@@ -276,6 +347,8 @@ export function drawLayer(canvas: SkCanvas, layer: Layer, resources: RenderResou
   if (!layer.visible || layer.opacity <= 0) return;
   canvas.save();
   canvas.concat(layerMatrix(layer));
+  const warp = warpMatrix(layer);
+  if (warp) canvas.concat(warp);
   const paint = layerPaint(layer);
   if (paint) canvas.saveLayer(paint);
   drawLayerContent(canvas, layer, resources);
@@ -294,6 +367,15 @@ type DocSize = Pick<GraphicDocument, 'width' | 'height'>;
  */
 export function drawLayerNode(canvas: SkCanvas, layers: readonly Layer[], layer: Layer, doc: DocSize, resources: RenderResources): void {
   if (!layer.visible || layer.opacity <= 0) return;
+  // Masque vectoriel : seul l'intérieur du contour (repère du document) est dessiné.
+  const mask = layer.vectorMask ? Skia.Path.MakeFromSVGString(layer.vectorMask) : null;
+  if (mask) {
+    canvas.save();
+    canvas.clipPath(mask, ClipOp.Intersect, true);
+    drawLayerNode(canvas, layers, { ...layer, vectorMask: undefined } as Layer, doc, resources);
+    canvas.restore();
+    return;
+  }
   if (layer.type === 'group') {
     const isolated = !(layer.blendMode === 'pass-through' && layer.opacity >= 1);
     const paint = isolated ? (layerPaint({ ...layer, fillOpacity: 1 }) ?? Skia.Paint()) : null;
