@@ -182,6 +182,12 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
           if (id) t.pixels.mergeDown(id);
           return true;
         }
+        case 'layer.clip': {
+          const id = selected();
+          const layer = id ? useDocumentStore.getState().documents[documentId]?.layers.find((l) => l.id === id) : undefined;
+          if (layer) t.pixels.setClipped(layer.id, !layer.clipped);
+          return true;
+        }
         case 'layer.mergeVisible':
           t.pixels.mergeVisible();
           return true;

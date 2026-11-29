@@ -5,6 +5,18 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Mission « 100 % opérationnel », phase 6 — Réglages, masques, styles, filtres, retouche
+
+- **Image › Réglages** (sur le calque de pixels actif, dans la sélection, contour progressif compris) : Luminosité/Contraste, Niveaux (gamma), Courbes (3 points, courbe monotone), Exposition, Vibrance, Teinte/Saturation, Balance des couleurs, Noir et blanc, Filtre photo, Mélangeur de couches, Négatif, Postériser, Seuil, Courbe de transfert de dégradé, Désaturation, Égaliser. Les réglages sans paramètre s'appliquent tout de suite.
+- **Calques de réglage** (non destructifs) ajoutés : Niveaux, Mélangeur de couches, Filtre photo, Balance des couleurs.
+- **Filtre** : Flou gaussien, Flou directionnel, Accentuation, Réduction du bruit (médiane), Ajout de bruit, Mosaïque, Estampage, Contours.
+- **Styles de calque** : ombre portée, lueur externe, contour, incrustation couleur (même rendu à l'écran et à l'export).
+- **Masque d'écrêtage** (Ctrl+Alt+G) et **masque de fusion** (tout faire apparaître, tout masquer, faire apparaître la sélection, désactiver, peindre dans le masque : blanc fait apparaître, noir masque ; supprimer).
+- **Outils de retouche** : Flou, Netteté, Doigt, Densité moins, Densité plus, Éponge, Tampon de duplication (« Définir la source »), Tampon de motif, Correcteur (détail de la source, couleur de la destination), Correcteur localisé (diffusion des pixels voisins : approximation, pas d'analyse de contenu), Remplacement de couleur, Pinceau mélangeur, Gomme d'arrière-plan.
+- Corrigé : le calque de pixels créé par une action (Remplir, pinceau…) reste sélectionné.
+- Limites : la version web de Skia n'a pas de filtre programmable ; Courbes, Niveaux (gamma), Seuil, etc. existent donc en réglages appliqués aux pixels, pas en calques de réglage ; le masque de fusion est attaché au document (il ne suit pas un déplacement du calque) ; filtres dynamiques non destructifs : phase 9.
+- Tests : 461 (451 avant), dont 10 tests au pixel près (vrai Skia) ; parcours navigateur `e2e/parcours-phase6.js` ; parcours précédents rejoués.
+
 ### Mission « 100 % opérationnel », phase 5 — Texte et vectoriel
 
 - **Texte** : posé au doigt (outils Texte horizontal et Texte vertical), 4 polices embarquées (Inter, Playfair Display, Roboto Mono, Pacifico — licence OFL), gras, italique, souligné, interlignage, approche, orientation verticale ; menu Texte complet ; **Convertir en forme** ; **Masque de texte** (sélection en forme de lettres).

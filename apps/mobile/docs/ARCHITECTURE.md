@@ -482,3 +482,20 @@ un test).
   masques vectoriels (`vectorMask`, découpe dans `drawLayerNode` et à l'écran).
 - `features/vector/vectorTools` : gestes de la plume, du texte, du masque de
   texte ; commandes des menus.
+
+## Réglages, masques, styles, retouche (mission, phase 6)
+
+- `engine/adjust` : réglages et filtres calculés en JavaScript sur des
+  pixels RGBA (identiques partout ; pas de filtre programmable dans Skia web).
+- `engine/pixels/operations` : `applyPixelFunction` (calque de pixels,
+  dans la sélection avec fondu), masques de fusion (`addLayerMask`,
+  `paintMaskStroke` : tuiles dans le repère du document), écrêtage
+  (`setClipped`), styles (`setLayerEffects`), pinceaux de retouche
+  (`retouchStroke` : version modifiée de la zone, peinte à travers la forme
+  du pinceau), gomme d'arrière-plan.
+- `engine/renderer/effects` : styles en filtres d'image (ombre, lueur,
+  contour par dilatation, incrustation) enchaînés par « Blend » ;
+  `drawLayerMask` (DstIn) ; `clippingRuns` regroupe base + calques écrêtés
+  (SrcATop) ; même logique à l'écran (`LayerTree`).
+- `features/tools/EffectDialogs` : boîtes des réglages, des filtres et du
+  style de calque, décrites par des tables (`ADJUST_DEFS`, `FILTER_DEFS`).

@@ -62,6 +62,22 @@ function GeometryFields({ layer, onCommit }: { layer: Layer | undefined; onCommi
   );
 }
 
+const RETOUCH_KEYS: readonly string[] = [
+  'blur',
+  'sharpen',
+  'smudge',
+  'dodge',
+  'burn',
+  'sponge',
+  'spot-healing',
+  'healing',
+  'clone-stamp',
+  'pattern-stamp',
+  'color-replace',
+  'mixer-brush',
+  'background-eraser',
+];
+
 const SELECTION_TOOLS: readonly ToolId[] = ['marquee-rect', 'marquee-ellipse', 'marquee-row', 'marquee-column', 'lasso', 'lasso-polygon'];
 
 const SELECTION_MODES: readonly { mode: SelectionMode; icon: IconName; label: string }[] = [
@@ -141,6 +157,9 @@ export function OptionsBar() {
   const tools = useDocumentTools(document.id, controller);
   const paint = useWorkspaceStore((s) => s.paint);
   const penNodes = useWorkspaceStore((s) => s.penNodes);
+  const pickingSource = useWorkspaceStore((s) => s.pickingSource);
+  const cloneSource = useWorkspaceStore((s) => s.cloneSource);
+  const setCloneState = useWorkspaceStore((s) => s.setCloneState);
   const setPaint = useWorkspaceStore((s) => s.setPaint);
   const background = useWorkspaceStore((s) => s.background);
   const layer = selectedId ? findLayer(document, selectedId) : undefined;
@@ -199,6 +218,30 @@ export function OptionsBar() {
         ) : null}
         <Divider vertical />
         <WText dim>{key === 'eraser' ? 'Efface le calque de pixels actif' : 'Peint sur le calque de pixels actif (créé au besoin)'}</WText>
+      </>
+    );
+  } else if (RETOUCH_KEYS.includes(key)) {
+    const sourced = key === 'clone-stamp' || key === 'healing';
+    content = (
+      <>
+        <PaintField label="Taille" value={paint.brushSize} suffix="px" min={1} max={5000} onCommit={(v) => setPaint({ brushSize: v })} testID="opt-brush-size" />
+        <PaintField label="Dureté" value={paint.brushHardness} suffix="%" min={0} max={100} onCommit={(v) => setPaint({ brushHardness: v })} />
+        {key === 'background-eraser' ? (
+          <PaintField label="Tolérance" value={paint.tolerance} min={0} max={255} onCommit={(v) => setPaint({ tolerance: v })} testID="opt-tolerance" />
+        ) : (
+          <PaintField label="Intensité" value={paint.strength} suffix="%" min={1} max={100} onCommit={(v) => setPaint({ strength: v })} testID="opt-strength" />
+        )}
+        {sourced ? (
+          <>
+            <Divider vertical />
+            <TextButton
+              label={pickingSource ? 'Touchez la source…' : cloneSource ? 'Nouvelle source' : 'Définir la source'}
+              onPress={() => setCloneState({ pickingSource: !pickingSource })}
+              testID="opt-clone-source"
+            />
+            <WText dim>{cloneSource ? `Source : ${Math.round(cloneSource.x)}, ${Math.round(cloneSource.y)}` : 'Aucune source'}</WText>
+          </>
+        ) : null}
       </>
     );
   } else if (key === 'paint-bucket' || key === 'magic-eraser' || key === 'magic-wand' || key === 'quick-select' || key === 'lasso-magnetic') {

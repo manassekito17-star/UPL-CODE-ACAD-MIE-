@@ -1,10 +1,7 @@
 import { DOCUMENT_LIMITS } from '@/engine/documents/limits';
 import { DOCUMENT_FORMAT_VERSION, type DocumentBackground, type GraphicDocument } from '@/engine/documents/types';
 import { GUIDE_POSITION_LIMIT, MAX_GUIDES, type Guide } from '@/engine/guides';
-import { TEXT_FONTS, type LayerEffects } from '@/engine/layers/types';
-import { layerFiles } from '@/engine/layers/files';
-import { ADJUSTMENT_RANGES, BLEND_MODES, LayerError, normalizeGradient } from '@/engine/layers/operations';
-import {
+import { TEXT_FONTS, type LayerEffects ,
   PIXEL_TILE_SIZE,
   type Adjustment,
   type AdjustmentKind,
@@ -18,6 +15,8 @@ import {
   type ShapeLayer,
   type TextAlignment,
 } from '@/engine/layers/types';
+import { layerFiles } from '@/engine/layers/files';
+import { ADJUSTMENT_RANGES, BLEND_MODES, LayerError, normalizeGradient } from '@/engine/layers/operations';
 
 /**
  * Format de projet ZENORA DESIGN : JSON versionné.

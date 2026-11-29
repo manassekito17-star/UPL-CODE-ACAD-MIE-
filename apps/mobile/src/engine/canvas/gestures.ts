@@ -44,7 +44,20 @@ export type ToolId =
   | 'direct-select'
   | 'type-horizontal'
   | 'type-vertical'
-  | 'type-mask';
+  | 'type-mask'
+  | 'blur'
+  | 'sharpen'
+  | 'smudge'
+  | 'dodge'
+  | 'burn'
+  | 'sponge'
+  | 'spot-healing'
+  | 'healing'
+  | 'clone-stamp'
+  | 'pattern-stamp'
+  | 'color-replace'
+  | 'mixer-brush'
+  | 'background-eraser';
 
 /**
  * Geste à un doigt des outils de tracé :
@@ -73,6 +86,19 @@ export function drawGestureOf(tool: ToolId): DrawGesture {
     case 'eraser':
     case 'quick-select':
     case 'freeform-pen':
+    case 'blur':
+    case 'sharpen':
+    case 'smudge':
+    case 'dodge':
+    case 'burn':
+    case 'sponge':
+    case 'spot-healing':
+    case 'healing':
+    case 'clone-stamp':
+    case 'pattern-stamp':
+    case 'color-replace':
+    case 'mixer-brush':
+    case 'background-eraser':
       return 'path';
     case 'curvature-pen':
     case 'type-horizontal':

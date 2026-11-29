@@ -47,8 +47,8 @@ describe('raccourcis clavier (lot D)', () => {
     expect(useWorkspaceStore.getState().shapeKind).toBe('rounded-rectangle');
     await press('b');
     expect(useEditorUiStore.getState().activeTool).toBe('brush');
-    await press('j');
-    expect(screen.getByTestId('toast')).toHaveTextContent('Correcteur localisé (J) : prévu (phase 6), pas encore disponible.');
+    await press('y');
+    expect(screen.getByTestId('toast')).toHaveTextContent('Pinceau historique (Y) : prévu (phase 7), pas encore disponible.');
     expect(useEditorUiStore.getState().activeTool).toBe('brush');
   });
 

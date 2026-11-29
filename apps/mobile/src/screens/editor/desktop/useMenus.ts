@@ -8,6 +8,8 @@ import { useHistory } from '@/features/history/useHistory';
 import { openImageAsNewDocument, useImageImport } from '@/features/image-import/useImageImport';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { useDocumentTools } from '@/features/tools/useDocumentTools';
+import { ADJUST_DEFS, FILTER_DEFS, toAdjustParams } from '@/features/tools/EffectDialogs';
+import type { AdjustKind, FilterKind } from '@/engine/adjust';
 import { usePhoneLayout } from '@/hooks/usePhoneLayout';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { ALL_PANELS, DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
@@ -55,6 +57,23 @@ export function useMenus(): MenuDef[] {
   const history = useHistory(document.id);
   const tools = useDocumentTools(document.id, controller);
   const hasSelection = !!document.selection;
+  // Sans paramètre (Négatif, Désaturation, Égaliser…) : appliqué tout de suite, comme sur ordinateur.
+  const openAdjust = (kind: AdjustKind) => {
+    if (ADJUST_DEFS[kind].fields.length === 0) {
+      tools.pixels.adjust(kind, toAdjustParams(kind, {}, ws.foreground, ws.background), ADJUST_DEFS[kind].label);
+      return;
+    }
+    ws.setAdjustKind(kind);
+    ws.setDocumentDialog('adjust');
+  };
+  const openFilter = (kind: FilterKind) => {
+    if (FILTER_DEFS[kind].fields.length === 0) {
+      tools.pixels.filter(kind, {}, FILTER_DEFS[kind].label);
+      return;
+    }
+    ws.setAdjustKind(kind);
+    ws.setDocumentDialog('filter');
+  };
   const quickExport = useExport();
   const openExport = useExportStore((s) => s.open);
   const imageImport = useImageImport();
@@ -184,7 +203,10 @@ export function useMenus(): MenuDef[] {
     {
       title: 'Image',
       entries: [
-        planned('Réglages', 'phase 6'),
+        { type: 'header', label: 'Réglages (calque de pixels actif)' },
+        ...(Object.keys(ADJUST_DEFS) as AdjustKind[]).map(
+          (kind): MenuEntry => ({ type: 'item', label: `${ADJUST_DEFS[kind].label}${ADJUST_DEFS[kind].fields.length ? '…' : ''}`, disabled: layer?.type !== 'pixel', onPress: () => openAdjust(kind) }),
+        ),
         sep,
         { type: 'item', label: 'Taille de l’image…', right: k('image.size'), onPress: () => ws.setDocumentDialog('imageSize') },
         { type: 'item', label: 'Taille de la zone de travail…', right: k('image.canvasSize'), onPress: () => ws.setDocumentDialog('canvasSize') },
@@ -263,11 +285,30 @@ export function useMenus(): MenuDef[] {
           onPress: () => layer && tools.pixels.rasterize(layer.id),
         },
         sep,
-        planned('Masque de fusion', 'phase 6'),
-        planned('Masque d’écrêtage', 'phase 6'),
+        { type: 'header', label: 'Masque de fusion' },
+        { type: 'item', label: 'Tout faire apparaître', disabled: !layer || !!layer.mask, onPress: () => layer && tools.pixels.addMask(layer.id, 'reveal') },
+        { type: 'item', label: 'Tout masquer', disabled: !layer || !!layer.mask, onPress: () => layer && tools.pixels.addMask(layer.id, 'hide') },
+        { type: 'item', label: 'Faire apparaître la sélection', disabled: !layer || !!layer.mask || !hasSelection, onPress: () => layer && tools.pixels.addMask(layer.id, 'selection') },
+        {
+          type: 'item',
+          label: layer?.mask?.enabled === false ? 'Activer le masque' : 'Désactiver le masque',
+          disabled: !layer?.mask,
+          onPress: () => layer?.mask && tools.pixels.setMaskEnabled(layer.id, !layer.mask.enabled),
+        },
+        { type: 'item', label: 'Peindre dans le masque', checked: ws.maskEditing, disabled: !layer?.mask, onPress: () => ws.setMaskEditing(!ws.maskEditing) },
+        { type: 'item', label: 'Supprimer le masque', disabled: !layer?.mask, onPress: () => layer && tools.pixels.deleteMask(layer.id) },
+        sep,
+        {
+          type: 'item',
+          label: layer?.clipped ? 'Libérer le masque d’écrêtage' : 'Créer un masque d’écrêtage',
+          right: k('layer.clip'),
+          disabled: !layer,
+          onPress: () => layer && tools.pixels.setClipped(layer.id, !layer.clipped),
+        },
         { type: 'item', label: 'Masque vectoriel : sélection actuelle', disabled: !layer || !hasSelection, onPress: () => layer && tools.vector.vectorMaskFromSelection(layer.id) },
         { type: 'item', label: 'Supprimer le masque vectoriel', disabled: !layer?.vectorMask, onPress: () => layer && tools.vector.removeVectorMask(layer.id) },
-        planned('Style de calque…', 'phase 6'),
+        { type: 'item', label: 'Style de calque…', disabled: !layer || layer.type === 'group' || layer.type === 'adjustment', onPress: () => ws.setDocumentDialog('layerStyle') },
+        { type: 'item', label: 'Effacer le style de calque', disabled: !layer?.effects, onPress: () => layer && tools.pixels.setEffects(layer.id, null) },
       ],
     },
     {
@@ -327,13 +368,11 @@ export function useMenus(): MenuDef[] {
     {
       title: 'Filtre',
       entries: [
-        planned('Flou gaussien…', 'M10'),
-        planned('Flou directionnel…', 'M10'),
-        planned('Flou de profondeur…', 'M10'),
-        planned('Accentuation…', 'M10'),
-        planned('Réduction du bruit…', 'M10'),
+        ...(Object.keys(FILTER_DEFS) as FilterKind[]).map(
+          (kind): MenuEntry => ({ type: 'item', label: `${FILTER_DEFS[kind].label}${FILTER_DEFS[kind].fields.length ? '…' : ''}`, disabled: layer?.type !== 'pixel', onPress: () => openFilter(kind) }),
+        ),
         sep,
-        planned('Filtres non destructifs', 'M10'),
+        planned('Filtres dynamiques (non destructifs)', 'phase 9'),
       ],
     },
     {

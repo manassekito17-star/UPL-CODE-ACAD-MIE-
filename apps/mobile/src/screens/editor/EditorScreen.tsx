@@ -22,6 +22,7 @@ import { EditorToolbar } from './EditorToolbar';
 import { EditorTopBar, goHome } from './EditorTopBar';
 import { ViewDialogs } from '@/features/guides/ViewDialogs';
 import { DocumentDialogs } from '@/features/tools/DocumentDialogs';
+import { EffectDialogs } from '@/features/tools/EffectDialogs';
 
 import { loadWorkspaces } from '@/features/workspace/workspacePersistence';
 
@@ -65,6 +66,7 @@ export function EditorScreen({ projectId }: EditorScreenProps) {
       <SaveAsDialog document={document} />
       <ViewDialogs document={document} />
       <DocumentDialogs document={document} />
+      <EffectDialogs document={document} />
       <EditorShortcuts documentId={document.id} studio={studio} />
       <ThumbnailWriter document={document} />
     </RenderResourcesProvider>

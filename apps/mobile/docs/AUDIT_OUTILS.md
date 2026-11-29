@@ -251,3 +251,17 @@ approche non reprise dans la conversion sur Android et iOS ; ajout et
 suppression de points sur un tracé existant, et poignées éditables une à
 une : non (déplacement de points seulement) ; transformation de déformation
 par valeurs (pas encore de poignées de coin sur la toile).
+
+## Avancement — phase 6 (terminée)
+
+Fait et testé : 16 réglages appliqués aux pixels, 4 calques de réglage
+ajoutés (9 au total), 8 filtres, 4 styles de calque, masque d'écrêtage,
+masque de fusion (création, peinture, désactivation, suppression), 12 outils
+de retouche et la gomme d'arrière-plan. Vérifié au pixel près (vrai Skia) et
+par `e2e/parcours-phase6.js`.
+
+Approximations assumées : correcteur localisé (diffusion des voisins, pas
+de remplissage d'après le contenu), correcteur (luminosité de la source sur
+la couleur de la destination), doigt (décalage dans le sens du geste).
+Restent prévus : filtres dynamiques (phase 9), mode Masque de la barre
+d'outils, échantillonneur de couleurs et pinceau historique (phase 7).

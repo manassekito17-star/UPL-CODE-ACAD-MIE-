@@ -109,13 +109,13 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     id: 'healing',
     label: 'Correcteurs',
     shortcut: 'J',
-    items: [todo('spot-healing', 'Correcteur localisé', 'bandage', 'phase 6'), todo('healing', 'Correcteur', 'medical-bag', 'phase 6')],
+    items: [ok('spot-healing', 'Correcteur localisé', 'bandage', { kind: 'mode', mode: 'spot-healing' }, 'correction par diffusion des pixels voisins (approximation)'), ok('healing', 'Correcteur', 'medical-bag', { kind: 'mode', mode: 'healing' }, '« Source » puis peindre : détail de la source, couleur de la destination')],
   },
   {
     id: 'stamp',
     label: 'Tampons',
     shortcut: 'S',
-    items: [todo('clone-stamp', 'Tampon de duplication', 'stamper', 'phase 6'), todo('pattern-stamp', 'Tampon de motif', 'texture-box', 'phase 6')],
+    items: [ok('clone-stamp', 'Tampon de duplication', 'stamper', { kind: 'mode', mode: 'clone-stamp' }, '« Source » dans la barre d’options, puis peindre'), ok('pattern-stamp', 'Tampon de motif', 'texture-box', { kind: 'mode', mode: 'pattern-stamp' }, 'motif de rayures premier plan / arrière-plan')],
   },
   {
     id: 'brush',
@@ -124,8 +124,8 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     items: [
       ok('brush', 'Pinceau', 'brush', { kind: 'mode', mode: 'brush' }, 'taille, dureté, opacité dans la barre d’options'),
       ok('pencil', 'Crayon', 'pencil', { kind: 'mode', mode: 'pencil' }, 'trait net, sans lissage'),
-      todo('color-replace', 'Remplacement de couleur', 'brush-variant', 'phase 6'),
-      todo('mixer-brush', 'Pinceau mélangeur', 'water-outline', 'phase 6'),
+      ok('color-replace', 'Remplacement de couleur', 'brush-variant', { kind: 'mode', mode: 'color-replace' }, 'remplace la couleur par celle du premier plan'),
+      ok('mixer-brush', 'Pinceau mélangeur', 'water-outline', { kind: 'mode', mode: 'mixer-brush' }, 'mélange la couleur de premier plan avec l’image'),
     ],
   },
   { id: 'history-brush', label: 'Pinceau historique', shortcut: 'Y', items: [todo('history-brush', 'Pinceau historique', 'history', 'phase 7')] },
@@ -136,7 +136,7 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     items: [
       ok('eraser', 'Gomme', 'eraser', { kind: 'mode', mode: 'eraser' }),
       ok('magic-eraser', 'Gomme magique', 'eraser-variant', { kind: 'mode', mode: 'magic-eraser' }, 'toucher : efface la couleur proche'),
-      todo('background-eraser', 'Gomme d’arrière-plan', 'image-filter-center-focus-weak', 'phase 6'),
+      ok('background-eraser', 'Gomme d’arrière-plan', 'image-filter-center-focus-weak', { kind: 'mode', mode: 'background-eraser' }, 'efface la couleur touchée au départ (tolérance)'),
     ],
   },
   {
@@ -149,13 +149,13 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     id: 'blur',
     label: 'Flou, netteté, doigt',
     shortcut: 'R',
-    items: [todo('blur', 'Flou', 'water', 'phase 6'), todo('sharpen', 'Netteté', 'triangle-outline', 'phase 6'), todo('smudge', 'Doigt', 'gesture-tap', 'phase 6')],
+    items: [ok('blur', 'Flou', 'water', { kind: 'mode', mode: 'blur' }, 'adoucit sous le pinceau'), ok('sharpen', 'Netteté', 'triangle-outline', { kind: 'mode', mode: 'sharpen' }, 'accentue sous le pinceau'), ok('smudge', 'Doigt', 'gesture-tap', { kind: 'mode', mode: 'smudge' }, 'entraîne les pixels dans le sens du geste')],
   },
   {
     id: 'dodge',
     label: 'Densité',
     shortcut: 'O',
-    items: [todo('dodge', 'Densité moins', 'circle-half-full', 'phase 6'), todo('burn', 'Densité plus', 'fire', 'phase 6'), todo('sponge', 'Éponge', 'water-opacity', 'phase 6')],
+    items: [ok('dodge', 'Densité moins', 'circle-half-full', { kind: 'mode', mode: 'dodge' }, 'éclaircit'), ok('burn', 'Densité plus', 'fire', { kind: 'mode', mode: 'burn' }, 'assombrit'), ok('sponge', 'Éponge', 'water-opacity', { kind: 'mode', mode: 'sponge' }, 'désature')],
   },
   {
     id: 'pen',

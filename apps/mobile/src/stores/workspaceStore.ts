@@ -38,7 +38,7 @@ export {
 } from './workspaceLayout';
 
 /** Espace de travail fourni par l'application (disposition par défaut). */
-export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract' | 'feather' | 'colorRange' | 'fill' | 'stroke' | 'saveSelection' | 'textMask' | 'skew' | 'perspective' | 'distort';
+export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract' | 'feather' | 'colorRange' | 'fill' | 'stroke' | 'saveSelection' | 'textMask' | 'skew' | 'perspective' | 'distort' | 'adjust' | 'filter' | 'layerStyle';
 
 export interface PaintSettings {
   brushSize: number;
@@ -57,6 +57,8 @@ export interface PaintSettings {
   gradientKind: 'linear' | 'radial';
   /** Lasso magnétique : rayon de recherche des bords (px). */
   edgeRadius: number;
+  /** Outils de retouche : intensité (1 à 100 %). */
+  strength: number;
 }
 
 export const DEFAULT_PAINT: PaintSettings = {
@@ -72,6 +74,7 @@ export const DEFAULT_PAINT: PaintSettings = {
   sampleAll: true,
   gradientKind: 'linear',
   edgeRadius: 10,
+  strength: 50,
 };
 
 export const DEFAULT_WORKSPACE = 'Essentiels';
@@ -185,6 +188,17 @@ export interface WorkspaceState extends WorkspaceLayout {
   /** Masque de texte : point touché, en attente du texte. */
   textMaskPoint: { x: number; y: number } | null;
   setTextMaskPoint: (point: { x: number; y: number } | null) => void;
+  /** Tampon, correcteur : point source, prochain toucher = source, décalage fixé au premier coup. */
+  cloneSource: { x: number; y: number } | null;
+  pickingSource: boolean;
+  cloneOffset: { dx: number; dy: number } | null;
+  setCloneState: (patch: Partial<{ cloneSource: { x: number; y: number } | null; pickingSource: boolean; cloneOffset: { dx: number; dy: number } | null }>) => void;
+  /** Peindre dans le masque de fusion du calque actif (au lieu de ses pixels). */
+  maskEditing: boolean;
+  setMaskEditing: (on: boolean) => void;
+  /** Réglage ou filtre de la boîte ouverte (Image › Réglages, Filtre). */
+  adjustKind: string | null;
+  setAdjustKind: (kind: string | null) => void;
   /** Lasso polygonal en cours (points du document) et recadrage en attente de validation. */
   polygonPoints: readonly { x: number; y: number }[];
   setPolygonPoints: (points: readonly { x: number; y: number }[]) => void;
@@ -248,6 +262,11 @@ const initialState = {
   paint: DEFAULT_PAINT,
   penNodes: [] as readonly VectorNode[],
   textMaskPoint: null as { x: number; y: number } | null,
+  cloneSource: null as { x: number; y: number } | null,
+  pickingSource: false,
+  cloneOffset: null as { dx: number; dy: number } | null,
+  maskEditing: false,
+  adjustKind: null as string | null,
   polygonPoints: [] as readonly { x: number; y: number }[],
   cropBox: null as { x: number; y: number; width: number; height: number } | null,
   documentDialog: null as DocumentDialog | null,
@@ -369,6 +388,9 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   setPaint: (patch) => set((st) => ({ paint: { ...st.paint, ...patch } })),
   setPenNodes: (penNodes) => set({ penNodes }),
   setTextMaskPoint: (textMaskPoint) => set({ textMaskPoint }),
+  setCloneState: (patch) => set(patch),
+  setMaskEditing: (maskEditing) => set({ maskEditing }),
+  setAdjustKind: (adjustKind) => set({ adjustKind }),
   setPolygonPoints: (polygonPoints) => set({ polygonPoints }),
   setCropBox: (cropBox) => set({ cropBox }),
   setDocumentDialog: (documentDialog) => set({ documentDialog }),

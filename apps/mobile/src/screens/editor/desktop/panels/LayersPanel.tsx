@@ -4,6 +4,7 @@ import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BackgroundSwatch, Icon, type IconName } from '@/components/ui';
 import { ADJUSTMENT_NAMES, findLayer, isEffectivelyLocked, type AdjustmentKind, type BlendMode, type Layer } from '@/engine/layers';
 import { useLayerActions } from '@/features/layers/useLayerActions';
+import { useDocumentTools } from '@/features/tools/useDocumentTools';
 import { BACKGROUND_LABELS } from '@/features/projects/labels';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
@@ -193,6 +194,10 @@ export function LayersPanel() {
   const selectedId = useEditorUiStore((s) => s.selectedLayerId);
   const notice = useEditorUiStore((s) => s.notice);
   const requestDelete = useWorkspaceStore((s) => s.requestDeleteLayer);
+  const setDocumentDialog = useWorkspaceStore((s) => s.setDocumentDialog);
+  const maskEditing = useWorkspaceStore((s) => s.maskEditing);
+  const setMaskEditing = useWorkspaceStore((s) => s.setMaskEditing);
+  const tools = useDocumentTools(document.id);
   const insertMenu = useInsertMenu(document.id);
   const [kinds, setKinds] = useState<readonly FilterKind[]>([]);
   const [filterOn, setFilterOn] = useState(true);
@@ -366,8 +371,28 @@ export function LayersPanel() {
       <Divider />
       <View style={styles.footer} accessibilityRole="toolbar" accessibilityLabel="Actions sur les calques">
         <WIconButton icon="link-variant" label="Lier les calques" hint="Prévu avec les transformations (phase 3)" size={16} disabled />
-        <WIconButton icon="function-variant" label="Style de calque" hint="Prévu avec les effets (phase 6)" size={16} disabled />
-        <WIconButton icon="rectangle-outline" label="Ajouter un masque" hint="Prévu avec les masques (phase 6)" size={16} disabled />
+        <WIconButton
+          icon="function-variant"
+          label="Style de calque"
+          size={16}
+          disabled={!selected || selected.type === 'group' || selected.type === 'adjustment'}
+          onPress={() => setDocumentDialog('layerStyle')}
+          testID="layers-fx"
+        />
+        <WIconButton
+          icon="rectangle-outline"
+          label={selected?.mask ? 'Peindre dans le masque' : 'Ajouter un masque'}
+          hint={selected?.mask ? 'Pinceau : blanc fait apparaître, noir masque' : 'Masque de fusion (sélection, sinon tout apparent)'}
+          size={16}
+          active={!!selected?.mask && maskEditing}
+          disabled={!selected}
+          onPress={() => {
+            if (!selected) return;
+            if (selected.mask) setMaskEditing(!maskEditing);
+            else tools.pixels.addMask(selected.id, document.selection ? 'selection' : 'reveal');
+          }}
+          testID="layers-mask"
+        />
         <IconMenuButton
           icon="circle-half-full"
           label="Nouveau calque de remplissage ou de réglage"

@@ -1,6 +1,7 @@
 import type { ToolId, ToolStroke } from '@/engine/canvas';
 import type { GraphicDocument } from '@/engine/documents';
-import { LayerError, addLayer, createPixelLayer, findLayer } from '@/engine/layers';
+import { LayerError, addLayer, createPixelLayer, findLayer, type LayerEffects } from '@/engine/layers';
+import { applyAdjustment, applyFilter, type AdjustKind, type AdjustParams, type FilterKind, type FilterParams } from '@/engine/adjust';
 import { colorMask, maskToSelection, rasterize, sampleColor, snapToEdges, type ImageLookup, type TileSink } from '@/engine/pixels';
 import {
   bucketFill,
@@ -15,7 +16,17 @@ import {
   pasteImage,
   rasterizeLayer,
   strokeSelection,
+  backgroundEraseStroke,
+  addLayerMask,
+  applyPixelFunction,
+  deleteLayerMask,
+  paintMaskStroke,
+  setClipped,
+  setLayerEffects,
+  setLayerMaskEnabled,
+  retouchStroke,
   type ClipboardImage,
+  type RetouchKind,
 } from '@/engine/pixels/operations';
 import type { RenderResources } from '@/engine/renderer';
 import { combineSelection, lassoPath, setSelection } from '@/engine/selection';
@@ -74,18 +85,57 @@ function withPaintLayer(d: GraphicDocument, paint: (d: GraphicDocument, id: stri
   const fresh = createPixelLayer(d, createLocalId('layer'));
   const layer = { ...fresh, parentId: current?.type === 'group' ? current.id : (current?.parentId ?? null) };
   const next = paint(addLayer(d, layer, current?.id ?? null), layer.id);
-  useEditorUiStore.getState().selectLayer(layer.id);
+  // Sélectionné une fois le document mis à jour (voir selectCreatedLayer).
+  createdLayer = layer.id;
   return next;
 }
 
-const PIXEL_TOOLS: readonly ToolId[] = ['brush', 'pencil', 'eraser', 'magic-eraser', 'paint-bucket', 'gradient', 'eyedropper', 'magic-wand', 'quick-select', 'lasso-magnetic'];
+let createdLayer: string | null = null;
+
+/** Après une action réussie : sélectionne le calque de pixels qu'elle a créé, s'il y en a un. */
+function selectCreatedLayer(): void {
+  if (createdLayer) useEditorUiStore.getState().selectLayer(createdLayer);
+  createdLayer = null;
+}
+
+const RETOUCH: readonly RetouchKind[] = ['blur', 'sharpen', 'smudge', 'dodge', 'burn', 'sponge', 'clone-stamp', 'pattern-stamp', 'spot-healing', 'healing', 'color-replace', 'mixer-brush'];
+const RETOUCH_LABELS: Record<RetouchKind, string> = {
+  blur: 'Flou',
+  sharpen: 'Netteté',
+  smudge: 'Doigt',
+  dodge: 'Densité moins',
+  burn: 'Densité plus',
+  sponge: 'Éponge',
+  'clone-stamp': 'Tampon de duplication',
+  'pattern-stamp': 'Tampon de motif',
+  'spot-healing': 'Correcteur localisé',
+  healing: 'Correcteur',
+  'color-replace': 'Remplacement de couleur',
+  'mixer-brush': 'Pinceau mélangeur',
+};
+
+const PIXEL_TOOLS: readonly ToolId[] = [
+  'brush',
+  'pencil',
+  'eraser',
+  'magic-eraser',
+  'paint-bucket',
+  'gradient',
+  'eyedropper',
+  'magic-wand',
+  'quick-select',
+  'lasso-magnetic',
+  'background-eraser',
+  ...RETOUCH,
+];
 
 export function isPixelTool(tool: ToolId): boolean {
   return PIXEL_TOOLS.includes(tool);
 }
 
 /** Geste d'un outil de pixels sur la toile. */
-export function pixelToolStroke(deps: PixelDeps, tool: ToolId, stroke: ToolStroke): void {
+export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStroke): void {
+  const deps = withSelection(input);
   const d = deps.doc();
   if (!d) return;
   const p = ws().paint;
@@ -93,7 +143,50 @@ export function pixelToolStroke(deps: PixelDeps, tool: ToolId, stroke: ToolStrok
   const ctx = { images: lookup(resources), sink: tileSink };
   const points = stroke.type === 'path' ? stroke.points : stroke.type === 'tap' ? [{ x: stroke.x, y: stroke.y }] : [];
 
+  // Masque de fusion en cours d'édition : pinceau, crayon et gomme peignent dans le masque.
+  const maskId = selectedId();
+  if (ws().maskEditing && maskId && (tool === 'brush' || tool === 'pencil' || tool === 'eraser') && points.length > 0) {
+    const size = tool === 'pencil' ? p.pencilSize : tool === 'eraser' ? p.eraserSize : p.brushSize;
+    const hardness = tool === 'pencil' ? 1 : (tool === 'eraser' ? p.eraserHardness : p.brushHardness) / 100;
+    const opacity = tool === 'pencil' ? 1 : (tool === 'eraser' ? p.eraserOpacity : p.brushOpacity) / 100;
+    const color = tool === 'eraser' ? '#000000' : ws().foreground;
+    deps.run((x) => paintMaskStroke(x, maskId, points, { color, size, hardness, opacity }, ctx), 'Peindre le masque');
+    return;
+  }
+  if ((RETOUCH as readonly string[]).includes(tool)) {
+    const kind = tool as RetouchKind;
+    const st = ws();
+    if ((kind === 'clone-stamp' || kind === 'healing') && st.pickingSource) {
+      if (stroke.type !== 'tap') return;
+      st.setCloneState({ cloneSource: { x: stroke.x, y: stroke.y }, pickingSource: false, cloneOffset: null });
+      deps.setNotice('Source définie : peignez à l’endroit à corriger.');
+      return;
+    }
+    if (points.length === 0) return;
+    let offset = st.cloneOffset;
+    if ((kind === 'clone-stamp' || kind === 'healing') && st.cloneSource && !offset) {
+      const first = points[0] as { x: number; y: number };
+      offset = { dx: st.cloneSource.x - first.x, dy: st.cloneSource.y - first.y };
+      st.setCloneState({ cloneOffset: offset });
+    }
+    const brush = { color: '#000000', size: p.brushSize, hardness: p.brushHardness / 100, opacity: p.brushOpacity / 100 };
+    const id = selectedId() ?? '';
+    deps.run(
+      (x) => retouchStroke(x, id, kind, points, brush, { strength: p.strength, sourceOffset: offset, foreground: st.foreground, background: st.background }, resources, ctx),
+      RETOUCH_LABELS[kind],
+    );
+    return;
+  }
   switch (tool) {
+    case 'background-eraser': {
+      if (points.length === 0) return;
+      const id = selectedId() ?? '';
+      deps.run(
+        (x) => backgroundEraseStroke(x, id, points, { color: '#000000', size: p.eraserSize, hardness: p.eraserHardness / 100, opacity: p.eraserOpacity / 100 }, p.tolerance, resources, ctx),
+        'Gomme d’arrière-plan',
+      );
+      return;
+    }
     case 'brush':
     case 'pencil': {
       if (points.length === 0) return;
@@ -181,7 +274,22 @@ export function pixelToolStroke(deps: PixelDeps, tool: ToolId, stroke: ToolStrok
 }
 
 /** Commandes des menus Édition et Calque qui touchent aux pixels. */
-export function pixelCommands(deps: PixelDeps) {
+/** Les actions sélectionnent le calque de pixels qu'elles ont dû créer. */
+function withSelection(deps: PixelDeps): PixelDeps {
+  return {
+    ...deps,
+    run: (op, label) => {
+      createdLayer = null;
+      const ok = deps.run(op, label);
+      if (ok) selectCreatedLayer();
+      else createdLayer = null;
+      return ok;
+    },
+  };
+}
+
+export function pixelCommands(input: PixelDeps) {
+  const deps = withSelection(input);
   const ctx = () => ({ images: lookup(deps.resources()), sink: tileSink });
   const guard = (f: () => void) => {
     try {
@@ -228,6 +336,20 @@ export function pixelCommands(deps: PixelDeps) {
       const id = createLocalId('layer');
       if (deps.run((x) => flattenImage(x, deps.resources(), tileSink, id), 'Aplatir l’image')) useEditorUiStore.getState().selectLayer(id);
     },
+    /** Image › Réglages (sur les pixels du calque actif, dans la sélection). */
+    adjust: (kind: AdjustKind, params: AdjustParams, label: string) =>
+      deps.run((x) => applyPixelFunction(x, selectedId() ?? '', (data) => applyAdjustment(data, kind, params), ctx()), label),
+    /** Filtre (sur les pixels du calque actif, dans la sélection). */
+    filter: (kind: FilterKind, params: FilterParams, label: string) =>
+      deps.run((x) => applyPixelFunction(x, selectedId() ?? '', (data, w, h) => applyFilter(data, w, h, kind, params), ctx()), label),
+    setClipped: (id: string, clipped: boolean) => deps.run((x) => setClipped(x, id, clipped), clipped ? 'Créer un masque d’écrêtage' : 'Libérer le masque d’écrêtage'),
+    addMask: (id: string, mode: 'reveal' | 'hide' | 'selection') => deps.run((x) => addLayerMask(x, id, mode, ctx()), 'Ajouter un masque de fusion'),
+    deleteMask: (id: string) => {
+      ws().setMaskEditing(false);
+      return deps.run((x) => deleteLayerMask(x, id), 'Supprimer le masque de fusion');
+    },
+    setMaskEnabled: (id: string, enabled: boolean) => deps.run((x) => setLayerMaskEnabled(x, id, enabled), enabled ? 'Activer le masque de fusion' : 'Désactiver le masque de fusion'),
+    setEffects: (id: string, effects: LayerEffects | null) => deps.run((x) => setLayerEffects(x, id, effects), 'Style de calque'),
     colorRange: (tolerance: number) => {
       const d = deps.doc();
       if (!d) return 'Aucun document.';

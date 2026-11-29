@@ -39,6 +39,7 @@ export type CommandId =
   | 'edit.paste'
   | 'edit.fill'
   | 'layer.mergeDown'
+  | 'layer.clip'
   | 'layer.mergeVisible'
   | 'select.none'
   | 'select.reselect'
@@ -78,6 +79,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { chord: 'mod+shift+c', command: 'edit.copyMerged', label: 'Copier avec fusion', group: 'Édition' },
   { chord: 'mod+v', command: 'edit.paste', label: 'Coller', group: 'Édition' },
   { chord: 'shift+f5', command: 'edit.fill', label: 'Remplir', group: 'Édition' },
+  { chord: 'mod+alt+g', command: 'layer.clip', label: 'Masque d’écrêtage', group: 'Calque' },
   { chord: 'mod+e', command: 'layer.mergeDown', label: 'Fusionner vers le bas', group: 'Calque' },
   { chord: 'mod+shift+e', command: 'layer.mergeVisible', label: 'Fusionner les calques visibles', group: 'Calque' },
   { chord: 'shift+f6', command: 'select.feather', label: 'Contour progressif', group: 'Sélection' },
