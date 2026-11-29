@@ -185,7 +185,10 @@ export function paintPixels(
     surface.flush();
     const image = surface.makeImageSnapshot();
     surface.dispose();
-    if (isTransparent(image)) {
+    // Une tuile ne peut devenir vide qu'en effaçant ou à travers un masque :
+    // sinon, inutile de relire ses pixels (gain net sur les grands documents).
+    const mayBeEmpty = !!options.erase || !!options.feather || !!clip || !old;
+    if (mayBeEmpty && isTransparent(image)) {
       if (tiles[key]) {
         delete tiles[key];
         changed = true;

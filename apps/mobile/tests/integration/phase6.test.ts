@@ -266,3 +266,20 @@ describe('phase 8 : exports', () => {
     expect(text.slice(objOffset, objOffset + 7)).toBe('1 0 obj');
   });
 });
+
+describe('phase 9 : flou dynamique, étiquettes de couleur', () => {
+  it('flou dynamique : le bord s’adoucit au rendu sans toucher au contenu ; étiquette enregistrée', () => {
+    const m = memory();
+    let doc = docs.createDocument({ width: 100, height: 100, background: 'white', name: 'B' }, { id: 'd', now: 1 });
+    doc = layers.addLayer(doc, { ...layers.createShapeLayer(doc, 'rectangle', 's', '#000000'), x: 0, y: 0, width: 50, height: 100, colorLabel: 'green' });
+    const sharp = render(doc, m);
+    expect(px(sharp, 49, 50)).toEqual([0, 0, 0, 255]);
+    const blurred = ops.setLayerEffects(doc, 's', { blur: { enabled: true, radius: 20 } });
+    const soft = px(render(blurred, m), 49, 50);
+    expect(soft[0]!).toBeGreaterThan(60); // gris : bord adouci
+    expect(soft[0]!).toBeLessThan(200);
+    expect(blurred.layers[0]).toMatchObject({ width: 50, fill: '#000000' }); // contenu intact
+    const back = project.parseProject(project.serializeDocument(blurred));
+    expect(back.ok && back.document.layers[0]).toEqual(blurred.layers[0]);
+  });
+});

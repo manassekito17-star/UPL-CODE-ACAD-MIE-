@@ -1,3 +1,5 @@
+import { AlphaType, ColorType, Skia, TileMode } from '@shopify/react-native-skia';
+
 /**
  * Réglages et filtres « destructifs » (phase 6) : calculés pixel par pixel
  * en JavaScript sur des pixels RGBA non prémultipliés, donc identiques sur
@@ -390,10 +392,36 @@ function convolve3(data: Rgba, w: number, h: number, k: readonly number[], bias 
 }
 
 /** Applique un filtre et renvoie les nouveaux pixels (même taille). */
+/**
+ * Flou gaussien natif de Skia (bien plus rapide que le calcul JavaScript sur
+ * les grandes images) ; repli JavaScript si Skia n'est pas disponible.
+ */
+export function gaussianBlur(data: Rgba, w: number, h: number, radius: number): Uint8ClampedArray {
+  try {
+    const src = Skia.Image.MakeImage(
+      { width: w, height: h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul },
+      Skia.Data.fromBytes(new Uint8Array(data.buffer, data.byteOffset, data.length)),
+      w * 4,
+    );
+    const surface = Skia.Surface.Make(w, h);
+    if (!src || !surface) return boxBlur(data, w, h, radius);
+    const paint = Skia.Paint();
+    paint.setImageFilter(Skia.ImageFilter.MakeBlur(radius / 2, radius / 2, TileMode.Clamp, null));
+    surface.getCanvas().drawImage(src, 0, 0, paint);
+    surface.flush();
+    const px = surface.makeImageSnapshot().readPixels(0, 0, { width: w, height: h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul });
+    surface.dispose();
+    if (!px) return boxBlur(data, w, h, radius);
+    return new Uint8ClampedArray((px as Uint8Array).buffer, (px as Uint8Array).byteOffset, w * h * 4).slice();
+  } catch {
+    return boxBlur(data, w, h, radius);
+  }
+}
+
 export function applyFilter(data: Rgba, w: number, h: number, kind: FilterKind, p: FilterParams): Uint8ClampedArray {
   switch (kind) {
     case 'gaussian-blur':
-      return boxBlur(data, w, h, p.radius ?? 4);
+      return gaussianBlur(data, w, h, p.radius ?? 4);
     case 'motion-blur': {
       const dist = Math.max(1, Math.round(p.distance ?? 10));
       const a = ((p.angle ?? 0) * Math.PI) / 180;
@@ -426,7 +454,7 @@ export function applyFilter(data: Rgba, w: number, h: number, kind: FilterKind, 
       return out;
     }
     case 'unsharp-mask': {
-      const blurred = boxBlur(data, w, h, p.radius ?? 2);
+      const blurred = gaussianBlur(data, w, h, p.radius ?? 2);
       const amount = (p.amount ?? 100) / 100;
       const out = new Uint8ClampedArray(data.length);
       for (let i = 0; i < data.length; i += 4) {

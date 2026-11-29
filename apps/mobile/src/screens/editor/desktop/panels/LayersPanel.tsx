@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { BackgroundSwatch, Icon, type IconName } from '@/components/ui';
-import { ADJUSTMENT_NAMES, findLayer, isEffectivelyLocked, type AdjustmentKind, type BlendMode, type Layer } from '@/engine/layers';
+import { ADJUSTMENT_NAMES, findLayer, isEffectivelyLocked, type AdjustmentKind, type BlendMode, type ColorLabel, type Layer } from '@/engine/layers';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { useDocumentTools } from '@/features/tools/useDocumentTools';
 import { BACKGROUND_LABELS } from '@/features/projects/labels';
@@ -21,13 +21,18 @@ const ADJUSTMENT_KINDS: readonly AdjustmentKind[] = ['brightness-contrast', 'hue
 type FilterKind = 'pixels' | 'adjustments' | 'text' | 'shape';
 
 /** Filtres par type, dans l'ordre habituel : pixels, réglages, textes, formes, objets dynamiques. */
-type AttrFilter = 'name' | 'effect' | 'mode' | 'attribute' | 'selected';
+/** Étiquettes de couleur des calques. */
+export const COLOR_LABEL_NAMES: Record<ColorLabel, string> = { red: 'Rouge', orange: 'Orange', yellow: 'Jaune', green: 'Vert', blue: 'Bleu', violet: 'Violet', gray: 'Gris' };
+export const COLOR_LABEL_VALUES: Record<ColorLabel, string> = { red: '#E5484D', orange: '#F38B2B', yellow: '#F5D90A', green: '#46A758', blue: '#3E8BFF', violet: '#8E4EC6', gray: '#8B8D98' };
+
+type AttrFilter = 'name' | 'effect' | 'mode' | 'attribute' | 'selected' | 'color';
 const ATTR_FILTERS: readonly { id: AttrFilter; label: string }[] = [
   { id: 'name', label: 'Nom' },
   { id: 'effect', label: 'Effet (styles, masques)' },
   { id: 'mode', label: 'Mode de fusion' },
   { id: 'attribute', label: 'Attribut (verrous, masqués, liés…)' },
   { id: 'selected', label: 'Sélectionnés' },
+  { id: 'color', label: 'Couleur (étiquetés)' },
 ];
 
 const KIND_FILTERS: readonly { label: string; icon: IconName; kind: FilterKind | null; types?: readonly Layer['type'][]; module?: string }[] = [
@@ -182,6 +187,7 @@ function LayerRow({ layer, selected, depth = 0 }: { layer: Layer; selected: bool
         delayLongPress={400}
         style={styles.rowMain}
       >
+        {layer.colorLabel ? <View style={[styles.label, { backgroundColor: COLOR_LABEL_VALUES[layer.colorLabel] }]} /> : null}
         <Thumb layer={layer} />
         <WText numberOfLines={1} style={styles.name} disabled={!layer.visible}>
           {layer.name}
@@ -230,7 +236,8 @@ export function LayersPanel() {
       (attr === 'effect' && (!!l.effects || !!l.mask || !!l.vectorMask)) ||
       (attr === 'mode' && l.blendMode !== 'normal' && l.blendMode !== 'pass-through') ||
       (attr === 'attribute' && (l.locked || !l.visible || l.locks.pixels || l.locks.position || !!l.clipped || !!l.linkId)) ||
-      (attr === 'selected' && l.id === selectedId));
+      (attr === 'selected' && l.id === selectedId) ||
+      (attr === 'color' && !!l.colorLabel));
   // Sans filtre : l'arbre (groupes dépliés) ; avec filtre : la liste à plat des calques retenus.
   const shown = filtering ? [...document.layers].reverse().filter(keep).map((layer) => ({ layer, depth: 0 })) : treeRows(document.layers, null, 0);
   const toggleKind = (kind: FilterKind) => {
@@ -251,7 +258,6 @@ export function LayersPanel() {
           entries={[
             { type: 'item', label: 'Type', checked: attr === null, onPress: () => setAttr(null) },
             ...ATTR_FILTERS.map((f) => ({ type: 'item' as const, label: f.label, checked: attr === f.id, onPress: () => setAttr(f.id) })),
-            { type: 'item', label: 'Couleur', planned: true, right: 'phase 9' },
           ]}
         />
         {KIND_FILTERS.map((f) => (
@@ -521,6 +527,7 @@ const styles = StyleSheet.create({
   switchOn: { borderColor: ws.accent, backgroundColor: ws.accent },
   knob: { width: 8, height: 8, borderRadius: 4, backgroundColor: ws.textDim },
   knobOn: { alignSelf: 'flex-end', backgroundColor: '#FFFFFF' },
+  label: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
   search: { flex: 1, height: 26, color: ws.text, backgroundColor: ws.input, borderRadius: 3, paddingHorizontal: 6, fontSize: wsMetrics.smallFontSize },
   lockButton: { minWidth: 24, paddingHorizontal: 1 },
   footer: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 4, height: 32 },

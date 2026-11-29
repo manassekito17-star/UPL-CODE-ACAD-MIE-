@@ -88,9 +88,10 @@ export {
   type LayerPatch,
   type LayerStylePatch,
 } from './operations';
-export { PIXEL_TILE_SIZE, TEXT_FONTS, isDocumentWide } from './types';
+export { COLOR_LABELS, PIXEL_TILE_SIZE, TEXT_FONTS, isDocumentWide } from './types';
 export { layerFiles, mapLayerFiles } from './files';
 export type {
+  ColorLabel,
   DropShadowEffect,
   LayerEffects,
   LayerMask,

@@ -21,22 +21,29 @@ function colorWithAlpha(hex: string, alpha: number) {
 /** Filtre d'image des styles d'un calque, ou null s'il n'en a aucun d'actif. */
 export function effectsFilter(effects: LayerEffects | undefined): SkImageFilter | null {
   if (!effects) return null;
+  // Filtre dynamique : flou du contenu, avant les styles (qui suivent alors la forme floutée).
+  const blurred = effects.blur?.enabled && effects.blur.radius > 0 ? Skia.ImageFilter.MakeBlur(effects.blur.radius / 2, effects.blur.radius / 2, TileMode.Decal, null) : null;
+  const filter = buildEffects(effects, blurred);
+  return filter ?? blurred;
+}
+
+function buildEffects(effects: LayerEffects, input: SkImageFilter | null): SkImageFilter | null {
   const under: SkImageFilter[] = [];
   const shadow = effects.dropShadow;
   if (shadow?.enabled) {
     const a = (shadow.angle * Math.PI) / 180;
     under.push(
-      Skia.ImageFilter.MakeDropShadowOnly(-Math.cos(a) * shadow.distance, Math.sin(a) * shadow.distance, shadow.size / 2, shadow.size / 2, colorWithAlpha(shadow.color, shadow.opacity), null),
+      Skia.ImageFilter.MakeDropShadowOnly(-Math.cos(a) * shadow.distance, Math.sin(a) * shadow.distance, shadow.size / 2, shadow.size / 2, colorWithAlpha(shadow.color, shadow.opacity), input),
     );
   }
   const glow = effects.outerGlow;
-  if (glow?.enabled) under.push(Skia.ImageFilter.MakeDropShadowOnly(0, 0, glow.size / 2, glow.size / 2, colorWithAlpha(glow.color, glow.opacity), null));
+  if (glow?.enabled) under.push(Skia.ImageFilter.MakeDropShadowOnly(0, 0, glow.size / 2, glow.size / 2, colorWithAlpha(glow.color, glow.opacity), input));
   const stroke = effects.stroke;
   if (stroke?.enabled && stroke.size > 0) {
-    under.push(Skia.ImageFilter.MakeColorFilter(Skia.ColorFilter.MakeBlend(Skia.Color(stroke.color), BlendMode.SrcIn), Skia.ImageFilter.MakeDilate(stroke.size, stroke.size, null)));
+    under.push(Skia.ImageFilter.MakeColorFilter(Skia.ColorFilter.MakeBlend(Skia.Color(stroke.color), BlendMode.SrcIn), Skia.ImageFilter.MakeDilate(stroke.size, stroke.size, input)));
   }
   const overlay = effects.colorOverlay;
-  const source = overlay?.enabled ? Skia.ImageFilter.MakeColorFilter(Skia.ColorFilter.MakeBlend(colorWithAlpha(overlay.color, overlay.opacity), BlendMode.SrcATop), null) : null;
+  const source = overlay?.enabled ? Skia.ImageFilter.MakeColorFilter(Skia.ColorFilter.MakeBlend(colorWithAlpha(overlay.color, overlay.opacity), BlendMode.SrcATop), input) : input;
   if (under.length === 0 && !source) return null;
   let acc: SkImageFilter | null = null;
   for (const f of under) acc = acc ? Skia.ImageFilter.MakeBlend(BlendMode.SrcOver, acc, f) : f;

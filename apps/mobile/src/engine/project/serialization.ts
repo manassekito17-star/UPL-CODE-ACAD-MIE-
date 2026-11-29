@@ -1,7 +1,7 @@
 import { DOCUMENT_LIMITS } from '@/engine/documents/limits';
 import { DOCUMENT_FORMAT_VERSION, type DocumentBackground, type GraphicDocument } from '@/engine/documents/types';
 import { GUIDE_POSITION_LIMIT, MAX_GUIDES, type Guide } from '@/engine/guides';
-import { TEXT_FONTS, type LayerEffects ,
+import { COLOR_LABELS, TEXT_FONTS, type LayerEffects,
   PIXEL_TILE_SIZE,
   type Adjustment,
   type AdjustmentKind,
@@ -270,7 +270,7 @@ const SVG_PATH = /^[MLHVCSQTAZmlhvcsqtaz0-9eE.,\s+-]*$/;
 
 const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7;
 
-type ExtraFields = Pick<Layer, 'warp' | 'vectorMask' | 'clipped' | 'mask' | 'effects' | 'linkId'>;
+type ExtraFields = Pick<Layer, 'warp' | 'vectorMask' | 'clipped' | 'mask' | 'effects' | 'linkId' | 'colorLabel'>;
 
 function parseEffects(raw: unknown, where: string): LayerEffects {
   if (!isObject(raw)) throw new InvalidProject(`${where} : styles invalides.`);
@@ -287,6 +287,8 @@ function parseEffects(raw: unknown, where: string): LayerEffects {
       size: inRange(ds, 'size', w, 0, 250),
     };
   }
+  const bl = raw.blur;
+  if (isObject(bl)) out.blur = { enabled: bool(bl, 'enabled', w), radius: inRange(bl, 'radius', w, 0, 250) };
   const og = raw.outerGlow;
   if (isObject(og)) out.outerGlow = { enabled: bool(og, 'enabled', w), color: color(og, 'color', w), opacity: inRange(og, 'opacity', w, 0, 1), size: inRange(og, 'size', w, 0, 250) };
   const st = raw.stroke;
@@ -299,6 +301,7 @@ function parseEffects(raw: unknown, where: string): LayerEffects {
 function parseWarpAndMask(raw: Record<string, unknown>, where: string): ExtraFields {
   const out: { -readonly [K in keyof ExtraFields]: ExtraFields[K] } = {};
   if (raw.clipped === true) out.clipped = true;
+  if (raw.colorLabel !== undefined) out.colorLabel = oneOf(raw, 'colorLabel', COLOR_LABELS, where);
   if (raw.linkId !== undefined) {
     if (typeof raw.linkId !== 'string' || raw.linkId.length === 0 || raw.linkId.length > 100) throw new InvalidProject(`${where} : lien invalide.`);
     out.linkId = raw.linkId;

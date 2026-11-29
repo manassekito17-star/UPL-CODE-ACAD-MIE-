@@ -73,6 +73,8 @@ export interface LayerBase {
   warp?: number[];
   /** Masque vectoriel : seul l'intérieur de ce contour (SVG, repère du document) est visible. */
   vectorMask?: string;
+  /** Étiquette de couleur (repère dans le panneau Calques). */
+  colorLabel?: ColorLabel;
   /** Calques liés : même identifiant de lien, ils se déplacent ensemble. */
   linkId?: string;
   /** Masque d'écrêtage : visible seulement là où le calque juste dessous (même niveau) a de la matière. */
@@ -301,7 +303,12 @@ export interface DropShadowEffect {
   size: number;
 }
 
+export const COLOR_LABELS = ['red', 'orange', 'yellow', 'green', 'blue', 'violet', 'gray'] as const;
+export type ColorLabel = (typeof COLOR_LABELS)[number];
+
 export interface LayerEffects {
+  /** Filtre dynamique (non destructif) : flou gaussien appliqué au rendu du calque. */
+  blur?: { enabled: boolean; radius: number };
   dropShadow?: DropShadowEffect;
   outerGlow?: { enabled: boolean; color: string; opacity: number; size: number };
   stroke?: { enabled: boolean; color: string; size: number };

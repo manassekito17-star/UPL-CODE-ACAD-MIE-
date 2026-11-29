@@ -5,6 +5,15 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Mission « 100 % opérationnel », phase 9 — Optimisation et appareils
+
+- **Performances** (document de 4000 × 3000 px, Chromium de bureau, `e2e/mesures-performance.js`) : flou gaussien 9,3 s → 5,0 s (calcul natif de Skia au lieu de JavaScript) ; coup de pinceau ≈ 0,7 s ; remplir ≈ 2,7 s (l'encodage PNG des 192 tuiles domine). Les tuiles ne sont plus relues pour rien quand une retouche ne peut pas les vider.
+- **Flou dynamique** (filtre non destructif, Filtre › Flou dynamique…, ou Style de calque) : appliqué au rendu, contenu intact, retirable.
+- **Étiquettes de couleur des calques** (Calque › Étiquette de couleur) et filtre « Couleur » du panneau Calques.
+- **Téléphone** : parcours des nouveaux outils à 390 × 844 (pinceau, réglage, boîtes de dialogue à l'écran, export PDF) : `e2e/parcours-telephone-outils.js`.
+- Non fait (dit tel quel) : objets dynamiques ; sélection automatique du groupe avec l'outil Déplacement ; sélection de sujet (modèle de segmentation embarqué nécessaire) ; essais sur de vrais appareils Android et iOS (aucun appareil ni émulateur dans cet environnement).
+- Tests : 470 ; tous les parcours navigateur (phases 3 à 8, tablette, téléphone) rejoués.
+
 ### Mission « 100 % opérationnel », phase 8 — Enregistrement et export
 
 - **Fichier › Exporter en PDF** : une page à la taille d'impression (d'après la résolution du document), image JPEG ; vérifié avec pypdf et pdfinfo.

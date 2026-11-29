@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
-import { ADJUSTMENT_NAMES, TEXT_FONTS, findLayer, isEffectivelyLocked } from '@/engine/layers';
+import { ADJUSTMENT_NAMES, COLOR_LABELS, TEXT_FONTS, findLayer, isEffectivelyLocked } from '@/engine/layers';
+import { COLOR_LABEL_NAMES , blendEntries } from './panels/LayersPanel';
 import { DEFAULT_EXPORT, exportLayers, exportPdf, exportSelection, exportSlices, type FileResult } from '@/engine/renderer';
 import { selectionBounds } from '@/engine/selection';
 import { shareFile } from '@/services/export/exportFiles';
@@ -28,7 +29,6 @@ import { goHome } from '../EditorTopBar';
 import { requestCloseTab, showDocument } from './DocChrome';
 import { useInsertMenu } from '../useInsertMenu';
 import { PANEL_LABELS } from './panelMeta';
-import { blendEntries } from './panels/LayersPanel';
 import type { MenuEntry } from '@/components/workspace/ui';
 import { ZOOM_STEP, useWorkspace } from './WorkspaceContext';
 
@@ -332,6 +332,22 @@ export function useMenus(): MenuDef[] {
         { type: 'item', label: 'Supprimer le masque vectoriel', disabled: !layer?.vectorMask, onPress: () => layer && tools.vector.removeVectorMask(layer.id) },
         { type: 'item', label: 'Style de calque…', disabled: !layer || layer.type === 'group' || layer.type === 'adjustment', onPress: () => ws.setDocumentDialog('layerStyle') },
         { type: 'item', label: 'Effacer le style de calque', disabled: !layer?.effects, onPress: () => layer && tools.pixels.setEffects(layer.id, null) },
+        { type: 'header', label: 'Étiquette de couleur' },
+        ...([null, ...COLOR_LABELS] as const).map(
+          (c): MenuEntry => ({
+            type: 'item',
+            label: c ? COLOR_LABEL_NAMES[c] : 'Aucune',
+            checked: (layer?.colorLabel ?? null) === c,
+            disabled: !layer,
+            onPress: () =>
+              layer &&
+              useDocumentStore.getState().mutateDocument(
+                document.id,
+                (d) => ({ ...d, layers: d.layers.map((l) => (l.id === layer.id ? ({ ...l, colorLabel: c ?? undefined } as typeof l) : l)) }),
+                'Étiquette de couleur',
+              ),
+          }),
+        ),
       ],
     },
     {
@@ -395,7 +411,12 @@ export function useMenus(): MenuDef[] {
           (kind): MenuEntry => ({ type: 'item', label: `${FILTER_DEFS[kind].label}${FILTER_DEFS[kind].fields.length ? '…' : ''}`, disabled: layer?.type !== 'pixel', onPress: () => openFilter(kind) }),
         ),
         sep,
-        planned('Filtres dynamiques (non destructifs)', 'phase 9'),
+        {
+          type: 'item',
+          label: 'Flou dynamique (non destructif)…',
+          disabled: !layer || layer.type === 'group' || layer.type === 'adjustment',
+          onPress: () => ws.setDocumentDialog('layerStyle'),
+        },
       ],
     },
     {

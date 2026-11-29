@@ -173,6 +173,7 @@ function LayerStyleBody({ document, layerId, onClose }: { document: GraphicDocum
   const tools = useDocumentTools(document.id);
   const foreground = useWorkspaceStore((s) => s.foreground);
   const current = findLayer(document, layerId)?.effects ?? {};
+  const [blur, setBlur] = useState({ on: !!current.blur?.enabled, radius: String(current.blur?.radius ?? 8) });
   const [on, setOn] = useState({
     shadow: !!current.dropShadow?.enabled,
     glow: !!current.outerGlow?.enabled,
@@ -201,7 +202,7 @@ function LayerStyleBody({ document, layerId, onClose }: { document: GraphicDocum
   );
   const submit = () => {
     const num = (key: string, min: number, max: number) => {
-      const n = parse(v[key] ?? '');
+      const n = parse(key === 'blurRadius' ? blur.radius : (v[key] ?? ''));
       if (!(n >= min && n <= max)) throw new Error(`Valeur hors limites (${min} à ${max}).`);
       return n;
     };
@@ -217,7 +218,8 @@ function LayerStyleBody({ document, layerId, onClose }: { document: GraphicDocum
         stroke: { enabled: on.stroke, color: col('strokeColor'), size: num('strokeSize', 0, 250) },
         colorOverlay: { enabled: on.overlay, color: col('overlayColor'), opacity: num('overlayOpacity', 0, 100) / 100 },
       };
-      const any = on.shadow || on.glow || on.stroke || on.overlay;
+      fx.blur = { enabled: blur.on, radius: num('blurRadius', 0, 250) };
+      const any = on.shadow || on.glow || on.stroke || on.overlay || blur.on;
       if (tools.pixels.setEffects(layerId, any ? fx : null)) onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -226,6 +228,14 @@ function LayerStyleBody({ document, layerId, onClose }: { document: GraphicDocum
   return (
     <DialogFrame title="Style de calque" confirmLabel="OK" onConfirm={submit} onCancel={onClose} testID="layer-style-dialog">
       <ScrollView style={styles.scroll}>
+        <Toggle label="Flou dynamique (filtre non destructif)" value={blur.on} onChange={(x) => setBlur((b) => ({ ...b, on: x }))} />
+        {blur.on ? (
+          <View style={styles.grid}>
+            <View style={styles.cell}>
+              <TextField label="Rayon" suffix="px" value={blur.radius} onChangeText={(t) => setBlur((b) => ({ ...b, radius: t }))} selectTextOnFocus testID="fx-blurRadius" />
+            </View>
+          </View>
+        ) : null}
         <Toggle label="Ombre portée" value={on.shadow} onChange={(x) => setOn((o) => ({ ...o, shadow: x }))} />
         {on.shadow ? (
           <View style={styles.grid}>

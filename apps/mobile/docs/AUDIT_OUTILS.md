@@ -281,3 +281,14 @@ Exports PDF, tranches (ZIP), calques en fichiers (ZIP), sélection (PNG),
 en plus des exports PNG / JPEG / WebP et de l'archive `.zdesign`. Vérifiés
 dans le navigateur (téléchargements réels) et relus par pypdf, pdfinfo,
 zipfile et Pillow (`e2e/verifier-phase8.py`).
+
+## Avancement — phase 9 (terminée) et bilan de la mission
+
+Optimisations mesurées (flou natif, moins de relectures de tuiles), flou
+dynamique non destructif, étiquettes de couleur, parcours téléphone des
+nouveaux outils.
+
+Bilan : tous les outils de la barre sont disponibles, sauf la Sélection de
+sujet (bloquée). Restent non faits : objets dynamiques, sélection
+automatique du groupe (outil Déplacement), essais sur appareils réels.
+Limites connues : voir les sections « Avancement » des phases 3 à 8.
