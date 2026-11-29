@@ -126,6 +126,25 @@ export function adjustmentMatrix(adjustment: Adjustment): Matrix {
       return saturationMatrix(0);
     case 'invert':
       return [-1, 0, 0, 0, 1, 0, -1, 0, 0, 1, 0, 0, -1, 0, 1, 0, 0, 0, 1, 0];
+    case 'levels': {
+      // Niveaux (linéaires) : [inBlack, inWhite] → [outBlack, outWhite].
+      const k = (adjustment.outWhite - adjustment.outBlack) / Math.max(1, adjustment.inWhite - adjustment.inBlack);
+      return scaleOffset(k, (adjustment.outBlack - adjustment.inBlack * k) / 255);
+    }
+    case 'channel-mixer': {
+      const a = adjustment;
+      return [a.rr / 100, a.rg / 100, a.rb / 100, 0, 0, a.gr / 100, a.gg / 100, a.gb / 100, 0, 0, a.br / 100, a.bg / 100, a.bb / 100, 0, 0, 0, 0, 0, 1, 0];
+    }
+    case 'photo-filter': {
+      // Multiplie par la couleur du filtre, dosée par la densité.
+      const d = adjustment.density / 100;
+      const f = (c: number) => 1 - d + (d * c) / 255;
+      return [f(adjustment.filterR), 0, 0, 0, 0, 0, f(adjustment.filterG), 0, 0, 0, 0, 0, f(adjustment.filterB), 0, 0, 0, 0, 0, 1, 0];
+    }
+    case 'color-balance': {
+      const o = (v: number) => (v / 100) * 0.25;
+      return [1, 0, 0, 0, o(adjustment.cyanRed), 0, 1, 0, 0, o(adjustment.magentaGreen), 0, 0, 1, 0, o(adjustment.yellowBlue), 0, 0, 0, 1, 0];
+    }
   }
 }
 

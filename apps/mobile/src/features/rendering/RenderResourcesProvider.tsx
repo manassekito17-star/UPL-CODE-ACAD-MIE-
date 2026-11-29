@@ -72,7 +72,17 @@ function useFontSet(): LoadedFonts | null {
 function useDecodedImages(layers: readonly Layer[]): ReadonlyMap<string, SkImage> {
   const uris = useMemo(
     // Copies de travail des images et tuiles des calques de pixels (pas les originaux, jamais affichés).
-    () => [...new Set(layers.flatMap((l) => (l.type === 'image' ? [l.asset.uri] : l.type === 'pixel' ? Object.values(l.tiles) : [])))].sort().join('\n'),
+    () =>
+      [
+        ...new Set(
+          layers.flatMap((l) => [
+            ...(l.type === 'image' ? [l.asset.uri] : l.type === 'pixel' ? Object.values(l.tiles) : []),
+            ...(l.mask ? Object.values(l.mask.tiles) : []),
+          ]),
+        ),
+      ]
+        .sort()
+        .join('\n'),
     [layers],
   );
   const [images, setImages] = useState<ReadonlyMap<string, SkImage>>(new Map());

@@ -90,6 +90,9 @@ export {
 export { PIXEL_TILE_SIZE, TEXT_FONTS, isDocumentWide } from './types';
 export { layerFiles, mapLayerFiles } from './files';
 export type {
+  DropShadowEffect,
+  LayerEffects,
+  LayerMask,
   TextFont,
   VectorNode,
   Adjustment,

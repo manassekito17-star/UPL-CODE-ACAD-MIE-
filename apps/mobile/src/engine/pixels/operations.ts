@@ -1,8 +1,9 @@
-import { ClipOp, PaintStyle, Skia, StrokeJoin, TileMode, type SkCanvas, type SkImage } from '@shopify/react-native-skia';
+import { AlphaType, BlendMode, BlurStyle, ClipOp, ColorType, PaintStyle, PathOp, Skia, StrokeJoin, TileMode, type SkCanvas, type SkImage, type SkPath } from '@shopify/react-native-skia';
 
 import type { GraphicDocument } from '@/engine/documents';
 import {
   LayerError,
+  PIXEL_TILE_SIZE,
   createPixelLayer,
   descendantIds,
   findLayer,
@@ -10,14 +11,17 @@ import {
   isEffectivelyVisible,
   normalizeHexColor,
   type Layer,
+  type LayerEffects,
   type PixelLayer,
 } from '@/engine/layers';
+import { applyAdjustment, applyFilter, boxBlur } from '@/engine/adjust';
 import { NO_RESOURCES, type RenderResources } from '@/engine/renderer';
 import { selectionBounds } from '@/engine/selection';
 
 import {
   brushBounds,
   colorMask,
+  docToPixelMatrix,
   drawBrush,
   imageToTiles,
   maskToSelection,
@@ -340,4 +344,369 @@ export function pasteImage(doc: GraphicDocument, clip: ClipboardImage, newId: st
   const layers = doc.layers.slice();
   layers.splice(at <= 0 ? layers.length : at, 0, layer);
   return { ...doc, layers };
+}
+
+// ---------------------------------------------------------------------------
+// Réglages et filtres appliqués aux pixels (phase 6)
+// ---------------------------------------------------------------------------
+
+/** Pixels RGBA (non prémultipliés) d'un calque de pixels, dans son repère de pixels. */
+export function layerPixels(layer: PixelLayer, images: ImageLookup): Uint8ClampedArray {
+  const surface = Skia.Surface.Make(layer.pixelWidth, layer.pixelHeight);
+  if (!surface) throw new Error('Mémoire insuffisante.');
+  const canvas = surface.getCanvas();
+  for (const [key, uri] of Object.entries(layer.tiles)) {
+    const image = images.get(uri);
+    if (!image) {
+      surface.dispose();
+      throw new LayerError('Calque pas encore chargé : réessayez dans un instant.', 'invalid');
+    }
+    const [col, row] = key.split(',').map(Number) as [number, number];
+    canvas.drawImage(image, col * PIXEL_TILE_SIZE, row * PIXEL_TILE_SIZE);
+  }
+  surface.flush();
+  const image = surface.makeImageSnapshot();
+  surface.dispose();
+  const px = image.readPixels(0, 0, { width: layer.pixelWidth, height: layer.pixelHeight, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul });
+  if (!px) throw new Error('Lecture des pixels impossible.');
+  return new Uint8ClampedArray((px as Uint8Array).buffer, (px as Uint8Array).byteOffset, layer.pixelWidth * layer.pixelHeight * 4).slice();
+}
+
+/** Alpha (0 à 255) de la sélection dans le repère de pixels du calque, contour progressif compris. */
+function selectionCoverage(doc: GraphicDocument, layer: PixelLayer): Uint8Array | null {
+  if (!doc.selection) return null;
+  const path = Skia.Path.MakeFromSVGString(doc.selection);
+  if (!path) return null;
+  const surface = Skia.Surface.Make(layer.pixelWidth, layer.pixelHeight);
+  if (!surface) throw new Error('Mémoire insuffisante.');
+  const canvas = surface.getCanvas();
+  canvas.concat(docToPixelMatrix(layer));
+  const paint = Skia.Paint();
+  paint.setAntiAlias(true);
+  if (doc.selectionFeather) paint.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, doc.selectionFeather / 2, true));
+  canvas.drawPath(path, paint);
+  surface.flush();
+  const image = surface.makeImageSnapshot();
+  surface.dispose();
+  const px = image.readPixels(0, 0, { width: layer.pixelWidth, height: layer.pixelHeight, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul });
+  if (!px) return null;
+  const alpha = new Uint8Array(layer.pixelWidth * layer.pixelHeight);
+  for (let i = 0; i < alpha.length; i += 1) alpha[i] = px[i * 4 + 3] ?? 0;
+  return alpha;
+}
+
+/** Image Skia à partir de pixels RGBA non prémultipliés. */
+export function imageFromPixels(data: Uint8ClampedArray, width: number, height: number): SkImage {
+  const image = Skia.Image.MakeImage(
+    { width, height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul },
+    Skia.Data.fromBytes(new Uint8Array(data.buffer, data.byteOffset, data.length)),
+    width * 4,
+  );
+  if (!image) throw new Error('Image impossible à créer.');
+  return image;
+}
+
+/**
+ * Applique un calcul sur les pixels du calque actif, limité à la sélection
+ * (fondu selon le contour progressif). `compute` reçoit une copie et renvoie
+ * les nouveaux pixels (ou modifie la copie et ne renvoie rien).
+ */
+export function applyPixelFunction(
+  doc: GraphicDocument,
+  id: string,
+  compute: (data: Uint8ClampedArray, width: number, height: number) => Uint8ClampedArray | void,
+  ctx: PixelContext,
+): GraphicDocument {
+  const layer = paintTarget(doc, id);
+  if (Object.keys(layer.tiles).length === 0) throw new LayerError('Le calque est vide : rien à modifier.', 'invalid');
+  const original = layerPixels(layer, ctx.images);
+  const work = original.slice();
+  const result = compute(work, layer.pixelWidth, layer.pixelHeight) ?? work;
+  const coverage = selectionCoverage(doc, layer);
+  if (coverage) {
+    for (let i = 0; i < coverage.length; i += 1) {
+      const k = coverage[i]! / 255;
+      if (k >= 1) continue;
+      for (let c = 0; c < 4; c += 1) result[i * 4 + c] = original[i * 4 + c]! + (result[i * 4 + c]! - original[i * 4 + c]!) * k;
+    }
+  }
+  const tiles = imageToTiles(imageFromPixels(result, layer.pixelWidth, layer.pixelHeight), ctx.sink);
+  return replaceLayer(doc, { ...layer, tiles });
+}
+
+// ---------------------------------------------------------------------------
+// Masques de fusion, écrêtage, styles (phase 6)
+// ---------------------------------------------------------------------------
+
+function editableLayer(doc: GraphicDocument, id: string): Layer {
+  const layer = findLayer(doc, id);
+  if (!layer) throw new LayerError('Calque introuvable.', 'not-found');
+  if (isEffectivelyLocked(doc, id)) throw new LayerError('Calque verrouillé : déverrouillez-le d’abord.', 'locked');
+  return layer;
+}
+
+/** Calque › Créer / libérer le masque d'écrêtage. */
+export function setClipped(doc: GraphicDocument, id: string, clipped: boolean): GraphicDocument {
+  const layer = editableLayer(doc, id);
+  if (clipped) {
+    const siblings = doc.layers.filter((l) => l.parentId === layer.parentId);
+    if (siblings.indexOf(layer) === 0) throw new LayerError('Écrêtage : il faut un calque juste en dessous, au même niveau.', 'invalid');
+  }
+  const next = { ...layer } as Layer;
+  if (clipped) next.clipped = true;
+  else delete next.clipped;
+  return replaceLayer(doc, next);
+}
+
+/** Calque de pixels « fictif » couvrant le document, pour peindre dans un masque. */
+function maskCanvas(doc: GraphicDocument, tiles: Readonly<Record<string, string>>): PixelLayer {
+  const base = createPixelLayer({ ...doc, layers: [] }, '__mask__');
+  return { ...base, x: 0, y: 0, width: doc.width, height: doc.height, rotation: 0, pixelWidth: doc.width, pixelHeight: doc.height, tiles };
+}
+
+/** Calque › Masque de fusion : tout faire apparaître, tout masquer, ou révéler la sélection. */
+export function addLayerMask(doc: GraphicDocument, id: string, mode: 'reveal' | 'hide' | 'selection', ctx: PixelContext): GraphicDocument {
+  const layer = editableLayer(doc, id);
+  if (layer.mask) throw new LayerError('Ce calque a déjà un masque de fusion.', 'invalid');
+  let tiles: Record<string, string> = {};
+  if (mode !== 'hide') {
+    if (mode === 'selection' && !doc.selection) throw new LayerError('Révéler la sélection : faites d’abord une sélection.', 'invalid');
+    const painted = paintPixels(maskCanvas(doc, {}), ctx.images, ctx.sink, 'all', (c) => drawFill(c, '#FFFFFF', doc), mode === 'selection' ? clipOf(doc) : {});
+    tiles = { ...painted.tiles };
+  }
+  return replaceLayer(doc, { ...layer, mask: { tiles, enabled: true } });
+}
+
+export function deleteLayerMask(doc: GraphicDocument, id: string): GraphicDocument {
+  const layer = editableLayer(doc, id);
+  const next = { ...layer } as Layer;
+  delete next.mask;
+  return replaceLayer(doc, next);
+}
+
+export function setLayerMaskEnabled(doc: GraphicDocument, id: string, enabled: boolean): GraphicDocument {
+  const layer = editableLayer(doc, id);
+  if (!layer.mask) return doc;
+  return replaceLayer(doc, { ...layer, mask: { ...layer.mask, enabled } });
+}
+
+/** Peindre dans le masque : couleur claire = révéler, foncée = masquer. */
+export function paintMaskStroke(doc: GraphicDocument, id: string, points: readonly { x: number; y: number }[], brush: BrushSettings, ctx: PixelContext): GraphicDocument {
+  const layer = editableLayer(doc, id);
+  if (!layer.mask) throw new LayerError('Ce calque n’a pas de masque de fusion.', 'invalid');
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(brush.color.slice(i, i + 2), 16) || 0) as [number, number, number];
+  const reveal = 0.299 * r + 0.587 * g + 0.114 * b >= 128;
+  const painted = paintPixels(maskCanvas(doc, layer.mask.tiles), ctx.images, ctx.sink, brushBounds(points, brush.size), (c) => drawBrush(c, points, { ...brush, color: '#FFFFFF' }), {
+    ...clipOf(doc),
+    erase: !reveal,
+  });
+  return replaceLayer(doc, { ...layer, mask: { ...layer.mask, tiles: painted.tiles } });
+}
+
+/** Calque › Style de calque : remplace les styles (null : les retire). */
+export function setLayerEffects(doc: GraphicDocument, id: string, effects: LayerEffects | null): GraphicDocument {
+  const layer = editableLayer(doc, id);
+  if (layer.type === 'group' || layer.type === 'adjustment') throw new LayerError('Les styles s’appliquent aux calques de contenu.', 'invalid');
+  const next = { ...layer } as Layer;
+  if (effects) next.effects = effects;
+  else delete next.effects;
+  return replaceLayer(doc, next);
+}
+
+// ---------------------------------------------------------------------------
+// Pinceaux de retouche (phase 6)
+// ---------------------------------------------------------------------------
+
+export type RetouchKind =
+  | 'blur'
+  | 'sharpen'
+  | 'smudge'
+  | 'dodge'
+  | 'burn'
+  | 'sponge'
+  | 'clone-stamp'
+  | 'pattern-stamp'
+  | 'spot-healing'
+  | 'healing'
+  | 'color-replace'
+  | 'mixer-brush';
+
+export interface RetouchOptions {
+  /** Intensité 1 à 100 %. */
+  strength: number;
+  /** Tampon, correcteur : décalage source − destination (document). */
+  sourceOffset?: { dx: number; dy: number } | null;
+  foreground: string;
+  background: string;
+}
+
+/**
+ * Pinceau de retouche : une version modifiée de la zone du calque est
+ * peinte à travers la forme du coup de pinceau (dureté, opacité), dans la
+ * sélection. Chaque outil fournit sa version modifiée.
+ */
+export function retouchStroke(
+  doc: GraphicDocument,
+  id: string,
+  kind: RetouchKind,
+  points: readonly { x: number; y: number }[],
+  brush: BrushSettings,
+  options: RetouchOptions,
+  resources: RenderResources,
+  ctx: PixelContext,
+): GraphicDocument {
+  const layer = paintTarget(doc, id);
+  if (points.length === 0) return doc;
+  const k = Math.min(1, Math.max(0.01, options.strength / 100));
+  const bounds = brushBounds(points, brush.size);
+  const R = {
+    x: Math.max(0, Math.floor(bounds.x)),
+    y: Math.max(0, Math.floor(bounds.y)),
+    w: Math.min(doc.width, Math.ceil(bounds.x + bounds.width)) - Math.max(0, Math.floor(bounds.x)),
+    h: Math.min(doc.height, Math.ceil(bounds.y + bounds.height)) - Math.max(0, Math.floor(bounds.y)),
+  };
+  if (R.w <= 0 || R.h <= 0) return doc;
+  const solo = [{ ...layer, parentId: null, opacity: 1, blendMode: 'normal', visible: true, fillOpacity: 1 } as Layer];
+  const full = renderLayersImage(doc, solo, resources);
+  const offset = options.sourceOffset;
+  if ((kind === 'clone-stamp' || kind === 'healing') && !offset) throw new LayerError('Définissez d’abord la source (bouton « Source » de la barre d’options, puis touchez l’image).', 'invalid');
+
+  /** Pixels de la zone R (ou d'une zone décalée) en RGBA non prémultiplié. */
+  const region = (dx = 0, dy = 0): Uint8ClampedArray => {
+    const s = Skia.Surface.Make(R.w, R.h);
+    if (!s) throw new Error('Mémoire insuffisante.');
+    s.getCanvas().drawImage(full, -(R.x + dx), -(R.y + dy));
+    s.flush();
+    const img = s.makeImageSnapshot();
+    s.dispose();
+    const px = img.readPixels(0, 0, { width: R.w, height: R.h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul }) as Uint8Array;
+    return new Uint8ClampedArray(px.buffer, px.byteOffset, R.w * R.h * 4).slice();
+  };
+  const fromPixels = (data: Uint8ClampedArray) => imageFromPixels(data, R.w, R.h);
+
+  let effect: SkImage | null = null;
+  let blend: BlendMode | null = null;
+  switch (kind) {
+    case 'blur':
+      effect = fromPixels(boxBlur(region(), R.w, R.h, Math.max(1, (brush.size / 8) * k)));
+      break;
+    case 'sharpen':
+      effect = fromPixels(applyFilter(region(), R.w, R.h, 'unsharp-mask', { radius: 2, amount: 150 * k }));
+      break;
+    case 'dodge':
+    case 'burn':
+    case 'sponge': {
+      const data = region();
+      applyAdjustment(data, kind === 'sponge' ? 'hue-saturation' : 'levels', kind === 'dodge' ? { gamma: 1 + k } : kind === 'burn' ? { gamma: 1 / (1 + k) } : { saturation: -100 * k });
+      effect = fromPixels(data);
+      break;
+    }
+    case 'smudge': {
+      // Doigt : les pixels sont entraînés dans le sens du geste.
+      const a = points[0] as { x: number; y: number };
+      const b = points[points.length - 1] as { x: number; y: number };
+      effect = fromPixels(region(-(b.x - a.x) * 0.5 * k, -(b.y - a.y) * 0.5 * k));
+      break;
+    }
+    case 'clone-stamp':
+      effect = fromPixels(region(offset?.dx ?? 0, offset?.dy ?? 0));
+      break;
+    case 'healing':
+      // Correcteur : le détail de la source, la couleur de la destination.
+      effect = fromPixels(region(offset?.dx ?? 0, offset?.dy ?? 0));
+      blend = BlendMode.Luminosity;
+      break;
+    case 'spot-healing':
+      // Correcteur localisé : la zone est remplie par diffusion des pixels voisins (approximation).
+      effect = fromPixels(boxBlur(region(), R.w, R.h, Math.max(2, brush.size * 0.6)));
+      break;
+    case 'color-replace': {
+      const data = region();
+      const [fr, fg, fb] = [1, 3, 5].map((i) => parseInt(options.foreground.slice(i, i + 2), 16) || 0) as [number, number, number];
+      const fy = 0.299 * fr + 0.587 * fg + 0.114 * fb || 1;
+      for (let i = 0; i < data.length; i += 4) {
+        const y = 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+        data[i] = (fr * y) / fy;
+        data[i + 1] = (fg * y) / fy;
+        data[i + 2] = (fb * y) / fy;
+      }
+      effect = fromPixels(data);
+      break;
+    }
+    case 'mixer-brush': {
+      const data = boxBlur(region(), R.w, R.h, Math.max(1, brush.size / 10));
+      const [fr, fg, fb] = [1, 3, 5].map((i) => parseInt(options.foreground.slice(i, i + 2), 16) || 0) as [number, number, number];
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = data[i]! + (fr - data[i]!) * k * 0.5;
+        data[i + 1] = data[i + 1]! + (fg - data[i + 1]!) * k * 0.5;
+        data[i + 2] = data[i + 2]! + (fb - data[i + 2]!) * k * 0.5;
+        if (data[i + 3] === 0) data[i + 3] = 255 * k * 0.5;
+      }
+      effect = fromPixels(data);
+      break;
+    }
+    case 'pattern-stamp':
+      break;
+    default:
+  }
+
+  const next = paintPixels(
+    layer,
+    ctx.images,
+    ctx.sink,
+    bounds,
+    (c) => {
+      c.saveLayer();
+      if (kind === 'pattern-stamp') {
+        // Motif : rayures diagonales premier plan / arrière-plan.
+        const stripes = Skia.Shader.MakeLinearGradient(
+          Skia.Point(0, 0),
+          Skia.Point(12, 12),
+          [Skia.Color(options.foreground), Skia.Color(options.foreground), Skia.Color(options.background), Skia.Color(options.background)],
+          [0, 0.5, 0.5, 1],
+          TileMode.Repeat,
+        );
+        const p = Skia.Paint();
+        p.setShader(stripes);
+        c.drawRect(Skia.XYWHRect(R.x, R.y, R.w, R.h), p);
+      } else if (effect) {
+        const p = Skia.Paint();
+        if (blend !== null) {
+          // Le détail de la source se compose sur la destination.
+          c.drawImage(full, 0, 0);
+          p.setBlendMode(blend);
+        }
+        c.drawImage(effect, R.x, R.y, p);
+      }
+      const keep = Skia.Paint();
+      keep.setBlendMode(BlendMode.DstIn);
+      c.saveLayer(keep);
+      drawBrush(c, points, { ...brush, color: '#000000', opacity: kind === 'pattern-stamp' || kind === 'clone-stamp' ? brush.opacity : brush.opacity * k });
+      c.restore();
+      c.restore();
+    },
+    { ...clipOf(doc), lockTransparency: !!layer.locks.transparency },
+  );
+  return replaceLayer(doc, next);
+}
+
+/** Gomme d'arrière-plan : efface, sous le pinceau, les couleurs proches de celle touchée au départ. */
+export function backgroundEraseStroke(
+  doc: GraphicDocument,
+  id: string,
+  points: readonly { x: number; y: number }[],
+  brush: BrushSettings,
+  tolerance: number,
+  resources: RenderResources,
+  ctx: PixelContext,
+): GraphicDocument {
+  const layer = paintTarget(doc, id);
+  if (points.length === 0) return doc;
+  const raster = rasterize(doc, [{ ...layer, parentId: null, opacity: 1, visible: true } as Layer], resources);
+  const region = maskToSelection(colorMask(raster, points[0] as { x: number; y: number }, tolerance, false), raster.width, raster.height, raster.scale, doc);
+  if (!region) return doc;
+  const clip = doc.selection ? Skia.Path.MakeFromOp(Skia.Path.MakeFromSVGString(region) as SkPath, Skia.Path.MakeFromSVGString(doc.selection) as SkPath, PathOp.Intersect)?.toSVGString() ?? null : region;
+  if (!clip) return doc;
+  const next = paintPixels(layer, ctx.images, ctx.sink, brushBounds(points, brush.size), (c) => drawBrush(c, points, brush), { clip, erase: true });
+  return replaceLayer(doc, next);
 }

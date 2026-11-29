@@ -7,6 +7,7 @@ export {
   drawBackground,
   drawDocument,
   drawLayer,
+  clippingRuns,
   drawLayerChildren,
   drawLayerContent,
   drawLayerNode,
@@ -42,3 +43,4 @@ export {
 } from './export';
 export { IDENTITY_COLOR_MATRIX, adjustmentColorFilter, adjustmentMatrix, contentAlpha, drawDocumentWideLayer, gradientShader, layerPaint, skiaBlendMode } from './compose';
 export { quadMatrix, warpMatrix } from './warp';
+export { drawLayerMask, effectsFilter, effectsPaint } from './effects';

@@ -182,6 +182,10 @@ export const ADJUSTMENT_NAMES: Record<AdjustmentKind, string> = {
   exposure: 'Exposition',
   'black-white': 'Noir et blanc',
   invert: 'Négatif',
+  levels: 'Niveaux',
+  'channel-mixer': 'Mélangeur de couches',
+  'photo-filter': 'Filtre photo',
+  'color-balance': 'Balance des couleurs',
 };
 
 /** Réglage neutre (sans effet tant qu'on ne le modifie pas), sauf Noir et blanc et Négatif. */
@@ -197,6 +201,14 @@ export function defaultAdjustment(kind: AdjustmentKind): Adjustment {
       return { kind };
     case 'invert':
       return { kind };
+    case 'levels':
+      return { kind, inBlack: 0, inWhite: 255, outBlack: 0, outWhite: 255 };
+    case 'channel-mixer':
+      return { kind, rr: 100, rg: 0, rb: 0, gr: 0, gg: 100, gb: 0, br: 0, bg: 0, bb: 100 };
+    case 'photo-filter':
+      return { kind, filterR: 236, filterG: 138, filterB: 0, density: 25 };
+    case 'color-balance':
+      return { kind, cyanRed: 0, magentaGreen: 0, yellowBlue: 0 };
   }
 }
 

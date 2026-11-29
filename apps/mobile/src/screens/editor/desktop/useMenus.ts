@@ -214,7 +214,7 @@ export function useMenus(): MenuDef[] {
         { type: 'item', label: 'Couleur unie…', icon: 'format-color-fill', onPress: actions.addFill },
         { type: 'item', label: 'Dégradé…', icon: 'gradient-horizontal', onPress: actions.addGradient },
         { type: 'header', label: 'Nouveau calque de réglage' },
-        ...(['brightness-contrast', 'hue-saturation', 'exposure', 'black-white', 'invert'] as const).map(
+        ...(['brightness-contrast', 'levels', 'exposure', 'hue-saturation', 'color-balance', 'black-white', 'photo-filter', 'channel-mixer', 'invert'] as const).map(
           (kind): MenuEntry => ({ type: 'item', label: `${ADJUSTMENT_NAMES[kind]}…`, onPress: () => actions.addAdjustment(kind) }),
         ),
         sep,

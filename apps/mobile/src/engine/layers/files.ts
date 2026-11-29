@@ -7,13 +7,28 @@ import type { Layer } from './types';
  * nettoyage, rattachement des chemins).
  */
 export function layerFiles(layer: Layer): string[] {
-  if (layer.type === 'image') return [layer.asset.uri, layer.asset.originalUri];
-  if (layer.type === 'pixel') return Object.values(layer.tiles);
-  return [];
+  const mask = layer.mask ? Object.values(layer.mask.tiles) : [];
+  if (layer.type === 'image') return [layer.asset.uri, layer.asset.originalUri, ...mask];
+  if (layer.type === 'pixel') return [...Object.values(layer.tiles), ...mask];
+  return mask;
 }
 
 /** Applique `map` à chaque fichier du calque ; renvoie le même calque si rien ne change. */
-export function mapLayerFiles(layer: Layer, map: (uri: string) => string): Layer {
+export function mapLayerFiles(input: Layer, map: (uri: string) => string): Layer {
+  let layer = input;
+  if (layer.mask) {
+    let changed = false;
+    const tiles: Record<string, string> = {};
+    for (const [key, uri] of Object.entries(layer.mask.tiles)) {
+      tiles[key] = map(uri);
+      if (tiles[key] !== uri) changed = true;
+    }
+    if (changed) layer = { ...layer, mask: { ...layer.mask, tiles } };
+  }
+  return mapContentFiles(layer, map);
+}
+
+function mapContentFiles(layer: Layer, map: (uri: string) => string): Layer {
   if (layer.type === 'image') {
     const uri = map(layer.asset.uri);
     const originalUri = map(layer.asset.originalUri);

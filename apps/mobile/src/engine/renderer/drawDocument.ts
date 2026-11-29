@@ -1,4 +1,5 @@
 import {
+  BlendMode,
   ClipOp,
   FilterMode,
   FontSlant,
@@ -23,6 +24,7 @@ import type { DocumentBackground, GraphicDocument } from '@/engine/documents';
 import { PIXEL_TILE_SIZE, isDocumentWide, layerMatrix, type ImageLayer, type Layer, type PixelLayer, type ShapeLayer, type TextLayer, type VectorNode } from '@/engine/layers';
 
 import { drawDocumentWideLayer, layerPaint } from './compose';
+import { drawLayerMask, effectsPaint } from './effects';
 import { warpMatrix } from './warp';
 
 /** Couleurs de fond exactes écrites dans le document (et donc dans l'export). */
@@ -376,6 +378,22 @@ export function drawLayerNode(canvas: SkCanvas, layers: readonly Layer[], layer:
     canvas.restore();
     return;
   }
+  // Masque de fusion : le calque (styles compris) dans une couche, puis le masque en « DstIn ».
+  if (layer.mask?.enabled) {
+    canvas.saveLayer();
+    drawLayerNode(canvas, layers, { ...layer, mask: undefined } as Layer, doc, resources);
+    drawLayerMask(canvas, layer, resources, doc.width, doc.height);
+    canvas.restore();
+    return;
+  }
+  // Styles de calque : couche dont le filtre ajoute ombre, lueur, contour, incrustation.
+  const fx = layer.type !== 'group' && !isDocumentWide(layer) ? effectsPaint(layer) : null;
+  if (fx) {
+    canvas.saveLayer(fx);
+    drawLayer(canvas, { ...layer, effects: undefined } as Layer, resources);
+    canvas.restore();
+    return;
+  }
   if (layer.type === 'group') {
     const isolated = !(layer.blendMode === 'pass-through' && layer.opacity >= 1);
     const paint = isolated ? (layerPaint({ ...layer, fillOpacity: 1 }) ?? Skia.Paint()) : null;
@@ -393,7 +411,41 @@ export function drawLayerNode(canvas: SkCanvas, layers: readonly Layer[], layer:
 
 /** Calques d'un niveau (groupe `parentId`, ou premier niveau), du bas vers le haut. */
 export function drawLayerChildren(canvas: SkCanvas, layers: readonly Layer[], parentId: string | null, doc: DocSize, resources: RenderResources): void {
-  for (const layer of layers) if (layer.parentId === parentId) drawLayerNode(canvas, layers, layer, doc, resources);
+  for (const run of clippingRuns(layers, parentId)) {
+    const [base, ...clipped] = run;
+    if (!base) continue;
+    if (clipped.length === 0) {
+      drawLayerNode(canvas, layers, base, doc, resources);
+      continue;
+    }
+    // Masque d'écrêtage : les calques écrêtés ne paraissent que sur la matière du calque de base.
+    canvas.saveLayer();
+    drawLayerNode(canvas, layers, base, doc, resources);
+    const atop = Skia.Paint();
+    atop.setBlendMode(BlendMode.SrcATop);
+    for (const layer of clipped) {
+      canvas.saveLayer(atop);
+      drawLayerNode(canvas, layers, layer, doc, resources);
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+}
+
+/**
+ * Calques d'un niveau regroupés par masque d'écrêtage : chaque groupe commence
+ * par un calque de base, suivi des calques écrêtés posés juste au-dessus.
+ * Un calque écrêté sans base (le plus bas du niveau) est dessiné normalement.
+ */
+export function clippingRuns(layers: readonly Layer[], parentId: string | null): Layer[][] {
+  const runs: Layer[][] = [];
+  for (const layer of layers) {
+    if (layer.parentId !== parentId) continue;
+    const last = runs[runs.length - 1];
+    if (layer.clipped && last && !isDocumentWide(last[0] as Layer)) last.push(layer);
+    else runs.push([layer]);
+  }
+  return runs;
 }
 
 /**

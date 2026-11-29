@@ -73,6 +73,12 @@ export interface LayerBase {
   warp?: number[];
   /** Masque vectoriel : seul l'intérieur de ce contour (SVG, repère du document) est visible. */
   vectorMask?: string;
+  /** Masque d'écrêtage : visible seulement là où le calque juste dessous (même niveau) a de la matière. */
+  clipped?: boolean;
+  /** Masque de fusion : tuiles PNG dans le repère du document (alpha = visible). */
+  mask?: LayerMask;
+  /** Styles de calque. */
+  effects?: LayerEffects;
   /** Mode de fusion avec ce qui est dessous. */
   blendMode: BlendMode;
   /**
@@ -246,7 +252,11 @@ export type Adjustment =
   | { kind: 'hue-saturation'; /** −180 à 180 */ hue: number; /** −100 à 100 */ saturation: number; /** −100 à 100 */ lightness: number }
   | { kind: 'exposure'; /** −5 à 5 IL */ exposure: number; /** −0,5 à 0,5 */ offset: number }
   | { kind: 'black-white' }
-  | { kind: 'invert' };
+  | { kind: 'invert' }
+  | { kind: 'levels'; /** 0 à 254 */ inBlack: number; /** 1 à 255 */ inWhite: number; outBlack: number; outWhite: number }
+  | { kind: 'channel-mixer'; rr: number; rg: number; rb: number; gr: number; gg: number; gb: number; br: number; bg: number; bb: number }
+  | { kind: 'photo-filter'; filterR: number; filterG: number; filterB: number; /** 0 à 100 % */ density: number }
+  | { kind: 'color-balance'; cyanRed: number; magentaGreen: number; yellowBlue: number };
 
 export type AdjustmentKind = Adjustment['kind'];
 
@@ -269,4 +279,29 @@ export type DocumentWideLayer = FillLayer | GradientLayer | AdjustmentLayer | Gr
 
 export function isDocumentWide(layer: Layer): layer is DocumentWideLayer {
   return layer.type === 'fill' || layer.type === 'gradient' || layer.type === 'adjustment' || layer.type === 'group';
+}
+
+export interface LayerMask {
+  tiles: Readonly<Record<string, string>>;
+  /** Faux : masque désactivé (conservé, sans effet). */
+  enabled: boolean;
+}
+
+export interface DropShadowEffect {
+  enabled: boolean;
+  color: string;
+  /** 0 à 1. */
+  opacity: number;
+  /** Direction de la lumière, en degrés (120 : lumière en haut à gauche). */
+  angle: number;
+  distance: number;
+  /** Flou, en pixels. */
+  size: number;
+}
+
+export interface LayerEffects {
+  dropShadow?: DropShadowEffect;
+  outerGlow?: { enabled: boolean; color: string; opacity: number; size: number };
+  stroke?: { enabled: boolean; color: string; size: number };
+  colorOverlay?: { enabled: boolean; color: string; opacity: number };
 }

@@ -1,7 +1,7 @@
 import { DOCUMENT_LIMITS } from '@/engine/documents/limits';
 import { DOCUMENT_FORMAT_VERSION, type DocumentBackground, type GraphicDocument } from '@/engine/documents/types';
 import { GUIDE_POSITION_LIMIT, MAX_GUIDES, type Guide } from '@/engine/guides';
-import { TEXT_FONTS } from '@/engine/layers/types';
+import { TEXT_FONTS, type LayerEffects } from '@/engine/layers/types';
 import { layerFiles } from '@/engine/layers/files';
 import { ADJUSTMENT_RANGES, BLEND_MODES, LayerError, normalizeGradient } from '@/engine/layers/operations';
 import {
@@ -124,7 +124,7 @@ function inRange(o: Record<string, unknown>, key: string, where: string, min: nu
 
 function parseAdjustment(raw: unknown, where: string): Adjustment {
   if (!isObject(raw)) throw new InvalidProject(`${where} : réglage manquant.`);
-  const kind = oneOf<AdjustmentKind>(raw, 'kind', ['brightness-contrast', 'hue-saturation', 'exposure', 'black-white', 'invert'], where);
+  const kind = oneOf<AdjustmentKind>(raw, 'kind', ['brightness-contrast', 'hue-saturation', 'exposure', 'black-white', 'invert', 'levels', 'channel-mixer', 'photo-filter', 'color-balance'], where);
   const r = (key: keyof typeof ADJUSTMENT_RANGES) => inRange(raw, key, where, ADJUSTMENT_RANGES[key][0], ADJUSTMENT_RANGES[key][1]);
   switch (kind) {
     case 'brightness-contrast':
@@ -136,6 +136,14 @@ function parseAdjustment(raw: unknown, where: string): Adjustment {
     case 'black-white':
     case 'invert':
       return { kind };
+    case 'levels':
+      return { kind, inBlack: r('inBlack'), inWhite: r('inWhite'), outBlack: r('outBlack'), outWhite: r('outWhite') };
+    case 'channel-mixer':
+      return { kind, rr: r('rr'), rg: r('rg'), rb: r('rb'), gr: r('gr'), gg: r('gg'), gb: r('gb'), br: r('br'), bg: r('bg'), bb: r('bb') };
+    case 'photo-filter':
+      return { kind, filterR: r('filterR'), filterG: r('filterG'), filterB: r('filterB'), density: r('density') };
+    case 'color-balance':
+      return { kind, cyanRed: r('cyanRed'), magentaGreen: r('magentaGreen'), yellowBlue: r('yellowBlue') };
   }
 }
 
@@ -263,8 +271,41 @@ const SVG_PATH = /^[MLHVCSQTAZmlhvcsqtaz0-9eE.,\s+-]*$/;
 
 const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7;
 
-function parseWarpAndMask(raw: Record<string, unknown>, where: string): { warp?: number[]; vectorMask?: string } {
-  const out: { warp?: number[]; vectorMask?: string } = {};
+type ExtraFields = Pick<Layer, 'warp' | 'vectorMask' | 'clipped' | 'mask' | 'effects'>;
+
+function parseEffects(raw: unknown, where: string): LayerEffects {
+  if (!isObject(raw)) throw new InvalidProject(`${where} : styles invalides.`);
+  const w = `${where}, styles`;
+  const out: LayerEffects = {};
+  const ds = raw.dropShadow;
+  if (isObject(ds)) {
+    out.dropShadow = {
+      enabled: bool(ds, 'enabled', w),
+      color: color(ds, 'color', w),
+      opacity: inRange(ds, 'opacity', w, 0, 1),
+      angle: inRange(ds, 'angle', w, -360, 360),
+      distance: inRange(ds, 'distance', w, 0, 1000),
+      size: inRange(ds, 'size', w, 0, 250),
+    };
+  }
+  const og = raw.outerGlow;
+  if (isObject(og)) out.outerGlow = { enabled: bool(og, 'enabled', w), color: color(og, 'color', w), opacity: inRange(og, 'opacity', w, 0, 1), size: inRange(og, 'size', w, 0, 250) };
+  const st = raw.stroke;
+  if (isObject(st)) out.stroke = { enabled: bool(st, 'enabled', w), color: color(st, 'color', w), size: inRange(st, 'size', w, 0, 250) };
+  const co = raw.colorOverlay;
+  if (isObject(co)) out.colorOverlay = { enabled: bool(co, 'enabled', w), color: color(co, 'color', w), opacity: inRange(co, 'opacity', w, 0, 1) };
+  return out;
+}
+
+function parseWarpAndMask(raw: Record<string, unknown>, where: string): ExtraFields {
+  const out: { -readonly [K in keyof ExtraFields]: ExtraFields[K] } = {};
+  if (raw.clipped === true) out.clipped = true;
+  if (raw.mask !== undefined) {
+    if (!isObject(raw.mask)) throw new InvalidProject(`${where} : masque de fusion invalide.`);
+    const max = DOCUMENT_LIMITS.maxDimension;
+    out.mask = { tiles: parseTiles(raw.mask.tiles, `${where}, masque`, max, max), enabled: raw.mask.enabled !== false };
+  }
+  if (raw.effects !== undefined) out.effects = parseEffects(raw.effects, where);
   if (raw.warp !== undefined) {
     if (!Array.isArray(raw.warp) || raw.warp.length !== 8 || !raw.warp.every(finite)) throw new InvalidProject(`${where} : déformation invalide.`);
     out.warp = raw.warp as number[];

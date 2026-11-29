@@ -1,4 +1,4 @@
-import { Canvas, Circle, DashPathEffect, FillType, Group, Line, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
+import { BlendMode, Canvas, Circle, DashPathEffect, FillType, Group, Line, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { PixelRatio, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
@@ -46,6 +46,9 @@ import {
   layerPaint,
   recordBackgroundPicture,
   recordLayerContentPicture,
+  clippingRuns,
+  drawLayerMask,
+  effectsPaint,
   warpMatrix,
   type DrawableDocument,
   type RenderResources,
@@ -283,6 +286,29 @@ function DocumentWideNode({ layer, width, height }: { layer: Layer; width: numbe
   return <Picture picture={picture} />;
 }
 
+/** Masque de fusion d'un calque à l'écran (mêmes tuiles et même « DstIn » qu'à l'export). */
+function RasterMask({ layer, resources, width, height }: { layer: Layer; resources: RenderResources; width: number; height: number }) {
+  const tiles = layer.mask?.tiles;
+  const ready = tiles ? Object.values(tiles).map((u) => (resources.images.has(u) ? 1 : 0)).join('') : '';
+  const picture = useMemo(
+    () => {
+      const recorder = Skia.PictureRecorder();
+      const canvas = recorder.beginRecording(Skia.XYWHRect(0, 0, Math.max(1, width), Math.max(1, height)));
+      drawLayerMask(canvas, layer, resources, width, height);
+      return recorder.finishRecordingAsPicture();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tiles, ready, width, height],
+  );
+  return <Picture picture={picture} />;
+}
+
+const ATOP = (() => {
+  const p = Skia.Paint();
+  p.setBlendMode(BlendMode.SrcATop);
+  return p;
+})();
+
 /** Arbre des calques (même composition que drawLayerChildren à l'export). */
 function LayerTree({
   layers,
@@ -291,7 +317,6 @@ function LayerTree({
   resources,
   width,
   height,
-  only,
 }: {
   layers: readonly Layer[];
   parentId: string | null;
@@ -299,32 +324,61 @@ function LayerTree({
   resources: RenderResources;
   width: number;
   height: number;
-  /** Ce seul calque du niveau (rendu sous son masque vectoriel). */
-  only?: string;
 }) {
+  const visible = (l: Layer) => l.visible && l.opacity > 0;
+  const node = (layer: Layer): ReactNode => {
+    if (layer.vectorMask) {
+      return (
+        <MaskedNode key={layer.id} mask={layer.vectorMask}>
+          {node({ ...layer, vectorMask: undefined } as Layer)}
+        </MaskedNode>
+      );
+    }
+    if (layer.mask?.enabled) {
+      return (
+        <Group key={layer.id} layer={Skia.Paint()}>
+          {node({ ...layer, mask: undefined } as Layer)}
+          <RasterMask layer={layer} resources={resources} width={width} height={height} />
+        </Group>
+      );
+    }
+    if (layer.type === 'group') {
+      const children = <LayerTree layers={layers} parentId={layer.id} m={m} resources={resources} width={width} height={height} />;
+      if (layer.blendMode === 'pass-through' && layer.opacity >= 1) return <Group key={layer.id}>{children}</Group>;
+      return (
+        <Group key={layer.id} layer={layerPaint({ ...layer, fillOpacity: 1 }) ?? Skia.Paint()}>
+          {children}
+        </Group>
+      );
+    }
+    if (isDocumentWide(layer)) return <DocumentWideNode key={layer.id} layer={layer} width={width} height={height} />;
+    const fx = effectsPaint(layer);
+    if (fx) {
+      return (
+        <Group key={layer.id} layer={fx}>
+          <LayerNode layer={{ ...layer, effects: undefined } as Layer} m={m} resources={resources} />
+        </Group>
+      );
+    }
+    return <LayerNode key={layer.id} layer={layer} m={m} resources={resources} />;
+  };
   return (
     <>
-      {layers.map((layer) => {
-        if (layer.parentId !== parentId || !layer.visible || layer.opacity <= 0) return null;
-        if (only !== undefined && layer.id !== only) return null;
-        if (layer.vectorMask && only === undefined) {
-          return (
-            <MaskedNode key={layer.id} mask={layer.vectorMask}>
-              <LayerTree layers={layers} parentId={parentId} m={m} resources={resources} width={width} height={height} only={layer.id} />
-            </MaskedNode>
-          );
-        }
-        if (layer.type === 'group') {
-          const children = <LayerTree layers={layers} parentId={layer.id} m={m} resources={resources} width={width} height={height} />;
-          if (layer.blendMode === 'pass-through' && layer.opacity >= 1) return <Group key={layer.id}>{children}</Group>;
-          return (
-            <Group key={layer.id} layer={layerPaint({ ...layer, fillOpacity: 1 }) ?? Skia.Paint()}>
-              {children}
-            </Group>
-          );
-        }
-        if (isDocumentWide(layer)) return <DocumentWideNode key={layer.id} layer={layer} width={width} height={height} />;
-        return <LayerNode key={layer.id} layer={layer} m={m} resources={resources} />;
+      {clippingRuns(layers, parentId).map((run) => {
+        const [base, ...clipped] = run;
+        if (!base) return null;
+        if (clipped.length === 0) return visible(base) ? node(base) : null;
+        if (!visible(base)) return null;
+        return (
+          <Group key={`clip-${base.id}`} layer={Skia.Paint()}>
+            {node(base)}
+            {clipped.filter(visible).map((c) => (
+              <Group key={c.id} layer={ATOP}>
+                {node(c)}
+              </Group>
+            ))}
+          </Group>
+        );
       })}
     </>
   );
