@@ -2,7 +2,10 @@ import { useMemo, type RefObject } from 'react';
 
 import type { CanvasController, ToolId, ToolStroke } from '@/engine/canvas';
 import type { GraphicDocument } from '@/engine/documents';
-import { createShapeInBox } from '@/engine/layers';
+import { LayerError, createShapeInBox } from '@/engine/layers';
+import { NO_RESOURCES, type RenderResources } from '@/engine/renderer';
+import { isPixelTool, pixelCommands, pixelToolStroke } from '@/features/pixels/pixelTools';
+import { currentResources } from '@/features/rendering/tileCache';
 import {
   combineSelection,
   growSelection,
@@ -63,6 +66,12 @@ export interface DocumentTools {
   rotateImage: (degrees: 90 | 180 | 270) => void;
   flipImage: (axis: 'horizontal' | 'vertical') => void;
   flipLayer: (id: string, axis: 'horizontal' | 'vertical') => void;
+  /** Contour progressif (px, 0 = net) ; renvoie l'erreur ou null. */
+  feather: (radius: number) => string | null;
+  saveSelection: (name: string) => string | null;
+  loadSelection: (name: string) => void;
+  /** Pixels : couper, copier, coller, remplir, contour, pixelliser, fusionner, aplatir, plage de couleurs. */
+  pixels: ReturnType<typeof pixelCommands>;
 }
 
 /**
@@ -75,7 +84,10 @@ export function useDocumentTools(documentId: string, controller?: RefObject<Canv
   const mutate = useDocumentStore((s) => s.mutateDocument);
   const setNotice = useEditorUiStore((s) => s.setNotice);
   const { insertLayer } = useLayerActions(documentId);
-  return useMemo(() => createDocumentTools({ documentId, controller, mutate, setNotice, insertLayer }), [documentId, mutate, setNotice, insertLayer, controller]);
+  return useMemo(
+    () => createDocumentTools({ documentId, controller, mutate, setNotice, insertLayer, resources: currentResources }),
+    [documentId, mutate, setNotice, insertLayer, controller],
+  );
 }
 
 export interface DocumentToolsDeps {
@@ -84,10 +96,12 @@ export interface DocumentToolsDeps {
   mutate: ReturnType<typeof useDocumentStore.getState>['mutateDocument'];
   setNotice: (message: string | null) => void;
   insertLayer: LayerActions['insertLayer'];
+  /** Images décodées et police (outils de pixels, pipette). */
+  resources?: () => RenderResources;
 }
 
 /** Les commandes elles-mêmes, hors de React (le hook ci-dessus les mémorise). */
-export function createDocumentTools({ documentId, controller, mutate, setNotice, insertLayer }: DocumentToolsDeps): DocumentTools {
+export function createDocumentTools({ documentId, controller, mutate, setNotice, insertLayer, resources = () => NO_RESOURCES }: DocumentToolsDeps): DocumentTools {
   {
     const doc = () => useDocumentStore.getState().documents[documentId];
     const ws = () => useWorkspaceStore.getState();
@@ -103,11 +117,20 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
     const select = (shape: string | null, label: string) =>
       run((d) => setSelection(d, combineSelection(d.selection, shape, ws().selectionMode)), label);
     const scale = () => controller?.current?.getScale() ?? 1;
+    const pixelDeps = { documentId, run, select, resources, setNotice, doc };
 
     const onToolStroke = (stroke: ToolStroke) => {
       const d = doc();
       if (!d) return;
       const tool = useEditorUiStore.getState().activeTool;
+      if (isPixelTool(tool)) {
+        try {
+          pixelToolStroke(pixelDeps, tool, stroke);
+        } catch (e) {
+          setNotice(e instanceof Error ? e.message : String(e));
+        }
+        return;
+      }
       const marquee = MARQUEE[tool];
       if (marquee) {
         // Un toucher avec un outil de forme (sans glisser) retire la sélection, comme sur ordinateur.
@@ -211,6 +234,27 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
       flipImage: (axis) => {
         run((x) => flipImage(x, axis), axis === 'horizontal' ? 'Symétrie horizontale de la zone de travail' : 'Symétrie verticale de la zone de travail');
       },
+      feather: (radius) => {
+        if (!Number.isFinite(radius) || radius < 0 || radius > 250) return 'Entre 0 et 250 px.';
+        return runForField((x) => {
+          if (!x.selection) throw new LayerError('Contour progressif : faites d’abord une sélection.', 'invalid');
+          return { ...x, selectionFeather: radius };
+        }, 'Contour progressif');
+      },
+      saveSelection: (raw) => {
+        const name = raw.trim();
+        if (!name) return 'Donnez un nom à la sélection.';
+        return runForField((x) => {
+          if (!x.selection) throw new LayerError('Rien n’est sélectionné.', 'invalid');
+          const others = (x.savedSelections ?? []).filter((s) => s.name !== name);
+          return { ...x, savedSelections: [...others, { name, path: x.selection }] };
+        }, 'Mémoriser la sélection');
+      },
+      loadSelection: (name) => {
+        const saved = doc()?.savedSelections?.find((s) => s.name === name);
+        if (saved) select(saved.path, 'Récupérer la sélection');
+      },
+      pixels: pixelCommands(pixelDeps),
       flipLayer: (id, axis) => {
         run((x) => flipLayer(x, id, axis), axis === 'horizontal' ? 'Symétrie axe vertical' : 'Symétrie axe horizontal');
       },
@@ -225,5 +269,16 @@ export function useToolCanvasProps(document: GraphicDocument, controller: RefObj
   const tools = useDocumentTools(document.id, controller);
   const pendingPoints = useWorkspaceStore((s) => s.polygonPoints);
   const cropBox = useWorkspaceStore((s) => s.cropBox);
-  return { selection: document.selection ?? null, onToolStroke: tools.onToolStroke, pendingPoints, cropBox };
+  const tool = useEditorUiStore((s) => s.activeTool);
+  const paint = useWorkspaceStore((s) => s.paint);
+  const foreground = useWorkspaceStore((s) => s.foreground);
+  const brushPreview =
+    tool === 'brush'
+      ? { color: foreground, size: paint.brushSize, opacity: paint.brushOpacity / 100, erase: false }
+      : tool === 'pencil'
+        ? { color: foreground, size: paint.pencilSize, opacity: 1, erase: false }
+        : tool === 'eraser'
+          ? { color: foreground, size: paint.eraserSize, opacity: 1, erase: true }
+          : null;
+  return { selection: document.selection ?? null, onToolStroke: tools.onToolStroke, pendingPoints, cropBox, brushPreview };
 }

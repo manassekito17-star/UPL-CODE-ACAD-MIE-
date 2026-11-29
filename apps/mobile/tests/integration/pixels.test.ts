@@ -23,6 +23,23 @@ const ops = require('@/engine/pixels/operations') as typeof import('@/engine/pix
 
 type SkImage = SkiaModule.SkImage;
 
+// Contexte JavaScript distinct de CanvasKit sous Jest : les tableaux de
+// couleurs des dégradés sont recopiés dans son contexte (voir compositing.test.ts).
+{
+  const { Skia } = require('@shopify/react-native-skia') as typeof SkiaModule; // eslint-disable-line @typescript-eslint/no-require-imports
+  const canvasKit = (globalThis as unknown as { CanvasKit: { Shader: { MakeLinearGradient: { constructor: FunctionConstructor } } } }).CanvasKit;
+  const RealmArray = new canvasKit.Shader.MakeLinearGradient.constructor('return Array')() as ArrayConstructor;
+  for (const name of ['MakeLinearGradient', 'MakeRadialGradient'] as const) {
+    const factory = Skia.Shader as unknown as Record<string, (...args: unknown[]) => unknown>;
+    const original = factory[name]!.bind(Skia.Shader);
+    factory[name] = (...args: unknown[]) => {
+      const copy = args.slice();
+      copy[2] = RealmArray.from(args[2] as unknown[]);
+      return original(...copy);
+    };
+  }
+}
+
 /** Tuiles en mémoire : l'URI est un compteur, l'image est gardée. */
 function memorySink() {
   const store = new Map<string, SkImage>();
@@ -148,5 +165,66 @@ describe('analyse : baguette magique, pot de peinture, pipette', () => {
     expect(flat.type).toBe('pixel');
     expect(pixelAt(flat, m.store, 10, 10)).toEqual([255, 0, 0, 255]);
     expect(pixelAt(flat, m.store, 120, 10)).toEqual([0, 0, 255, 255]);
+  });
+});
+
+describe('commandes de pixels', () => {
+  function base() {
+    const m = memorySink();
+    let doc = setup(200, 100);
+    doc = layers.addLayer(doc, { ...layers.createShapeLayer(doc, 'rectangle', 's', '#0000FF'), x: 0, y: 0, width: 100, height: 100 });
+    return { doc, m };
+  }
+
+  it('pixelliser une forme garde nom, opacité et mode ; fusionner vers le bas compose les deux', () => {
+    const { doc, m } = base();
+    const r = ops.rasterizeLayer({ ...doc, layers: doc.layers.map((l) => (l.id === 's' ? { ...l, opacity: 0.5 } : l)) }, 's', m.resources(), m.sink);
+    const s = r.layers.find((l) => l.id === 's') as import('@/engine/layers').PixelLayer;
+    expect(s).toMatchObject({ type: 'pixel', name: 'Rectangle 1', opacity: 0.5 });
+    expect(pixelAt(s, m.store, 50, 50)).toEqual([0, 0, 255, 255]);
+    const merged = ops.mergeDown(doc, 's', m.resources(), m.sink);
+    expect(merged.layers.map((l) => l.id)).toEqual(['p']);
+    expect(pixelAt(merged.layers[0] as import('@/engine/layers').PixelLayer, m.store, 50, 50)).toEqual([0, 0, 255, 255]);
+  });
+
+  it('pot de peinture : remplit la zone transparente reliée, pas le rectangle (tous les calques)', () => {
+    const { doc, m } = base();
+    const d = ops.bucketFill(doc, 'p', { x: 150, y: 50 }, '#00FF00', { tolerance: 10, contiguous: true, sampleAll: true }, m.resources(), { images: m.store, sink: m.sink });
+    const p = pixelLayer(d);
+    expect(pixelAt(p, m.store, 150, 50)).toEqual([0, 255, 0, 255]);
+    expect(pixelAt(p, m.store, 50, 50)[3]).toBe(0);
+  });
+
+  it('dégradé, contour de sélection, copier / coller à la même place, effacer', () => {
+    const { doc, m } = base();
+    const ctx = { images: m.store, sink: m.sink };
+    const g = ops.gradientStroke(doc, 'p', { x: 0, y: 0 }, { x: 200, y: 0 }, ['#000000', '#FFFFFF'], 'linear', ctx);
+    const left = pixelAt(pixelLayer(g), m.store, 5, 50)[0] as number;
+    const right = pixelAt(pixelLayer(g), m.store, 195, 50)[0] as number;
+    expect(left).toBeLessThan(20);
+    expect(right).toBeGreaterThan(235);
+
+    const withSel = { ...g, selection: sel.marqueePath('rect', { x0: 20, y0: 20, x1: 60, y1: 60 }, g) };
+    const stroked = ops.strokeSelection(withSel, 'p', '#FF0000', 4, ctx);
+    expect(pixelAt(pixelLayer(stroked), m.store, 20, 40)).toEqual([255, 0, 0, 255]);
+
+    const clip = ops.copySelection(withSel, 's', false, m.resources());
+    expect([clip.x, clip.y, clip.image.width(), clip.image.height()]).toEqual([20, 20, 40, 40]);
+    const pasted = ops.pasteImage(withSel, clip, 'n', m.sink, 's');
+    const n = pasted.layers.find((l) => l.id === 'n') as import('@/engine/layers').PixelLayer;
+    expect(pasted.layers.map((l) => l.id)).toEqual(['p', 's', 'n']);
+    expect(pixelAt(n, m.store, 30, 30)).toEqual([0, 0, 255, 255]);
+    expect(pixelAt(n, m.store, 70, 30)[3]).toBe(0);
+
+    const cleared = ops.clearSelection(withSel, 'p', ctx);
+    expect(pixelAt(pixelLayer(cleared), m.store, 40, 40)[3]).toBe(0);
+    expect(pixelAt(pixelLayer(cleared), m.store, 100, 40)[3]).toBe(255);
+  });
+
+  it('refus clairs : calque non de pixels, calque verrouillé', () => {
+    const { doc, m } = base();
+    expect(() => ops.paintStroke(doc, 's', [{ x: 1, y: 1 }], { color: '#000000', size: 5, hardness: 1, opacity: 1 }, false, { images: m.store, sink: m.sink })).toThrow(/pas un calque de pixels/);
+    const locked = { ...doc, layers: doc.layers.map((l) => (l.id === 'p' ? { ...l, locked: true } : l)) };
+    expect(() => ops.paintStroke(locked, 'p', [{ x: 1, y: 1 }], { color: '#000000', size: 5, hardness: 1, opacity: 1 }, false, { images: m.store, sink: m.sink })).toThrow(/verrouillé/);
   });
 });

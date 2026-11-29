@@ -123,6 +123,12 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
         case 'layer.delete': {
           const id = selected();
           if (!id) return false;
+          // Avec une sélection sur un calque de pixels : Suppr efface les pixels sélectionnés.
+          const current = useDocumentStore.getState().documents[documentId];
+          if (current?.selection && current.layers.find((l) => l.id === id)?.type === 'pixel') {
+            t.pixels.clear();
+            return true;
+          }
           ws().requestDeleteLayer(id);
           return true;
         }
@@ -156,6 +162,32 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
         case 'view.panels':
           if (isStudio) ws().togglePanelsHidden();
           return isStudio;
+        case 'edit.cut':
+          t.pixels.cut();
+          return true;
+        case 'edit.copy':
+          t.pixels.copy(false);
+          return true;
+        case 'edit.copyMerged':
+          t.pixels.copy(true);
+          return true;
+        case 'edit.paste':
+          t.pixels.paste();
+          return true;
+        case 'edit.fill':
+          ws().setDocumentDialog('fill');
+          return true;
+        case 'layer.mergeDown': {
+          const id = selected();
+          if (id) t.pixels.mergeDown(id);
+          return true;
+        }
+        case 'layer.mergeVisible':
+          t.pixels.mergeVisible();
+          return true;
+        case 'select.feather':
+          ws().setDocumentDialog('feather');
+          return true;
         case 'select.all':
           t.selectAll();
           return true;

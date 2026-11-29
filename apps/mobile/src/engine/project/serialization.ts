@@ -197,7 +197,11 @@ function parseLayer(raw: unknown, index: number): Layer {
     locked: bool(raw, 'locked', where),
     blendMode: oneOf(raw, 'blendMode', BLEND_MODE_IDS, where),
     fillOpacity: inRange(raw, 'fillOpacity', where, 0, 1),
-    locks: { position: bool(locks, 'position', where), pixels: bool(locks, 'pixels', where) },
+    locks: {
+      position: bool(locks, 'position', where),
+      pixels: bool(locks, 'pixels', where),
+      ...(locks.transparency === true ? { transparency: true } : {}),
+    },
     parentId: parentId as string | null,
     ...(raw.flipX === true ? { flipX: true } : {}),
     ...(raw.flipY === true ? { flipY: true } : {}),
@@ -254,8 +258,24 @@ function parseLayer(raw: unknown, index: number): Layer {
 const SVG_PATH = /^[MLHVCSQTAZmlhvcsqtaz0-9eE.,\s+-]*$/;
 
 /** Sélection et dernière sélection (facultatives) : contours SVG. */
-function parseSelections(raw: Record<string, unknown>): { selection?: string | null; lastSelection?: string | null } {
-  const out: { selection?: string | null; lastSelection?: string | null } = {};
+type SelectionFields = Pick<GraphicDocument, 'selection' | 'lastSelection' | 'selectionFeather' | 'savedSelections'>;
+
+function parseSelections(raw: Record<string, unknown>): SelectionFields {
+  const out: { -readonly [K in keyof SelectionFields]: SelectionFields[K] } = {};
+  const feather = raw.selectionFeather;
+  if (feather !== undefined) {
+    if (typeof feather !== 'number' || !(feather >= 0 && feather <= 250)) throw new InvalidProject('Document : contour progressif invalide.');
+    if (feather > 0) out.selectionFeather = feather;
+  }
+  const saved = raw.savedSelections;
+  if (saved !== undefined) {
+    if (!Array.isArray(saved) || saved.length > 100) throw new InvalidProject('Document : sélections mémorisées invalides.');
+    out.savedSelections = saved.map((entry) => {
+      if (!isObject(entry) || typeof entry.name !== 'string' || entry.name.length === 0 || entry.name.length > 100) throw new InvalidProject('Document : sélection mémorisée invalide.');
+      if (typeof entry.path !== 'string' || entry.path.length > 2_000_000 || !SVG_PATH.test(entry.path)) throw new InvalidProject('Document : sélection mémorisée invalide.');
+      return { name: entry.name, path: entry.path };
+    });
+  }
   for (const key of ['selection', 'lastSelection'] as const) {
     const v = raw[key];
     if (v === undefined || v === null) continue;

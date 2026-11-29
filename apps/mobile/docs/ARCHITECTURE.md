@@ -450,3 +450,20 @@ un test).
   les commandes des menus Sélection, Image et Édition ; état transitoire
   (points du lasso polygonal, cadre de recadrage, mode, forme, contour) dans
   `workspaceStore`. Boîtes : `features/tools/DocumentDialogs`.
+
+## Pixels (mission, phase 4)
+
+- `engine/pixels` : `paintPixels(layer, images, sink, bounds, draw, options)`
+  réécrit seulement les tuiles touchées ; `draw` dessine en coordonnées du
+  document (la matrice du calque est appliquée ici) ; options : sélection
+  (`clip`), contour progressif (masque flou composé en DstIn dans un calque
+  à part), gomme (DstOut), verrou de transparence (SrcATop). Analyse :
+  `rasterize`, `colorMask` (contigu ou non), `maskToSelection` (segments de
+  lignes fusionnés puis union Skia), `snapToEdges`, `sampleColor`.
+- `engine/pixels/operations` : opérations de document (pinceau, remplir,
+  contour, effacer, pot, dégradé, pixelliser, fusionner, aplatir, copier,
+  coller). Le stockage est injecté (`TileSink`).
+- `services/pixels/tileFiles(.web)` : tuile → fichier PNG (appareil) ou URI
+  `data:` (web). `features/rendering/tileCache` : images produites, gardées
+  décodées pour l'affichage immédiat ; ressources de rendu courantes.
+- `features/pixels/pixelTools` : gestes des outils et commandes des menus.

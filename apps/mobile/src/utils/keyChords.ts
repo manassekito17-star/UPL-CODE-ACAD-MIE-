@@ -39,6 +39,8 @@ export function normalizeKey(key: string): string | null {
   const k = key.toLowerCase();
   if (k in NAMED) return NAMED[k] as string;
   if (/^[a-z0-9]$/.test(k)) return k;
+  // Touches de fonction (Maj+F5 : Remplir, Maj+F6 : contour progressif).
+  if (/^f([1-9]|1[0-2])$/.test(k)) return k;
   return null;
 }
 
@@ -54,7 +56,7 @@ export function chordOf(e: KeyInput): string | null {
   return parts.join('+');
 }
 
-const KEY_LABELS: Record<string, string> = { '/': '/', delete: 'Suppr', backspace: 'Retour arrière', tab: 'Tab', escape: 'Échap', enter: 'Entrée', '=': '+', '-': '−' };
+const KEY_LABELS: Record<string, string> = { f5: 'F5', f6: 'F6', '/': '/', delete: 'Suppr', backspace: 'Retour arrière', tab: 'Tab', escape: 'Échap', enter: 'Entrée', '=': '+', '-': '−' };
 
 /** « Ctrl+Maj+S » (Windows, Android, web) ou « ⌘⇧S » (Apple). */
 export function formatChord(chord: string, apple = false): string {

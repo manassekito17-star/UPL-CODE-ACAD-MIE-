@@ -77,6 +77,23 @@ const CUSTOM_SHAPES: readonly { kind: ShapeKind; label: string }[] = [
   { kind: 'arrow', label: 'Flèche' },
 ];
 
+function PaintField({ label, value, suffix, min, max, onCommit, testID }: { label: string; value: number; suffix?: string; min: number; max: number; onCommit: (v: number) => void; testID?: string }) {
+  return (
+    <View style={styles.group}>
+      <WText dim>{label}</WText>
+      <WNumberField
+        label={label}
+        hideLabel
+        value={value}
+        suffix={suffix}
+        width={64}
+        onCommit={(v) => (v < min || v > max ? `Entre ${min} et ${max}.` : (onCommit(Math.round(v)), null))}
+        testID={testID}
+      />
+    </View>
+  );
+}
+
 function TextButton({ label, onPress, disabled, testID }: { label: string; onPress: () => void; disabled?: boolean; testID?: string }) {
   return (
     <Pressable
@@ -122,6 +139,9 @@ export function OptionsBar() {
   const zoomOut = useWorkspaceStore((s) => s.zoomOut);
   const setZoomOut = useWorkspaceStore((s) => s.setZoomOut);
   const tools = useDocumentTools(document.id, controller);
+  const paint = useWorkspaceStore((s) => s.paint);
+  const setPaint = useWorkspaceStore((s) => s.setPaint);
+  const background = useWorkspaceStore((s) => s.background);
   const layer = selectedId ? findLayer(document, selectedId) : undefined;
   const update = (patch: Record<string, number>) => (layer ? actions.update(layer.id, patch) : null);
 
@@ -146,6 +166,79 @@ export function OptionsBar() {
         ) : null}
         <TextButton label="Tout sélectionner" onPress={tools.selectAll} />
         <TextButton label="Désélectionner" disabled={!document.selection} onPress={tools.deselect} />
+      </>
+    );
+  } else if (key === 'brush' || key === 'pencil' || key === 'eraser') {
+    const prefix = key === 'brush' ? 'brush' : key === 'eraser' ? 'eraser' : 'pencil';
+    const sizeKey = `${prefix}Size` as const;
+    content = (
+      <>
+        <PaintField label="Taille" value={paint[sizeKey]} suffix="px" min={1} max={5000} onCommit={(v) => setPaint({ [sizeKey]: v })} testID="opt-brush-size" />
+        {key !== 'pencil' ? (
+          <>
+            <PaintField
+              label="Dureté"
+              value={key === 'brush' ? paint.brushHardness : paint.eraserHardness}
+              suffix="%"
+              min={0}
+              max={100}
+              onCommit={(v) => setPaint(key === 'brush' ? { brushHardness: v } : { eraserHardness: v })}
+              testID="opt-brush-hardness"
+            />
+            <PaintField
+              label="Opacité"
+              value={key === 'brush' ? paint.brushOpacity : paint.eraserOpacity}
+              suffix="%"
+              min={1}
+              max={100}
+              onCommit={(v) => setPaint(key === 'brush' ? { brushOpacity: v } : { eraserOpacity: v })}
+              testID="opt-brush-opacity"
+            />
+          </>
+        ) : null}
+        <Divider vertical />
+        <WText dim>{key === 'eraser' ? 'Efface le calque de pixels actif' : 'Peint sur le calque de pixels actif (créé au besoin)'}</WText>
+      </>
+    );
+  } else if (key === 'paint-bucket' || key === 'magic-eraser' || key === 'magic-wand' || key === 'quick-select' || key === 'lasso-magnetic') {
+    const selecting = key === 'magic-wand' || key === 'quick-select' || key === 'lasso-magnetic';
+    content = (
+      <>
+        {selecting
+          ? SELECTION_MODES.map((m) => (
+              <WIconButton key={m.mode} icon={m.icon} label={m.label} active={selectionMode === m.mode} onPress={() => setSelectionMode(m.mode)} />
+            ))
+          : null}
+        {selecting ? <Divider vertical /> : null}
+        {key === 'lasso-magnetic' ? (
+          <PaintField label="Largeur de détection" value={paint.edgeRadius} suffix="px" min={1} max={100} onCommit={(v) => setPaint({ edgeRadius: v })} testID="opt-edge-radius" />
+        ) : (
+          <>
+            <PaintField label="Tolérance" value={paint.tolerance} min={0} max={255} onCommit={(v) => setPaint({ tolerance: v })} testID="opt-tolerance" />
+            {key !== 'quick-select' ? <WCheckbox label="Pixels contigus" checked={paint.contiguous} onChange={(v) => setPaint({ contiguous: v })} /> : null}
+            <WCheckbox label="Tous les calques" checked={paint.sampleAll} onChange={(v) => setPaint({ sampleAll: v })} />
+          </>
+        )}
+      </>
+    );
+  } else if (key === 'gradient') {
+    content = (
+      <>
+        <WIconButton icon="gradient-horizontal" label="Dégradé linéaire" active={paint.gradientKind === 'linear'} onPress={() => setPaint({ gradientKind: 'linear' })} />
+        <WIconButton icon="circle-double" label="Dégradé radial" active={paint.gradientKind === 'radial'} onPress={() => setPaint({ gradientKind: 'radial' })} />
+        <Divider vertical />
+        <View style={[styles.chip, { backgroundColor: foreground }]} />
+        <WText dim>→</WText>
+        <View style={[styles.chip, { backgroundColor: background }]} />
+        <WText dim>Glissez pour tracer le dégradé (dans la sélection s’il y en a une).</WText>
+      </>
+    );
+  } else if (key === 'eyedropper') {
+    content = (
+      <>
+        <View style={[styles.chip, { backgroundColor: foreground }]} accessible accessibilityLabel={`Couleur de premier plan ${foreground}`} />
+        <WText>{foreground}</WText>
+        <WText dim>Touchez l’image pour prendre une couleur (tous les calques visibles).</WText>
       </>
     );
   } else if (key === 'crop') {

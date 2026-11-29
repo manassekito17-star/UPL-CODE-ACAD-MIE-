@@ -185,6 +185,34 @@ function drawPixels(canvas: SkCanvas, layer: PixelLayer, resources: RenderResour
   const sx = layer.width / layer.pixelWidth;
   const sy = layer.height / layer.pixelHeight;
   const paint = Skia.Paint();
+  const entries = Object.entries(layer.tiles);
+  if (entries.length > 1) {
+    // Plusieurs tuiles : assemblées d'abord à la taille réelle (positions
+    // entières, aucun raccord), puis dessinées d'un bloc. Dessinées une à une
+    // à un zoom fractionnaire, leurs bords laissaient de fines lignes.
+    const surface = Skia.Surface.Make(layer.pixelWidth, layer.pixelHeight);
+    if (surface) {
+      const c = surface.getCanvas();
+      for (const [key, uri] of entries) {
+        const image = resources.images.get(uri);
+        if (!image) continue;
+        const [col, row] = key.split(',').map(Number) as [number, number];
+        c.drawImage(image, col * PIXEL_TILE_SIZE, row * PIXEL_TILE_SIZE);
+      }
+      surface.flush();
+      const whole = surface.makeImageSnapshot();
+      surface.dispose();
+      canvas.drawImageRectOptions(
+        whole,
+        Skia.XYWHRect(0, 0, layer.pixelWidth, layer.pixelHeight),
+        Skia.XYWHRect(0, 0, layer.width, layer.height),
+        sx === 1 && sy === 1 ? FilterMode.Nearest : FilterMode.Linear,
+        MipmapMode.None,
+        paint,
+      );
+      return;
+    }
+  }
   for (const [key, uri] of Object.entries(layer.tiles)) {
     const image = resources.images.get(uri);
     if (!image) continue;

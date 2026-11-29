@@ -341,10 +341,10 @@ describe('espace studio : barre d’outils et options', () => {
 
   it('un outil prévu ouvre sa famille sans changer d’outil, chaque entrée porte son module', async () => {
     await openStudio();
-    await fireEvent.press(button('Pinceaux : Pinceau'));
+    await fireEvent.press(button('Correcteurs : Correcteur localisé'));
     const flyout = screen.getByTestId('tool-flyout');
-    expect(within(flyout).getByRole('menuitem', { name: 'Pinceau' })).toBeDisabled();
-    expect(within(flyout).getAllByText('Prévu · phase 4').length).toBeGreaterThanOrEqual(1);
+    expect(within(flyout).getByRole('menuitem', { name: 'Correcteur localisé' })).toBeDisabled();
+    expect(within(flyout).getAllByText('Prévu · phase 6').length).toBe(2);
     expect(useEditorUiStore.getState().activeTool).toBe('pan');
   });
 

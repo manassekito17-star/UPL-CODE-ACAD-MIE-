@@ -144,6 +144,16 @@ export interface DocumentCanvasProps {
   pendingPoints?: readonly { x: number; y: number }[];
   /** Recadrage en attente de validation : l'extérieur est assombri. */
   cropBox?: { x: number; y: number; width: number; height: number } | null;
+  /** Pinceau, crayon, gomme : aperçu du coup en cours (diamètre en pixels du document). */
+  brushPreview?: BrushPreview | null;
+}
+
+export interface BrushPreview {
+  color: string;
+  size: number;
+  opacity: number;
+  /** Gomme : aperçu en gris translucide. */
+  erase: boolean;
 }
 
 /** Repère en cours de glisser (depuis une règle : id vide), affiché à la place du repère. */
@@ -290,6 +300,7 @@ function ToolOverlay({
   draftPoints,
   pendingPoints,
   cropBox,
+  brushPreview,
   width,
   height,
 }: {
@@ -300,6 +311,7 @@ function ToolOverlay({
   draftPoints: SharedValue<{ x: number; y: number }[]>;
   pendingPoints?: readonly { x: number; y: number }[];
   cropBox: { x: number; y: number; width: number; height: number } | null;
+  brushPreview: BrushPreview | null;
   width: number;
   height: number;
 }) {
@@ -312,12 +324,16 @@ function ToolOverlay({
   const phase = useDerivedValue(() => march.get() / scale.get());
   const selectionPath = useMemo(() => (selection ? Skia.Path.MakeFromSVGString(selection) : null), [selection]);
   const ellipse = tool === 'marquee-ellipse';
+  const line = tool === 'gradient';
   const draftPath = useDerivedValue(() => {
     const b = Skia.PathBuilder.Make();
     const box = draftBox.get();
     if (box) {
       const r = Skia.XYWHRect(Math.min(box.x0, box.x1), Math.min(box.y0, box.y1), Math.abs(box.x1 - box.x0), Math.abs(box.y1 - box.y0));
-      if (ellipse) b.addOval(r);
+      if (line) {
+        b.moveTo(box.x0, box.y0);
+        b.lineTo(box.x1, box.y1);
+      } else if (ellipse) b.addOval(r);
       else b.addRect(r);
     }
     const pts = draftPoints.get();
@@ -352,10 +368,24 @@ function ToolOverlay({
         </>
       ) : null}
       {pendingPath ? <Path path={pendingPath} style="stroke" strokeWidth={stroke} color={colors.accent} /> : null}
-      <Path path={draftPath} style="stroke" strokeWidth={stroke} color="#000000" />
-      <Path path={draftPath} style="stroke" strokeWidth={stroke} color="#FFFFFF">
-        <DashPathEffect intervals={dash} />
-      </Path>
+      {brushPreview ? (
+        <Path
+          path={draftPath}
+          style="stroke"
+          strokeWidth={Math.max(1, brushPreview.size)}
+          strokeCap="round"
+          strokeJoin="round"
+          color={brushPreview.erase ? 'rgba(128, 128, 128, 0.6)' : brushPreview.color}
+          opacity={brushPreview.erase ? 1 : brushPreview.opacity}
+        />
+      ) : (
+        <>
+          <Path path={draftPath} style="stroke" strokeWidth={stroke} color="#000000" />
+          <Path path={draftPath} style="stroke" strokeWidth={stroke} color="#FFFFFF">
+            <DashPathEffect intervals={dash} />
+          </Path>
+        </>
+      )}
     </>
   );
 }
@@ -562,6 +592,7 @@ export function DocumentCanvas({
   onToolStroke,
   pendingPoints,
   cropBox = null,
+  brushPreview = null,
 }: DocumentCanvasProps) {
   const pixelRatio = PixelRatio.get();
   const [viewSize, setViewSize] = useState<Size | null>(null);
@@ -1077,6 +1108,7 @@ export function DocumentCanvas({
                 draftPoints={draftPoints}
                 pendingPoints={pendingPoints}
                 cropBox={cropBox}
+                brushPreview={brushPreview}
                 width={width}
                 height={height}
               />

@@ -178,10 +178,108 @@ function GrowBody({ document, contract, onClose }: { document: GraphicDocument; 
   );
 }
 
+/** Un champ, une valeur : contour progressif, plage de couleurs, contour, mémoriser. */
+function SingleFieldBody({
+  title,
+  label,
+  initial,
+  suffix,
+  numeric = true,
+  hint,
+  onSubmit,
+  onClose,
+  testID,
+}: {
+  title: string;
+  label: string;
+  initial: string;
+  suffix?: string;
+  numeric?: boolean;
+  hint?: string;
+  onSubmit: (value: string) => string | null;
+  onClose: () => void;
+  testID: string;
+}) {
+  const [text, setText] = useState(initial);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const submit = () => {
+    const message = onSubmit(text);
+    if (message) setError(message);
+    else onClose();
+  };
+  return (
+    <DialogFrame title={title} confirmLabel="OK" onConfirm={submit} onCancel={onClose} testID={testID}>
+      {hint ? (
+        <AppText variant="caption" tone="secondary">
+          {hint}
+        </AppText>
+      ) : null}
+      <View style={styles.row}>
+        <TextField
+          label={label}
+          suffix={suffix}
+          value={text}
+          onChangeText={setText}
+          keyboardType={numeric ? 'decimal-pad' : 'default'}
+          selectTextOnFocus
+          autoFocus
+          error={error}
+          returnKeyType="done"
+          onSubmitEditing={submit}
+          testID={`${testID}-value`}
+        />
+      </View>
+    </DialogFrame>
+  );
+}
+
+/** Édition › Remplir… : couleur de premier plan, d'arrière-plan, noir, blanc ou gris 50 %, et opacité. */
+function FillBody({ document, onClose }: { document: GraphicDocument; onClose: () => void }) {
+  const tools = useDocumentTools(document.id);
+  const foreground = useWorkspaceStore((s) => s.foreground);
+  const background = useWorkspaceStore((s) => s.background);
+  const [what, setWhat] = useState<'fg' | 'bg' | 'black' | 'white' | 'gray'>('fg');
+  const [opacity, setOpacity] = useState('100');
+  const [error, setError] = useState<string | undefined>(undefined);
+  const color = { fg: foreground, bg: background, black: '#000000', white: '#FFFFFF', gray: '#808080' }[what];
+  const submit = () => {
+    const o = parse(opacity);
+    if (!(o >= 1 && o <= 100)) {
+      setError('Opacité : entre 1 et 100 %.');
+      return;
+    }
+    if (tools.pixels.fill(color, o / 100)) onClose();
+    else onClose();
+  };
+  return (
+    <DialogFrame title="Remplir" confirmLabel="OK" onConfirm={submit} onCancel={onClose} testID="fill-dialog">
+      <AppText variant="caption" tone="secondary">
+        {document.selection ? 'Remplit la sélection' : 'Remplit tout le calque'} (calque de pixels actif, créé au besoin).
+      </AppText>
+      <SegmentedControl
+        label="Contenu"
+        value={what}
+        onChange={setWhat}
+        options={[
+          { value: 'fg', label: 'Premier plan' },
+          { value: 'bg', label: 'Arrière-plan' },
+          { value: 'black', label: 'Noir' },
+          { value: 'white', label: 'Blanc' },
+          { value: 'gray', label: 'Gris 50 %' },
+        ]}
+      />
+      <View style={styles.row}>
+        <TextField label="Opacité" suffix="%" value={opacity} onChangeText={setOpacity} keyboardType="number-pad" selectTextOnFocus error={error} testID="fill-opacity" />
+      </View>
+    </DialogFrame>
+  );
+}
+
 /** Boîtes des menus Image et Sélection, communes au téléphone et à la tablette. */
 export function DocumentDialogs({ document }: { document: GraphicDocument }) {
   const dialog = useWorkspaceStore((s) => s.documentDialog);
   const setDialog = useWorkspaceStore((s) => s.setDocumentDialog);
+  const tools = useDocumentTools(document.id);
   const close = () => setDialog(null);
   const modal = (which: DocumentDialog, body: React.ReactNode) => (
     <Modal visible={dialog === which} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
@@ -194,6 +292,65 @@ export function DocumentDialogs({ document }: { document: GraphicDocument }) {
       {modal('canvasSize', <CanvasSizeBody document={document} onClose={close} />)}
       {modal('grow', <GrowBody document={document} contract={false} onClose={close} />)}
       {modal('contract', <GrowBody document={document} contract onClose={close} />)}
+      {modal('fill', <FillBody document={document} onClose={close} />)}
+      {modal(
+        'feather',
+        <SingleFieldBody
+          title="Contour progressif"
+          label="Rayon"
+          suffix="px"
+          initial={String(document.selectionFeather ?? 5)}
+          hint="Adoucit le bord de la sélection pour la peinture, le remplissage et l’effacement."
+          onSubmit={(v) => tools.feather(parse(v))}
+          onClose={close}
+          testID="feather-dialog"
+        />,
+      )}
+      {modal(
+        'colorRange',
+        <SingleFieldBody
+          title="Plage de couleurs"
+          label="Tolérance (0 à 255)"
+          initial="32"
+          hint="Sélectionne dans toute l’image les pixels proches de la couleur de premier plan (prenez-la avec la pipette)."
+          onSubmit={(v) => {
+            const t = parse(v);
+            return t >= 0 && t <= 255 ? tools.pixels.colorRange(Math.round(t)) : 'Entre 0 et 255.';
+          }}
+          onClose={close}
+          testID="color-range-dialog"
+        />,
+      )}
+      {modal(
+        'stroke',
+        <SingleFieldBody
+          title="Contour"
+          label="Épaisseur"
+          suffix="px"
+          initial="4"
+          hint="Trace le bord de la sélection avec la couleur de premier plan, sur le calque de pixels actif."
+          onSubmit={(v) => {
+            const w = parse(v);
+            if (!(w >= 1 && w <= 250)) return 'Entre 1 et 250 px.';
+            tools.pixels.stroke(useWorkspaceStore.getState().foreground, w);
+            return null;
+          }}
+          onClose={close}
+          testID="stroke-dialog"
+        />,
+      )}
+      {modal(
+        'saveSelection',
+        <SingleFieldBody
+          title="Mémoriser la sélection"
+          label="Nom"
+          numeric={false}
+          initial={`Sélection ${(document.savedSelections?.length ?? 0) + 1}`}
+          onSubmit={(v) => tools.saveSelection(v)}
+          onClose={close}
+          testID="save-selection-dialog"
+        />,
+      )}
     </>
   );
 }

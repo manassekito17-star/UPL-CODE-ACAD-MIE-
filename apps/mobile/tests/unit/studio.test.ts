@@ -74,6 +74,16 @@ describe('catalogue d’outils', () => {
         'shape-polygon',
         'shape-line',
         'shape-custom',
+        'brush',
+        'pencil',
+        'eraser',
+        'magic-eraser',
+        'paint-bucket',
+        'gradient',
+        'eyedropper',
+        'magic-wand',
+        'quick-select',
+        'lasso-magnetic',
       ].sort(),
     );
   });

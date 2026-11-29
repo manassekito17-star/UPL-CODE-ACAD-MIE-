@@ -221,3 +221,19 @@ multiple, phase 7) ; calques de pixels redimensionnés étirés sans
 ré-échantillonnage (phase 4). Entrée / Échap pour le recadrage et le lasso
 polygonal : clavier du navigateur ; sur Android, boutons de la barre
 d'options.
+
+## Avancement — phase 4 (terminée)
+
+Fait et testé : moteur de pixels par tuiles ; pinceau, crayon, gomme, gomme
+magique, pot de peinture, dégradé, pipette, baguette magique, sélection
+rapide, lasso magnétique ; contour progressif, plage de couleurs, mémoriser
+/ récupérer la sélection ; couper, copier, copier avec fusion, coller,
+effacer, remplir, contour ; pixelliser, fusionner vers le bas, fusionner
+les calques visibles, aplatir ; verrou des pixels transparents. Vérifié par
+tests au pixel près (vrai Skia) et par `e2e/parcours-phase4.js` (gestes
+réels, couleurs lues à l'écran, rechargement).
+
+Limites connues : le lasso magnétique accroche chaque point au bord le plus
+marqué dans un rayon (pas de « fil » calculé en continu) ; la sélection
+rapide réunit les zones de couleur proche sous le tracé ; l'analyse des
+couleurs se fait à 4 Mpx au plus (au-delà, à échelle réduite).

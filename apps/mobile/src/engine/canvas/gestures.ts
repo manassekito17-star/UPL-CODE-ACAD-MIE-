@@ -27,7 +27,17 @@ export type ToolId =
   | 'lasso-polygon'
   | 'shape-draw'
   | 'crop'
-  | 'zoom';
+  | 'zoom'
+  | 'brush'
+  | 'pencil'
+  | 'eraser'
+  | 'magic-eraser'
+  | 'paint-bucket'
+  | 'gradient'
+  | 'eyedropper'
+  | 'magic-wand'
+  | 'quick-select'
+  | 'lasso-magnetic';
 
 /**
  * Geste à un doigt des outils de tracé :
@@ -45,9 +55,19 @@ export function drawGestureOf(tool: ToolId): DrawGesture {
     case 'marquee-ellipse':
     case 'shape-draw':
     case 'crop':
+    case 'gradient':
       return 'box';
     case 'lasso':
+    case 'lasso-magnetic':
+    case 'brush':
+    case 'pencil':
+    case 'eraser':
+    case 'quick-select':
       return 'path';
+    case 'magic-eraser':
+    case 'paint-bucket':
+    case 'eyedropper':
+    case 'magic-wand':
     case 'marquee-row':
     case 'marquee-column':
     case 'lasso-polygon':

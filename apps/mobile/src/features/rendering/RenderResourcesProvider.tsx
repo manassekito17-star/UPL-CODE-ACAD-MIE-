@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import type { Layer } from '@/engine/layers';
 import { NO_RESOURCES, TEXT_FONT_FAMILY, type RenderResources } from '@/engine/renderer';
 
+import { producedImages, setCurrentResources } from './tileCache';
+
 /**
  * Ressources de rendu de l'éditeur : la police embarquée (Inter, licence
  * OFL) et les images du document décodées par Skia. Le canvas
@@ -37,8 +39,16 @@ function useDecodedImages(layers: readonly Layer[]): ReadonlyMap<string, SkImage
   useEffect(() => {
     let cancelled = false;
     const wanted = uris === '' ? [] : uris.split('\n');
+    const wantedSet = new Set(wanted);
     for (const uri of [...cache.current.keys()]) {
-      if (!wanted.includes(uri)) cache.current.delete(uri);
+      if (!wantedSet.has(uri)) cache.current.delete(uri);
+    }
+    for (const uri of [...producedImages.keys()]) {
+      if (!wantedSet.has(uri)) producedImages.delete(uri);
+    }
+    for (const uri of wanted) {
+      const made = producedImages.get(uri);
+      if (made) cache.current.set(uri, made);
     }
     const missing = wanted.filter((uri) => !cache.current.has(uri));
     const decode = async (uri: string): Promise<[string, SkImage | null]> => {
@@ -60,12 +70,23 @@ function useDecodedImages(layers: readonly Layer[]): ReadonlyMap<string, SkImage
     };
   }, [uris]);
 
-  return images;
+  // Images produites à l'instant : visibles dès ce rendu, sans attendre le décodage.
+  return useMemo(() => {
+    const wanted = uris === '' ? [] : uris.split('\n');
+    if (wanted.every((u) => images.has(u) || !producedImages.has(u))) return images;
+    const merged = new Map(images);
+    for (const u of wanted) {
+      const made = producedImages.get(u);
+      if (made && !merged.has(u)) merged.set(u, made);
+    }
+    return merged;
+  }, [images, uris]);
 }
 
 export function RenderResourcesProvider({ layers, children }: { layers: readonly Layer[]; children: ReactNode }) {
   const fonts = useFonts({ [TEXT_FONT_FAMILY]: FONT_FILES });
   const images = useDecodedImages(layers);
   const value = useMemo<RenderResources>(() => ({ fonts, images }), [fonts, images]);
+  useEffect(() => setCurrentResources(value), [value]);
   return <RenderResourcesContext.Provider value={value}>{children}</RenderResourcesContext.Provider>;
 }

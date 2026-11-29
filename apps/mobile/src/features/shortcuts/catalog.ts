@@ -32,6 +32,14 @@ export type CommandId =
   | 'view.snap'
   | 'view.lockGuides'
   | 'select.all'
+  | 'select.feather'
+  | 'edit.cut'
+  | 'edit.copy'
+  | 'edit.copyMerged'
+  | 'edit.paste'
+  | 'edit.fill'
+  | 'layer.mergeDown'
+  | 'layer.mergeVisible'
   | 'select.none'
   | 'select.reselect'
   | 'select.invert'
@@ -65,6 +73,14 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { chord: 'escape', command: 'tool.cancel', label: 'Annuler le recadrage ou le lasso polygonal', group: 'Édition' },
   { chord: 'mod+alt+i', command: 'image.size', label: 'Taille de l’image', group: 'Image' },
   { chord: 'mod+alt+c', command: 'image.canvasSize', label: 'Taille de la zone de travail', group: 'Image' },
+  { chord: 'mod+x', command: 'edit.cut', label: 'Couper', group: 'Édition' },
+  { chord: 'mod+c', command: 'edit.copy', label: 'Copier', group: 'Édition' },
+  { chord: 'mod+shift+c', command: 'edit.copyMerged', label: 'Copier avec fusion', group: 'Édition' },
+  { chord: 'mod+v', command: 'edit.paste', label: 'Coller', group: 'Édition' },
+  { chord: 'shift+f5', command: 'edit.fill', label: 'Remplir', group: 'Édition' },
+  { chord: 'mod+e', command: 'layer.mergeDown', label: 'Fusionner vers le bas', group: 'Calque' },
+  { chord: 'mod+shift+e', command: 'layer.mergeVisible', label: 'Fusionner les calques visibles', group: 'Calque' },
+  { chord: 'shift+f6', command: 'select.feather', label: 'Contour progressif', group: 'Sélection' },
   { chord: 'mod+a', command: 'select.all', label: 'Tout sélectionner', group: 'Sélection' },
   { chord: 'mod+d', command: 'select.none', label: 'Désélectionner', group: 'Sélection' },
   { chord: 'mod+shift+d', command: 'select.reselect', label: 'Resélectionner', group: 'Sélection' },

@@ -46,8 +46,10 @@ describe('raccourcis clavier (lot D)', () => {
     expect(useWorkspaceStore.getState().railToolKey).toBe('shape-rounded');
     expect(useWorkspaceStore.getState().shapeKind).toBe('rounded-rectangle');
     await press('b');
-    expect(screen.getByTestId('toast')).toHaveTextContent('Pinceau (B) : prévu (phase 4), pas encore disponible.');
-    expect(useEditorUiStore.getState().activeTool).toBe('shape-draw');
+    expect(useEditorUiStore.getState().activeTool).toBe('brush');
+    await press('j');
+    expect(screen.getByTestId('toast')).toHaveTextContent('Correcteur localisé (J) : prévu (phase 6), pas encore disponible.');
+    expect(useEditorUiStore.getState().activeTool).toBe('brush');
   });
 
   it('Ctrl+Z / Ctrl+Maj+Z, Ctrl+J, Suppr avec confirmation', async () => {

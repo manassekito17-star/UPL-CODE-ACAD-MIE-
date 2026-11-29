@@ -269,7 +269,17 @@ export function LayersPanel() {
       </View>
       <View style={styles.toolbar}>
         <WText dim>Verrou :</WText>
-        <WIconButton icon="checkerboard" label="Verrouiller les pixels transparents" hint="Prévu avec les pinceaux (phase 4)" size={15} style={styles.lockButton} disabled />
+        <WIconButton
+          icon="checkerboard"
+          label="Verrouiller les pixels transparents"
+          hint="Calques de pixels : on ne peint que là où il y a déjà de la matière"
+          size={15}
+          style={styles.lockButton}
+          active={!!selected?.locks.transparency}
+          disabled={selected?.type !== 'pixel'}
+          onPress={() => selected && actions.setLocks(selected.id, { transparency: !selected.locks.transparency })}
+          testID="layers-lock-transparency"
+        />
         <WIconButton
           icon="brush"
           label="Verrouiller les pixels"

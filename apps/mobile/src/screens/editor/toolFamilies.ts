@@ -80,7 +80,7 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     items: [
       ok('lasso', 'Lasso', 'lasso', { kind: 'mode', mode: 'lasso' }),
       ok('lasso-polygon', 'Lasso polygonal', 'vector-polygon', { kind: 'mode', mode: 'lasso-polygon' }, 'toucher pour poser les points ; toucher le premier point ou « Fermer » pour terminer'),
-      todo('lasso-magnetic', 'Lasso magnétique', 'magnet', 'phase 4'),
+      ok('lasso-magnetic', 'Lasso magnétique', 'magnet', { kind: 'mode', mode: 'lasso-magnetic' }, 'le tracé s’accroche aux bords proches'),
     ],
   },
   {
@@ -88,8 +88,8 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     label: 'Sélection intelligente',
     shortcut: 'W',
     items: [
-      todo('quick-select', 'Sélection rapide', 'auto-fix', 'phase 4'),
-      todo('magic-wand', 'Baguette magique', 'magic-staff', 'phase 4'),
+      ok('quick-select', 'Sélection rapide', 'auto-fix', { kind: 'mode', mode: 'quick-select' }, 'peindre sur la zone : ajoute les couleurs proches'),
+      ok('magic-wand', 'Baguette magique', 'magic-staff', { kind: 'mode', mode: 'magic-wand' }, 'toucher : sélectionne la couleur proche (tolérance)'),
       todo('select-subject', 'Sélection de sujet', 'account-box-outline', 'bloqué : modèle de segmentation'),
     ],
   },
@@ -103,7 +103,7 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     id: 'eyedropper',
     label: 'Pipettes',
     shortcut: 'I',
-    items: [todo('eyedropper', 'Pipette', 'eyedropper', 'phase 4'), todo('color-sampler', 'Échantillonneur de couleurs', 'eyedropper-plus', 'phase 4')],
+    items: [ok('eyedropper', 'Pipette', 'eyedropper', { kind: 'mode', mode: 'eyedropper' }, 'toucher : prend la couleur de premier plan'), todo('color-sampler', 'Échantillonneur de couleurs', 'eyedropper-plus', 'phase 7')],
   },
   {
     id: 'healing',
@@ -122,20 +122,20 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     label: 'Pinceaux',
     shortcut: 'B',
     items: [
-      todo('brush', 'Pinceau', 'brush', 'phase 4'),
-      todo('pencil', 'Crayon', 'pencil', 'phase 4'),
+      ok('brush', 'Pinceau', 'brush', { kind: 'mode', mode: 'brush' }, 'taille, dureté, opacité dans la barre d’options'),
+      ok('pencil', 'Crayon', 'pencil', { kind: 'mode', mode: 'pencil' }, 'trait net, sans lissage'),
       todo('color-replace', 'Remplacement de couleur', 'brush-variant', 'phase 6'),
       todo('mixer-brush', 'Pinceau mélangeur', 'water-outline', 'phase 6'),
     ],
   },
-  { id: 'history-brush', label: 'Pinceau historique', shortcut: 'Y', items: [todo('history-brush', 'Pinceau historique', 'history', 'phase 4')] },
+  { id: 'history-brush', label: 'Pinceau historique', shortcut: 'Y', items: [todo('history-brush', 'Pinceau historique', 'history', 'phase 7')] },
   {
     id: 'eraser',
     label: 'Gommes',
     shortcut: 'E',
     items: [
-      todo('eraser', 'Gomme', 'eraser', 'phase 4'),
-      todo('magic-eraser', 'Gomme magique', 'eraser-variant', 'phase 4'),
+      ok('eraser', 'Gomme', 'eraser', { kind: 'mode', mode: 'eraser' }),
+      ok('magic-eraser', 'Gomme magique', 'eraser-variant', { kind: 'mode', mode: 'magic-eraser' }, 'toucher : efface la couleur proche'),
       todo('background-eraser', 'Gomme d’arrière-plan', 'image-filter-center-focus-weak', 'phase 6'),
     ],
   },
@@ -143,7 +143,7 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     id: 'fill',
     label: 'Remplissages',
     shortcut: 'G',
-    items: [todo('gradient', 'Dégradé', 'gradient-horizontal', 'phase 4'), todo('paint-bucket', 'Pot de peinture', 'format-color-fill', 'phase 4')],
+    items: [ok('gradient', 'Dégradé', 'gradient-horizontal', { kind: 'mode', mode: 'gradient' }, 'glisser : premier plan → arrière-plan'), ok('paint-bucket', 'Pot de peinture', 'format-color-fill', { kind: 'mode', mode: 'paint-bucket' }, 'toucher : remplit la couleur proche')],
   },
   {
     id: 'blur',

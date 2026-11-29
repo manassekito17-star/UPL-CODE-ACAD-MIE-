@@ -37,7 +37,41 @@ export {
 } from './workspaceLayout';
 
 /** Espace de travail fourni par l'application (disposition par défaut). */
-export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract';
+export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract' | 'feather' | 'colorRange' | 'fill' | 'stroke' | 'saveSelection';
+
+export interface PaintSettings {
+  brushSize: number;
+  /** 0 à 100 %. */
+  brushHardness: number;
+  brushOpacity: number;
+  pencilSize: number;
+  eraserSize: number;
+  eraserHardness: number;
+  eraserOpacity: number;
+  /** Tolérance des outils par couleur (0 à 255). */
+  tolerance: number;
+  contiguous: boolean;
+  /** Analyser tous les calques visibles (sinon le calque actif). */
+  sampleAll: boolean;
+  gradientKind: 'linear' | 'radial';
+  /** Lasso magnétique : rayon de recherche des bords (px). */
+  edgeRadius: number;
+}
+
+export const DEFAULT_PAINT: PaintSettings = {
+  brushSize: 20,
+  brushHardness: 80,
+  brushOpacity: 100,
+  pencilSize: 2,
+  eraserSize: 30,
+  eraserHardness: 100,
+  eraserOpacity: 100,
+  tolerance: 32,
+  contiguous: true,
+  sampleAll: true,
+  gradientKind: 'linear',
+  edgeRadius: 10,
+};
 
 export const DEFAULT_WORKSPACE = 'Essentiels';
 export const WORKSPACE_NAME_MAX = 40;
@@ -141,6 +175,9 @@ export interface WorkspaceState extends WorkspaceLayout {
   /** Outil Zoom : zoom arrière au toucher. */
   zoomOut: boolean;
   setZoomOut: (out: boolean) => void;
+  /** Réglages des outils de peinture et de sélection par couleur. */
+  paint: PaintSettings;
+  setPaint: (patch: Partial<PaintSettings>) => void;
   /** Lasso polygonal en cours (points du document) et recadrage en attente de validation. */
   polygonPoints: readonly { x: number; y: number }[];
   setPolygonPoints: (points: readonly { x: number; y: number }[]) => void;
@@ -201,6 +238,7 @@ const initialState = {
   shapeKind: 'rectangle' as ShapeKind,
   shapeStroke: { color: '#000000', width: 0 },
   zoomOut: false,
+  paint: DEFAULT_PAINT,
   polygonPoints: [] as readonly { x: number; y: number }[],
   cropBox: null as { x: number; y: number; width: number; height: number } | null,
   documentDialog: null as DocumentDialog | null,
@@ -319,6 +357,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   setShapeKind: (shapeKind) => set({ shapeKind }),
   setShapeStroke: (shapeStroke) => set({ shapeStroke }),
   setZoomOut: (zoomOut) => set({ zoomOut }),
+  setPaint: (patch) => set((st) => ({ paint: { ...st.paint, ...patch } })),
   setPolygonPoints: (polygonPoints) => set({ polygonPoints }),
   setCropBox: (cropBox) => set({ cropBox }),
   setDocumentDialog: (documentDialog) => set({ documentDialog }),

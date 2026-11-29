@@ -5,6 +5,17 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Mission « 100 % opérationnel », phase 4 — Pixels et couleur
+
+- **Moteur de pixels par tuiles** : peindre ne réécrit que les tuiles touchées (PNG immuables : fichiers sur l'appareil, intégrées au projet sur le web) ; chaque action est une étape d'historique ; les tuiles produites s'affichent tout de suite (pas de clignotement).
+- **Outils** : Pinceau (taille, dureté, opacité), Crayon (trait net), Gomme, Gomme magique, Pot de peinture (tolérance, contigu, tous les calques), Dégradé (linéaire ou radial, premier plan → arrière-plan), Pipette, Baguette magique, Sélection rapide, Lasso magnétique (accroché aux bords). Peindre sur un calque qui n'est pas de pixels crée un calque de pixels au-dessus.
+- **Sélections** : la peinture, le remplissage et l'effacement respectent la sélection ; **contour progressif** (Maj+F6) ; **plage de couleurs** ; **mémoriser / récupérer la sélection** (enregistrées avec le projet).
+- **Édition** : Couper (Ctrl+X), Copier (Ctrl+C), Copier avec fusion (Ctrl+Maj+C), Coller (Ctrl+V, à la même place), Effacer (Suppr avec une sélection), Remplir… (Maj+F5 : premier plan, arrière-plan, noir, blanc, gris, opacité), Contour….
+- **Calque** : Pixelliser, Fusionner vers le bas (Ctrl+E), Fusionner les calques visibles (Ctrl+Maj+E), Aplatir l'image ; **verrou des pixels transparents** actif.
+- Corrigé : fines lignes aux jointures des tuiles à un zoom fractionnaire.
+- Toujours « Prévu » : Échantillonneur de couleurs, Pinceau historique (phase 7) ; Remplacement de couleur, Pinceau mélangeur, Gomme d'arrière-plan, Flou, Netteté, Doigt, Densité, Éponge, Correcteurs, Tampons (phase 6). Raccourcis Maj+F5 / Maj+F6 et Entrée / Échap : clavier du navigateur ; sur Android, par les menus.
+- Tests : 441 (429 avant), dont 12 tests au pixel près sur le vrai moteur Skia ; parcours navigateur `e2e/parcours-phase4.js` (pinceau, gomme, pipette, pot, baguette + Suppr, remplir, copier / coller, fusion, rechargement) ; parcours précédents rejoués.
+
 ### Mission « 100 % opérationnel », phase 3 — Sélections, formes, recadrage, transformations
 
 - **Sélections** : rectangle, ellipse, ligne et colonne d'un pixel, lasso, lasso polygonal ; modes **nouvelle, ajouter, soustraire, intersection** (barre d'options) ; contour en **fourmis animées** ; chaque sélection est une étape de l'historique et est enregistrée avec le projet.
