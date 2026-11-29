@@ -7,6 +7,7 @@ Vercel relié au dépôt GitHub, distinct de celui du site à la racine.
 |---|---|
 | Root Directory | `apps/mobile` |
 | Framework Preset | Other |
+| Adresse publique | `https://zenora-design.vercel.app` (page d'installation : `/installer/`) |
 | Branche de production | `claude/youthful-rubin-3miiu6` (tant que l'application n'est pas sur `main`) |
 | Construction, sortie | lues dans `apps/mobile/vercel.json` : `npm ci`, `npm run web:build`, `dist/web` |
 
