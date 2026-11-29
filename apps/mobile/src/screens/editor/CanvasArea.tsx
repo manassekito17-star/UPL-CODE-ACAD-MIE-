@@ -5,6 +5,7 @@ import { AppText, IconButton } from '@/components/ui';
 import { DocumentCanvasHost, type CanvasController, type ViewSharedValues } from '@/engine/canvas';
 import type { GraphicDocument } from '@/engine/documents';
 import { useGuideCanvasProps } from '@/features/guides/useGuideCanvasProps';
+import { useToolCanvasProps } from '@/features/tools/useDocumentTools';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { useRenderResources } from '@/features/rendering/RenderResourcesProvider';
 import { registerCanvas } from '@/features/shortcuts/dispatcher';
@@ -34,6 +35,7 @@ export function CanvasArea({ document, controllerRef, view, onZoomChange }: Canv
   const guideProps = useGuideCanvasProps(document);
   const ownController = useRef<CanvasController>(null);
   const controller = controllerRef ?? ownController;
+  const toolProps = useToolCanvasProps(document, controller);
   useEffect(() => registerCanvas(controller), [controller]);
   const [zoom, setZoomState] = useState<number | null>(null);
   const setZoom = (percent: number) => {
@@ -57,6 +59,7 @@ export function CanvasArea({ document, controllerRef, view, onZoomChange }: Canv
         onLayerTransformed={actions.transform}
         view={view}
         {...guideProps}
+        {...toolProps}
       />
 
       <View style={styles.zoomBar} accessibilityRole="toolbar" accessibilityLabel="Zoom">

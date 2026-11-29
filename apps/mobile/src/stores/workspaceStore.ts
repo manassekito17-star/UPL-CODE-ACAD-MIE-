@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
 import { DEFAULT_GRID, type GridSettings } from '@/engine/guides';
+import type { ShapeKind } from '@/engine/layers/types';
+import type { SelectionMode } from '@/engine/selection';
 
 import {
   DEFAULT_LAYOUT,
@@ -35,6 +37,8 @@ export {
 } from './workspaceLayout';
 
 /** Espace de travail fourni par l'application (disposition par défaut). */
+export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract';
+
 export const DEFAULT_WORKSPACE = 'Essentiels';
 export const WORKSPACE_NAME_MAX = 40;
 
@@ -126,6 +130,25 @@ export interface WorkspaceState extends WorkspaceLayout {
    */
   phoneInterface: 'studio' | 'simple';
   setPhoneInterface: (value: 'studio' | 'simple') => void;
+  /** Outils de sélection : nouvelle sélection, ajouter, soustraire, intersection. */
+  selectionMode: SelectionMode;
+  setSelectionMode: (mode: SelectionMode) => void;
+  /** Outils de forme : forme tracée, contour (couleur, épaisseur ; 0 = aucun). */
+  shapeKind: ShapeKind;
+  setShapeKind: (kind: ShapeKind) => void;
+  shapeStroke: { color: string; width: number };
+  setShapeStroke: (stroke: { color: string; width: number }) => void;
+  /** Outil Zoom : zoom arrière au toucher. */
+  zoomOut: boolean;
+  setZoomOut: (out: boolean) => void;
+  /** Lasso polygonal en cours (points du document) et recadrage en attente de validation. */
+  polygonPoints: readonly { x: number; y: number }[];
+  setPolygonPoints: (points: readonly { x: number; y: number }[]) => void;
+  cropBox: { x: number; y: number; width: number; height: number } | null;
+  /** Boîte de dialogue des menus Image et Sélection ouverte. */
+  documentDialog: DocumentDialog | null;
+  setDocumentDialog: (dialog: DocumentDialog | null) => void;
+  setCropBox: (box: { x: number; y: number; width: number; height: number } | null) => void;
   /** Boîte ouverte depuis le menu Affichage. */
   viewDialog: 'newGuide' | 'grid' | null;
   setViewDialog: (dialog: 'newGuide' | 'grid' | null) => void;
@@ -174,6 +197,13 @@ const initialState = {
   grid: DEFAULT_GRID,
   viewDialog: null as 'newGuide' | 'grid' | null,
   phoneInterface: 'studio' as 'studio' | 'simple',
+  selectionMode: 'new' as SelectionMode,
+  shapeKind: 'rectangle' as ShapeKind,
+  shapeStroke: { color: '#000000', width: 0 },
+  zoomOut: false,
+  polygonPoints: [] as readonly { x: number; y: number }[],
+  cropBox: null as { x: number; y: number; width: number; height: number } | null,
+  documentDialog: null as DocumentDialog | null,
   openDocuments: [] as readonly string[],
   saveAsRequest: null as { documentId: string; mode: 'saveAs' | 'duplicate' } | null,
   pendingDeleteLayerId: null as string | null,
@@ -285,6 +315,13 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   setGrid: (grid) => set({ grid, gridVisible: true }),
   setViewDialog: (viewDialog) => set({ viewDialog }),
   setPhoneInterface: (phoneInterface) => set({ phoneInterface, openStripPanel: null }),
+  setSelectionMode: (selectionMode) => set({ selectionMode }),
+  setShapeKind: (shapeKind) => set({ shapeKind }),
+  setShapeStroke: (shapeStroke) => set({ shapeStroke }),
+  setZoomOut: (zoomOut) => set({ zoomOut }),
+  setPolygonPoints: (polygonPoints) => set({ polygonPoints }),
+  setCropBox: (cropBox) => set({ cropBox }),
+  setDocumentDialog: (documentDialog) => set({ documentDialog }),
 
   openDocument: (id) => set((s) => (s.openDocuments.includes(id) ? s : { openDocuments: [...s.openDocuments, id] })),
   closeDocument: (id) => {

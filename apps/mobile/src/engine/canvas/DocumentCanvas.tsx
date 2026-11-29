@@ -1,4 +1,4 @@
-import { Canvas, Circle, Group, Line, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
+import { Canvas, Circle, DashPathEffect, FillType, Group, Line, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { PixelRatio, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
@@ -8,7 +8,7 @@ import {
   useSimultaneousGestures,
   useTapGesture,
 } from 'react-native-gesture-handler';
-import { useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { Easing, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import {
@@ -68,7 +68,7 @@ import {
 } from '@/engine/transformations';
 import { colors } from '@/theme';
 
-import { oneFingerMovesView, pickDragLayer, type ToolId } from './gestures';
+import { drawGestureOf, oneFingerMovesView, pickDragLayer, type DrawGesture, type ToolId, type ToolStroke } from './gestures';
 
 /** Commandes de la vue, appelées par les boutons de zoom de l'interface. */
 export interface CanvasController {
@@ -77,6 +77,10 @@ export interface CanvasController {
   setZoomPercent: (percent: number) => void;
   /** Centre la vue sur le point (x, y) du document, sans changer le zoom. */
   centerOn: (x: number, y: number) => void;
+  /** Zoome d'un facteur en gardant le point (x, y) du document sous le doigt (outil Zoom). */
+  zoomAtPoint: (x: number, y: number, factor: number) => void;
+  /** Échelle actuelle (points écran par pixel du document). */
+  getScale: () => number;
 }
 
 export interface DocumentCanvasProps {
@@ -132,6 +136,14 @@ export interface DocumentCanvasProps {
    * où il a été relâché, éventuellement hors du document.
    */
   onGuideDropped?: (id: string, position: number) => void;
+  /** Sélection active (contour SVG dans le repère du document), affichée en pointillés animés. */
+  selection?: string | null;
+  /** Outils de tracé (sélections, formes, recadrage, zoom) : geste terminé, en coordonnées du document. */
+  onToolStroke?: (stroke: ToolStroke) => void;
+  /** Lasso polygonal en cours : points déjà posés. */
+  pendingPoints?: readonly { x: number; y: number }[];
+  /** Recadrage en attente de validation : l'extérieur est assombri. */
+  cropBox?: { x: number; y: number; width: number; height: number } | null;
 }
 
 /** Repère en cours de glisser (depuis une règle : id vide), affiché à la place du repère. */
@@ -190,7 +202,7 @@ const INITIAL_GEOMETRY: LayerGeometry = { x: 0, y: 0, width: 1, height: 1, rotat
 
 function geometryOf(l: LayerGeometry): LayerGeometry {
   'worklet';
-  return { x: l.x, y: l.y, width: l.width, height: l.height, rotation: l.rotation };
+  return { x: l.x, y: l.y, width: l.width, height: l.height, rotation: l.rotation, flipX: !!l.flipX, flipY: !!l.flipY };
 }
 
 /**
@@ -261,6 +273,89 @@ function LayerTree({ layers, parentId, m, resources, width, height }: { layers: 
         if (isDocumentWide(layer)) return <DocumentWideNode key={layer.id} layer={layer} width={width} height={height} />;
         return <LayerNode key={layer.id} layer={layer} m={m} resources={resources} />;
       })}
+    </>
+  );
+}
+
+/**
+ * Sélection (pointillés noirs et blancs qui défilent : les « fourmis »),
+ * aperçu du geste en cours, lasso polygonal en cours, recadrage en attente.
+ * Traits d'un point écran quel que soit le zoom.
+ */
+function ToolOverlay({
+  tool,
+  scale,
+  selection,
+  draftBox,
+  draftPoints,
+  pendingPoints,
+  cropBox,
+  width,
+  height,
+}: {
+  tool: ToolId;
+  scale: SharedValue<number>;
+  selection: string | null;
+  draftBox: SharedValue<{ x0: number; y0: number; x1: number; y1: number } | null>;
+  draftPoints: SharedValue<{ x: number; y: number }[]>;
+  pendingPoints?: readonly { x: number; y: number }[];
+  cropBox: { x: number; y: number; width: number; height: number } | null;
+  width: number;
+  height: number;
+}) {
+  const stroke = useDerivedValue(() => 1 / scale.get());
+  const dash = useDerivedValue(() => [4 / scale.get(), 4 / scale.get()]);
+  const march = useSharedValue(0);
+  useEffect(() => {
+    march.set(withRepeat(withTiming(8, { duration: 700, easing: Easing.linear }), -1, false));
+  }, [march]);
+  const phase = useDerivedValue(() => march.get() / scale.get());
+  const selectionPath = useMemo(() => (selection ? Skia.Path.MakeFromSVGString(selection) : null), [selection]);
+  const ellipse = tool === 'marquee-ellipse';
+  const draftPath = useDerivedValue(() => {
+    const b = Skia.PathBuilder.Make();
+    const box = draftBox.get();
+    if (box) {
+      const r = Skia.XYWHRect(Math.min(box.x0, box.x1), Math.min(box.y0, box.y1), Math.abs(box.x1 - box.x0), Math.abs(box.y1 - box.y0));
+      if (ellipse) b.addOval(r);
+      else b.addRect(r);
+    }
+    const pts = draftPoints.get();
+    pts.forEach((p, i) => (i === 0 ? b.moveTo(p.x, p.y) : b.lineTo(p.x, p.y)));
+    return b.build();
+  });
+  const pendingPath = useMemo(() => {
+    if (!pendingPoints || pendingPoints.length === 0) return null;
+    const b = Skia.PathBuilder.Make();
+    pendingPoints.forEach((p, i) => (i === 0 ? b.moveTo(p.x, p.y) : b.lineTo(p.x, p.y)));
+    return b.build();
+  }, [pendingPoints]);
+  const cropShade = useMemo(() => {
+    if (!cropBox) return null;
+    const b = Skia.PathBuilder.Make();
+    const m = Math.max(width, height) * 4;
+    b.addRect(Skia.XYWHRect(-m, -m, width + 2 * m, height + 2 * m));
+    b.addRect(Skia.XYWHRect(cropBox.x, cropBox.y, cropBox.width, cropBox.height));
+    b.setFillType(FillType.EvenOdd);
+    return b.build();
+  }, [cropBox, width, height]);
+  return (
+    <>
+      {cropShade ? <Path path={cropShade} color="rgba(0, 0, 0, 0.55)" /> : null}
+      {cropBox ? <Rect x={cropBox.x} y={cropBox.y} width={cropBox.width} height={cropBox.height} style="stroke" strokeWidth={stroke} color="#FFFFFF" /> : null}
+      {selectionPath ? (
+        <>
+          <Path path={selectionPath} style="stroke" strokeWidth={stroke} color="#000000" />
+          <Path path={selectionPath} style="stroke" strokeWidth={stroke} color="#FFFFFF">
+            <DashPathEffect intervals={dash} phase={phase} />
+          </Path>
+        </>
+      ) : null}
+      {pendingPath ? <Path path={pendingPath} style="stroke" strokeWidth={stroke} color={colors.accent} /> : null}
+      <Path path={draftPath} style="stroke" strokeWidth={stroke} color="#000000" />
+      <Path path={draftPath} style="stroke" strokeWidth={stroke} color="#FFFFFF">
+        <DashPathEffect intervals={dash} />
+      </Path>
     </>
   );
 }
@@ -463,6 +558,10 @@ export function DocumentCanvas({
   grid = null,
   snap = false,
   onGuideDropped,
+  selection = null,
+  onToolStroke,
+  pendingPoints,
+  cropBox = null,
 }: DocumentCanvasProps) {
   const pixelRatio = PixelRatio.get();
   const [viewSize, setViewSize] = useState<Size | null>(null);
@@ -477,6 +576,15 @@ export function DocumentCanvas({
   const fitInsets = useSharedValue<Insets>(insets);
   const oneFingerPan = useSharedValue(oneFingerMovesView(tool));
   const selectTool = useSharedValue(tool === 'select');
+  // Outils de tracé : type de geste, aperçu en cours (boîte ou chemin), en coordonnées du document.
+  const drawKind = useSharedValue<DrawGesture>(drawGestureOf(tool));
+  const dragDraws = useSharedValue(drawGestureOf(tool) === 'box' || drawGestureOf(tool) === 'path');
+  const tapDraws = useSharedValue(drawGestureOf(tool) !== 'none');
+  // Double toucher (ajuster / 100 %) : pas avec un outil qui agit au toucher
+  // (lasso polygonal, zoom…), dont deux touchers rapprochés sont deux actions.
+  const doubleTapZooms = useSharedValue(drawGestureOf(tool) === 'none');
+  const draftBox = useSharedValue<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const draftPoints = useSharedValue<{ x: number; y: number }[]>([]);
   const auto = useSharedValue(autoSelect);
   const controls = useSharedValue(showTransformControls);
   const hitLayers = useSharedValue<HitCandidate[]>([]);
@@ -503,9 +611,13 @@ export function DocumentCanvas({
   useEffect(() => {
     oneFingerPan.set(oneFingerMovesView(tool));
     selectTool.set(tool === 'select');
+    drawKind.set(drawGestureOf(tool));
+    dragDraws.set(drawGestureOf(tool) === 'box' || drawGestureOf(tool) === 'path');
+    tapDraws.set(drawGestureOf(tool) !== 'none');
+    doubleTapZooms.set(drawGestureOf(tool) === 'none');
     auto.set(autoSelect);
     controls.set(showTransformControls);
-  }, [tool, oneFingerPan, selectTool, auto, autoSelect, controls, showTransformControls]);
+  }, [tool, oneFingerPan, selectTool, auto, autoSelect, controls, showTransformControls, drawKind, dragDraws, tapDraws, doubleTapZooms]);
 
   useEffect(() => {
     guidesSV.set(guides);
@@ -658,7 +770,9 @@ export function DocumentCanvas({
     if (!viewSize) return;
     const doc = { width, height };
     const previousFit = fitToViewport(doc, view.get(), FIT_PADDING, fitInsets.get());
-    const wasFitted = view.get().width <= 1 || isFitted(current(), previousFit);
+    // Nouvelle taille du document (taille de l'image, recadrage, rotation) : on réajuste.
+    const resized = docSize.get().width !== width || docSize.get().height !== height;
+    const wasFitted = resized || view.get().width <= 1 || isFitted(current(), previousFit);
     const fit = fitToViewport(doc, viewSize, FIT_PADDING, insets);
     view.set(viewSize);
     viewWidth.set(viewSize.width);
@@ -679,13 +793,19 @@ export function DocumentCanvas({
         zoomBy: (factor) => apply(settle(zoomAt(current(), factor, center(), limits.get())), true),
         setZoomPercent: (percent) =>
           apply(settle(zoomTo(current(), scaleForPercent(percent, pixelRatio), center(), limits.get())), true),
+        zoomAtPoint: (x, y, factor) => {
+          const now = current();
+          const focal = { x: now.x + x * now.scale, y: now.y + y * now.scale };
+          apply(settle(zoomAt(now, factor, focal, limits.get())), true);
+        },
+        getScale: () => scale.get(),
         centerOn: (x, y) => {
           const now = current();
           apply(settle({ scale: now.scale, x: view.get().width / 2 - x * now.scale, y: view.get().height / 2 - y * now.scale }), false);
         },
       };
     },
-    [apply, current, docSize, fitInsets, limits, pixelRatio, view],
+    [apply, current, docSize, fitInsets, limits, pixelRatio, view, scale],
   );
 
   // ---------- Gestes de la vue (thread UI) ----------
@@ -730,6 +850,7 @@ export function DocumentCanvas({
   // Double tap : ajuste à l'écran, ou zoome à 100 % sous le doigt si la vue est déjà ajustée.
   const doubleTap = useTapGesture({
     numberOfTaps: 2,
+    enabled: doubleTapZooms,
     maxDistance: TAP_MAX_DISTANCE,
     onActivate: (e) => {
       'worklet';
@@ -862,7 +983,58 @@ export function DocumentCanvas({
     },
   });
 
-  const gesture = useSimultaneousGestures(pinch, twoFingerPan, singleFingerPan, layerPan, singleTap, doubleTap);
+  // ---------- Outils de tracé (thread UI) ----------
+  const emitStroke = useCallback((stroke: ToolStroke) => onToolStroke?.(stroke), [onToolStroke]);
+  const drawPan = usePanGesture({
+    maxPointers: 1,
+    enabled: dragDraws,
+    onBegin: (e) => {
+      'worklet';
+      const s = scale.get();
+      const x = (e.x - tx.get()) / s;
+      const y = (e.y - ty.get()) / s;
+      if (drawKind.get() === 'box') draftBox.set({ x0: x, y0: y, x1: x, y1: y });
+      else draftPoints.set([{ x, y }]);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      const s = scale.get();
+      const x = (e.x - tx.get()) / s;
+      const y = (e.y - ty.get()) / s;
+      if (drawKind.get() === 'box') {
+        const b = draftBox.get();
+        if (b) draftBox.set({ ...b, x1: x, y1: y });
+        return;
+      }
+      const pts = draftPoints.get();
+      const last = pts[pts.length - 1];
+      // Un point tous les 2 points écran au moins : chemin fidèle et léger.
+      if (!last || Math.hypot(x - last.x, y - last.y) * s >= 2) draftPoints.set([...pts, { x, y }]);
+    },
+    onFinalize: (e) => {
+      'worklet';
+      const success = !e.canceled;
+      const b = draftBox.get();
+      const pts = draftPoints.get();
+      if (success && drawKind.get() === 'box' && b) scheduleOnRN(emitStroke, { type: 'box', x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 });
+      if (success && drawKind.get() === 'path' && pts.length > 1) scheduleOnRN(emitStroke, { type: 'path', points: pts });
+      draftBox.set(null);
+      draftPoints.set([]);
+    },
+  });
+
+  const drawTap = useTapGesture({
+    numberOfTaps: 1,
+    maxDistance: TAP_MAX_DISTANCE,
+    enabled: tapDraws,
+    onActivate: (e) => {
+      'worklet';
+      const s = scale.get();
+      scheduleOnRN(emitStroke, { type: 'tap', x: (e.x - tx.get()) / s, y: (e.y - ty.get()) / s });
+    },
+  });
+
+  const gesture = useSimultaneousGestures(pinch, twoFingerPan, singleFingerPan, layerPan, singleTap, doubleTap, drawPan, drawTap);
 
   // ---------- Rendu Skia ----------
   const isolationPaint = useMemo(() => Skia.Paint(), []);
@@ -897,6 +1069,17 @@ export function DocumentCanvas({
               <Rect x={0} y={0} width={width} height={height} style="stroke" strokeWidth={borderWidth} color={colors.border} />
               {grid ? <GridOverlay width={width} height={height} grid={grid} scale={scale} /> : null}
               <GuidesOverlay guides={guidesSV} visible={guidesShown} view={viewValues} snapLines={snapLines} docSize={docSize} />
+              <ToolOverlay
+                tool={tool}
+                scale={scale}
+                selection={selection}
+                draftBox={draftBox}
+                draftPoints={draftPoints}
+                pendingPoints={pendingPoints}
+                cropBox={cropBox}
+                width={width}
+                height={height}
+              />
               {selectedLayer ? (
                 <SelectionOutline layer={selectedLayer} m={m} scale={scale} handles={tool === 'select' && showTransformControls && selectedEditable} />
               ) : null}

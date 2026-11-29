@@ -87,7 +87,7 @@ function Toast() {
 
 /** Écoute du clavier (une fois, à la racine), aide et messages brefs. */
 export function ShortcutsRoot() {
-  useEffect(() => listenShortcuts(allChords(), (chord) => void dispatchChord(chord)), []);
+  useEffect(() => listenShortcuts(allChords(), dispatchChord), []);
   return (
     <>
       <ShortcutHelp />

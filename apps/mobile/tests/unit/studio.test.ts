@@ -48,7 +48,7 @@ describe('catalogue d’outils', () => {
     for (const tool of ALL_TOOLS) {
       if (tool.status === 'todo') {
         expect(tool.behavior.kind).toBe('none');
-        expect(tool.note).toMatch(/M\d+/);
+        expect(tool.note).toMatch(/M\d+|phase \d|bloqué/);
         expect(isUsable(tool)).toBe(false);
       } else {
         expect(tool.behavior.kind).not.toBe('none');
@@ -56,7 +56,25 @@ describe('catalogue d’outils', () => {
       }
     }
     expect(ALL_TOOLS.filter(isUsable).map((t) => t.key).sort()).toEqual(
-      ['hand', 'move', 'shape-ellipse', 'shape-line', 'shape-rectangle', 'type-horizontal', 'zoom'].sort(),
+      [
+        'hand',
+        'move',
+        'zoom',
+        'type-horizontal',
+        'crop',
+        'marquee-rect',
+        'marquee-ellipse',
+        'marquee-row',
+        'marquee-column',
+        'lasso',
+        'lasso-polygon',
+        'shape-rectangle',
+        'shape-rounded',
+        'shape-ellipse',
+        'shape-polygon',
+        'shape-line',
+        'shape-custom',
+      ].sort(),
     );
   });
 

@@ -423,3 +423,30 @@ un test).
   des pixels créera de nouvelles tuiles, l'historique partage les autres.
 - Web : `services/projects/repository.web.ts` — IndexedDB avec copie en
   mémoire, écritures ordonnées, reprise de localStorage.
+
+## Sélections, outils de tracé et transformations (mission, phase 3)
+
+- `engine/selection` : une sélection est un contour fermé (texte SVG) dans
+  le repère du document, rangé dans le document (`selection`, et
+  `lastSelection` pour « Resélectionner ») : chaque changement est une
+  étape d'historique et voyage avec le projet. Combinaisons, inversion,
+  dilatation et contraction passent par les opérations booléennes de Skia
+  (`Path.MakeFromOp`, `Path.Stroke`), identiques sur Android, iOS et le web
+  (pas de `Path.Simplify` côté web : union du tracé avec lui-même).
+- `engine/transform` : opérations pures sur le document — taille de l'image
+  (tout est mis à l'échelle, sélection et repères compris), taille de la zone
+  de travail (9 ancrages), recadrage, rotation par quarts de tour,
+  symétries de l'image et du calque (`flipX` / `flipY` sur le calque,
+  appliqués dans `layerMatrix`).
+- `engine/canvas/gestures.ts` : `drawGestureOf(tool)` dit si un outil
+  trace une boîte, un chemin ou agit au toucher. `DocumentCanvas` ajoute deux
+  gestes (`drawPan`, `drawTap`) qui envoient un `ToolStroke` en coordonnées
+  du document ; il dessine les fourmis (`DashPathEffect` animé), l'aperçu du
+  tracé, les points du lasso polygonal et l'ombre du recadrage. Le double
+  toucher (ajuster / 100 %) est coupé pour les outils qui agissent au toucher.
+  Un changement de taille du document réajuste la vue.
+- `features/tools/useDocumentTools` (`createDocumentTools` hors de React) :
+  traduit un geste selon l'outil actif et le mode de sélection, et regroupe
+  les commandes des menus Sélection, Image et Édition ; état transitoire
+  (points du lasso polygonal, cadre de recadrage, mode, forme, contour) dans
+  `workspaceStore`. Boîtes : `features/tools/DocumentDialogs`.

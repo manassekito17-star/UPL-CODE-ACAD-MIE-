@@ -30,7 +30,16 @@ export const DEFAULT_SHAPE_FILL = '#3685FF';
 
 type DocInfo = Pick<GraphicDocument, 'width' | 'height' | 'layers' | 'background'>;
 
-const SHAPE_NAMES: Record<ShapeKind, string> = { rectangle: 'Rectangle', ellipse: 'Cercle', line: 'Ligne' };
+const SHAPE_NAMES: Record<ShapeKind, string> = {
+  rectangle: 'Rectangle',
+  'rounded-rectangle': 'Rectangle arrondi',
+  ellipse: 'Cercle',
+  line: 'Ligne',
+  polygon: 'Polygone',
+  star: 'Étoile',
+  heart: 'Cœur',
+  arrow: 'Flèche',
+};
 
 /** « Rectangle 1 », « Rectangle 2 »… : premier numéro libre. */
 export function nextLayerName(doc: Pick<GraphicDocument, 'layers'>, base: string): string {
@@ -73,7 +82,31 @@ export function createShapeLayer(doc: DocInfo, kind: ShapeKind, id: string, fill
     kind === 'line'
       ? [Math.max(2, Math.round(doc.width * 0.6)), Math.max(2, Math.round(minSide * 0.02))]
       : [Math.max(1, Math.round(minSide * 0.4)), Math.max(1, Math.round(minSide * 0.4))];
-  return { ...base(doc, id, nextLayerName(doc, SHAPE_NAMES[kind]), w, h), type: 'shape', shape: kind, fill };
+  const layer: ShapeLayer = { ...base(doc, id, nextLayerName(doc, SHAPE_NAMES[kind]), w, h), type: 'shape', shape: kind, fill };
+  if (kind === 'rounded-rectangle') layer.cornerRadius = Math.max(1, Math.round(w * 0.12));
+  if (kind === 'polygon') layer.sides = 6;
+  if (kind === 'star') layer.sides = 5;
+  return layer;
+}
+
+/** Forme tracée au doigt dans la boîte donnée (coins dans n'importe quel ordre), au moins 1 × 1 px. */
+export function createShapeInBox(doc: DocInfo, kind: ShapeKind, id: string, fill: string, box: { x0: number; y0: number; x1: number; y1: number }): ShapeLayer {
+  const layer = createShapeLayer(doc, kind, id, fill);
+  const x = Math.round(Math.min(box.x0, box.x1));
+  const y = Math.round(Math.min(box.y0, box.y1));
+  const width = Math.max(1, Math.round(Math.abs(box.x1 - box.x0)));
+  if (kind === 'line') {
+    // Ligne : du point de départ au point d'arrivée, épaisseur conservée.
+    const dx = box.x1 - box.x0;
+    const dy = box.y1 - box.y0;
+    const length = Math.max(1, Math.round(Math.hypot(dx, dy)));
+    const cx = (box.x0 + box.x1) / 2;
+    const cy = (box.y0 + box.y1) / 2;
+    return { ...layer, x: Math.round(cx - length / 2), y: Math.round(cy - layer.height / 2), width: length, rotation: Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) * 10) / 10 };
+  }
+  const height = Math.max(1, Math.round(Math.abs(box.y1 - box.y0)));
+  const cornerRadius = kind === 'rounded-rectangle' ? Math.max(1, Math.round(Math.min(width, height) * 0.12)) : undefined;
+  return { ...layer, x, y, width, height, ...(cornerRadius !== undefined ? { cornerRadius } : {}) };
 }
 
 /** Compatibilité : rectangle par défaut. */

@@ -15,7 +15,7 @@ import {
   type SegmentOption,
 } from '@/components/ui';
 import { estimateLayerBytes, formatBytes, orientationOf, type GraphicDocument } from '@/engine/documents';
-import { LAYER_NAME_MAX, TEXT_MAX_LENGTH, findLayer, type Layer, type TextAlignment, type TextLayer } from '@/engine/layers';
+import { LAYER_NAME_MAX, TEXT_MAX_LENGTH, findLayer, type Layer, type ShapeKind, type TextAlignment, type TextLayer } from '@/engine/layers';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { BACKGROUND_LABELS, ORIENTATION_LABELS, formatDimensions } from '@/features/projects/labels';
 import { useEditorUiStore } from '@/stores/editorUiStore';
@@ -29,7 +29,16 @@ interface PanelContentProps {
   document: GraphicDocument;
 }
 
-const SHAPE_LABELS = { rectangle: 'Rectangle', ellipse: 'Cercle', line: 'Ligne' } as const;
+const SHAPE_LABELS: Record<ShapeKind, string> = {
+  rectangle: 'Rectangle',
+  'rounded-rectangle': 'Rectangle arrondi',
+  ellipse: 'Cercle',
+  line: 'Ligne',
+  polygon: 'Polygone',
+  star: 'Étoile',
+  heart: 'Cœur',
+  arrow: 'Flèche',
+};
 
 export function layerTypeLabel(layer: Layer): string {
   switch (layer.type) {

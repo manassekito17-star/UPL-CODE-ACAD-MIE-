@@ -31,6 +31,14 @@ export type CommandId =
   | 'view.guides'
   | 'view.snap'
   | 'view.lockGuides'
+  | 'select.all'
+  | 'select.none'
+  | 'select.reselect'
+  | 'select.invert'
+  | 'image.size'
+  | 'image.canvasSize'
+  | 'tool.confirm'
+  | 'tool.cancel'
   | 'color.default'
   | 'color.swap'
   | 'help.shortcuts';
@@ -39,7 +47,7 @@ export interface ShortcutDef {
   chord: string;
   command: CommandId;
   label: string;
-  group: 'Fichier' | 'Édition' | 'Calque' | 'Affichage' | 'Couleurs' | 'Aide';
+  group: 'Fichier' | 'Édition' | 'Image' | 'Calque' | 'Sélection' | 'Affichage' | 'Couleurs' | 'Aide';
 }
 
 export const SHORTCUTS: readonly ShortcutDef[] = [
@@ -53,6 +61,14 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { chord: 'mod+z', command: 'edit.undo', label: 'Annuler', group: 'Édition' },
   { chord: 'mod+shift+z', command: 'edit.redo', label: 'Rétablir', group: 'Édition' },
   { chord: 'mod+y', command: 'edit.redo', label: 'Rétablir', group: 'Édition' },
+  { chord: 'enter', command: 'tool.confirm', label: 'Valider le recadrage ou fermer le lasso polygonal', group: 'Édition' },
+  { chord: 'escape', command: 'tool.cancel', label: 'Annuler le recadrage ou le lasso polygonal', group: 'Édition' },
+  { chord: 'mod+alt+i', command: 'image.size', label: 'Taille de l’image', group: 'Image' },
+  { chord: 'mod+alt+c', command: 'image.canvasSize', label: 'Taille de la zone de travail', group: 'Image' },
+  { chord: 'mod+a', command: 'select.all', label: 'Tout sélectionner', group: 'Sélection' },
+  { chord: 'mod+d', command: 'select.none', label: 'Désélectionner', group: 'Sélection' },
+  { chord: 'mod+shift+d', command: 'select.reselect', label: 'Resélectionner', group: 'Sélection' },
+  { chord: 'mod+shift+i', command: 'select.invert', label: 'Intervertir la sélection', group: 'Sélection' },
   { chord: 'mod+j', command: 'layer.duplicate', label: 'Dupliquer le calque', group: 'Calque' },
   { chord: 'mod+shift+n', command: 'layer.new', label: 'Nouveau calque', group: 'Calque' },
   { chord: 'mod+g', command: 'layer.group', label: 'Grouper les calques', group: 'Calque' },

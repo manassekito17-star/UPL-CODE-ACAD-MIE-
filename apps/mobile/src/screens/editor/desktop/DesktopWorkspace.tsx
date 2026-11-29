@@ -9,6 +9,7 @@ import { LAYER_NAME_MAX, findLayer } from '@/engine/layers';
 import type { GuideOrientation } from '@/engine/guides';
 import { guideActions } from '@/features/guides/guideActions';
 import { useGuideCanvasProps } from '@/features/guides/useGuideCanvasProps';
+import { useToolCanvasProps } from '@/features/tools/useDocumentTools';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { WorkspaceDialogs } from '@/features/workspace/WorkspaceDialogs';
 import { useRenderResources } from '@/features/rendering/RenderResourcesProvider';
@@ -126,6 +127,7 @@ export function DesktopWorkspace({ document }: { document: GraphicDocument }) {
     [document.width, document.height, document.id, guideProps.grid, guideProps.snap],
   );
   const controller = useRef<CanvasController>(null);
+  const toolProps = useToolCanvasProps(document, controller);
   const view = useViewSharedValues();
   useEffect(() => registerCanvas(controller), []);
   const [zoom, setZoom] = useState<number | null>(null);
@@ -159,6 +161,7 @@ export function DesktopWorkspace({ document }: { document: GraphicDocument }) {
                   autoSelect={autoSelect}
                   showTransformControls={showTransformControls}
                   {...guideProps}
+                  {...toolProps}
                 />
               </RulersFrame>
             </View>

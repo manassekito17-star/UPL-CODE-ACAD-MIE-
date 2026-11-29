@@ -7,6 +7,7 @@ import { guideActions } from '@/features/guides/guideActions';
 import { useHistory } from '@/features/history/useHistory';
 import { openImageAsNewDocument, useImageImport } from '@/features/image-import/useImageImport';
 import { useLayerActions } from '@/features/layers/useLayerActions';
+import { useDocumentTools } from '@/features/tools/useDocumentTools';
 import { usePhoneLayout } from '@/hooks/usePhoneLayout';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { ALL_PANELS, DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
@@ -52,6 +53,8 @@ export function useMenus(): MenuDef[] {
   const actions = useLayerActions(document.id);
   const insertMenu = useInsertMenu(document.id);
   const history = useHistory(document.id);
+  const tools = useDocumentTools(document.id, controller);
+  const hasSelection = !!document.selection;
   const quickExport = useExport();
   const openExport = useExportStore((s) => s.open);
   const imageImport = useImageImport();
@@ -154,7 +157,21 @@ export function useMenus(): MenuDef[] {
             ws.setRailTool('move', 'move');
           },
         },
-        planned('Torsion, perspective, déformation', 'M14'),
+        { type: 'header', label: 'Transformation du calque' },
+        ...(
+          [
+            ['Symétrie axe vertical', 'horizontal'],
+            ['Symétrie axe horizontal', 'vertical'],
+          ] as const
+        ).map(
+          ([label, axis]): MenuEntry => ({
+            type: 'item',
+            label,
+            disabled: !layer || isEffectivelyLocked(document, layer.id),
+            onPress: () => layer && tools.flipLayer(layer.id, axis),
+          }),
+        ),
+        planned('Torsion, perspective, déformation', 'phase 5'),
         sep,
         { type: 'item', label: 'Préférences…', onPress: () => router.push('/settings') },
       ],
@@ -162,12 +179,18 @@ export function useMenus(): MenuDef[] {
     {
       title: 'Image',
       entries: [
-        planned('Réglages', 'M9'),
+        planned('Réglages', 'phase 6'),
         sep,
-        planned('Taille de l’image…', 'M14'),
-        planned('Taille de la zone de travail…', 'M14'),
-        planned('Rotation de l’image', 'M14'),
-        planned('Recadrer', 'M14'),
+        { type: 'item', label: 'Taille de l’image…', right: k('image.size'), onPress: () => ws.setDocumentDialog('imageSize') },
+        { type: 'item', label: 'Taille de la zone de travail…', right: k('image.canvasSize'), onPress: () => ws.setDocumentDialog('canvasSize') },
+        { type: 'header', label: 'Rotation de l’image' },
+        { type: 'item', label: '180°', icon: 'rotate-3d-variant', onPress: () => tools.rotateImage(180) },
+        { type: 'item', label: '90° horaire', icon: 'rotate-right', onPress: () => tools.rotateImage(90) },
+        { type: 'item', label: '90° antihoraire', icon: 'rotate-left', onPress: () => tools.rotateImage(270) },
+        { type: 'item', label: 'Symétrie horizontale de la zone de travail', onPress: () => tools.flipImage('horizontal') },
+        { type: 'item', label: 'Symétrie verticale de la zone de travail', onPress: () => tools.flipImage('vertical') },
+        sep,
+        { type: 'item', label: 'Recadrer', icon: 'crop', disabled: !hasSelection, onPress: tools.cropToSelection },
         sep,
         { type: 'item', label: 'Dupliquer…', onPress: () => ws.requestSaveAs({ documentId: document.id, mode: 'duplicate' }) },
       ],
@@ -266,14 +289,19 @@ export function useMenus(): MenuDef[] {
     {
       title: 'Sélection',
       entries: [
-        planned('Tout sélectionner', 'M6'),
-        planned('Désélectionner', 'M6'),
-        planned('Intervertir', 'M6'),
+        { type: 'item', label: 'Tout sélectionner', right: k('select.all'), onPress: tools.selectAll },
+        { type: 'item', label: 'Désélectionner', right: k('select.none'), disabled: !hasSelection, onPress: tools.deselect },
+        { type: 'item', label: 'Resélectionner', right: k('select.reselect'), disabled: hasSelection || !document.lastSelection, onPress: tools.reselect },
+        { type: 'item', label: 'Intervertir', right: k('select.invert'), onPress: tools.invert },
         sep,
-        planned('Sujet', 'M18'),
-        planned('Plage de couleurs…', 'M6'),
-        planned('Contour progressif, étendre, contracter…', 'M6'),
-        planned('Mémoriser la sélection', 'M15'),
+        planned('Sujet', 'bloqué : modèle de segmentation'),
+        planned('Plage de couleurs…', 'phase 4'),
+        { type: 'header', label: 'Modifier' },
+        { type: 'item', label: 'Dilater…', disabled: !hasSelection, onPress: () => ws.setDocumentDialog('grow') },
+        { type: 'item', label: 'Contracter…', disabled: !hasSelection, onPress: () => ws.setDocumentDialog('contract') },
+        planned('Contour progressif…', 'phase 4'),
+        sep,
+        planned('Mémoriser la sélection', 'phase 4'),
       ],
     },
     {

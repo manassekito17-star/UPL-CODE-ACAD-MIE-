@@ -6,7 +6,7 @@ import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { ws, wsMetrics } from '@/theme';
 
-import { TOOL_FAMILIES, findTool, isUsable, type ToolFamily, type ToolItem } from '../toolFamilies';
+import { ALL_TOOLS, TOOL_FAMILIES, toolMode, findTool, isUsable, type ToolFamily, type ToolItem } from '../toolFamilies';
 import { useInsertMenu } from '../useInsertMenu';
 import { Popover, WIconButton, WText, type Anchor, type ViewRef } from '@/components/workspace/ui';
 import { measureAnchor } from '@/components/workspace/measure';
@@ -20,9 +20,9 @@ export function useEffectiveToolKey(): string {
   const activeTool = useEditorUiStore((s) => s.activeTool);
   const railToolKey = useWorkspaceStore((s) => s.railToolKey);
   const tool = findTool(railToolKey);
-  const mode = tool && tool.behavior.kind !== 'none' ? tool.behavior.mode : null;
-  if (mode === activeTool) return railToolKey;
-  return activeTool === 'select' ? 'move' : 'hand';
+  if (tool && toolMode(tool) === activeTool) return railToolKey;
+  // Outil choisi autrement (raccourci, autre barre) : le premier outil de ce mode.
+  return ALL_TOOLS.find((t) => toolMode(t) === activeTool && t.behavior.kind === 'mode')?.key ?? (activeTool === 'select' ? 'move' : 'hand');
 }
 
 /** Choisir un outil : mode de la toile, ou insertion d'un calque puis outil Sélection. */
@@ -35,6 +35,10 @@ export function useActivateTool() {
     if (!isUsable(tool)) return;
     setRailTool(family.id, tool.key);
     if (tool.behavior.kind === 'mode') setTool(tool.behavior.mode);
+    if (tool.behavior.kind === 'shape') {
+      useWorkspaceStore.getState().setShapeKind(tool.behavior.shape);
+      setTool('shape-draw');
+    }
     if (tool.behavior.kind === 'insert') void insertMenu.insert(tool.behavior.insert);
   };
 }
@@ -52,7 +56,7 @@ function FamilyFlyout({ family, onChoose }: { family: ToolFamily; onChoose: (too
             key={tool.key}
             accessibilityRole="menuitem"
             accessibilityLabel={tool.label}
-            accessibilityHint={tool.note ? (usable ? tool.note : `Prévu au module ${tool.note}`) : undefined}
+            accessibilityHint={tool.note ? (usable ? tool.note : `Prévu : ${tool.note}`) : undefined}
             accessibilityState={{ disabled: !usable }}
             disabled={!usable}
             onPress={() => onChoose(tool)}
@@ -124,7 +128,7 @@ export function ToolRail() {
                 }}
                 icon={shown.icon}
                 label={family.items.length > 1 ? `${family.label} : ${shown.label}` : shown.label}
-                hint={`${usable ? (family.items.length > 1 ? 'Appui long : autres outils de la famille' : (shown.note ?? '')) : `Prévu au module ${shown.note ?? ''}`} · Raccourci : ${family.shortcut}`}
+                hint={`${usable ? (family.items.length > 1 ? 'Appui long : autres outils de la famille' : (shown.note ?? '')) : `Prévu : ${shown.note ?? ''}`} · Raccourci : ${family.shortcut}`}
                 active={active}
                 family={family.items.length > 1}
                 style={[styles.tool, !usable && styles.toolPlanned]}

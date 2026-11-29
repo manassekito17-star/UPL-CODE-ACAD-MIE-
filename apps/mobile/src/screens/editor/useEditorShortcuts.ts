@@ -5,6 +5,7 @@ import { useExportStore } from '@/features/export';
 import { commandClose, commandOpenFile, commandSave, commandSaveAs, commandSaveCopy } from '@/features/files/fileCommands';
 import { useHistory } from '@/features/history/useHistory';
 import { useLayerActions } from '@/features/layers/useLayerActions';
+import { useDocumentTools } from '@/features/tools/useDocumentTools';
 import { SHORTCUTS, TOOL_KEYS } from '@/features/shortcuts/catalog';
 import { activeCanvasController, pushShortcutHandler, useShortcutHelp, useToast } from '@/features/shortcuts/dispatcher';
 import { useDocumentStore } from '@/stores/documentStore';
@@ -13,7 +14,7 @@ import { useWorkspaceStore } from '@/stores/workspaceStore';
 
 import { closeDocumentTab, showDocument } from './desktop/DocChrome';
 import { goHome } from './EditorTopBar';
-import { TOOL_FAMILIES, isUsable } from './toolFamilies';
+import { TOOL_FAMILIES, isUsable, toolMode } from './toolFamilies';
 
 const ZOOM_STEP = Math.SQRT2;
 
@@ -24,10 +25,11 @@ const ZOOM_STEP = Math.SQRT2;
 export function useEditorShortcuts(documentId: string, studio: boolean): void {
   const actions = useLayerActions(documentId);
   const history = useHistory(documentId);
+  const tools = useDocumentTools(documentId);
   // Les valeurs courantes, sans réinscrire le gestionnaire à chaque rendu.
-  const latest = useRef({ actions, history, studio });
+  const latest = useRef({ actions, history, studio, tools });
   useEffect(() => {
-    latest.current = { actions, history, studio };
+    latest.current = { actions, history, studio, tools };
   });
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
       }
       if (!target) return false;
       if (!isUsable(target)) {
-        toast(`${target.label} (${family.shortcut}) : prévu au module ${target.note ?? ''}, pas encore disponible.`);
+        toast(`${target.label} (${family.shortcut}) : prévu (${target.note ?? ''}), pas encore disponible.`);
         return true;
       }
       if (target.behavior.kind === 'none') return true;
@@ -60,12 +62,14 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
       }
       ws().setRailTool(family.id, target.key);
       // Texte et formes : l'outil est choisi ; le calque s'ajoute par la barre d'outils ou le menu Calque.
-      useEditorUiStore.getState().setTool(target.behavior.mode);
+      if (target.behavior.kind === 'shape') ws().setShapeKind(target.behavior.shape);
+      const mode = toolMode(target);
+      if (mode) useEditorUiStore.getState().setTool(mode);
       return true;
     };
 
     const run = (command: string): boolean => {
-      const { actions: a, history: h, studio: isStudio } = latest.current;
+      const { actions: a, history: h, studio: isStudio, tools: t } = latest.current;
       const zoom = activeCanvasController();
       switch (command) {
         case 'file.new':
@@ -152,6 +156,35 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
         case 'view.panels':
           if (isStudio) ws().togglePanelsHidden();
           return isStudio;
+        case 'select.all':
+          t.selectAll();
+          return true;
+        case 'select.none':
+          t.deselect();
+          return true;
+        case 'select.reselect':
+          t.reselect();
+          return true;
+        case 'select.invert':
+          t.invert();
+          return true;
+        case 'image.size':
+          ws().setDocumentDialog('imageSize');
+          return true;
+        case 'image.canvasSize':
+          ws().setDocumentDialog('canvasSize');
+          return true;
+        case 'tool.confirm':
+          // Entrée : seulement s'il y a un recadrage ou un lasso polygonal en cours.
+          if (ws().cropBox) t.applyCrop();
+          else if (ws().polygonPoints.length >= 3) t.closePolygon();
+          else return false;
+          return true;
+        case 'tool.cancel':
+          if (ws().cropBox) t.cancelCrop();
+          else if (ws().polygonPoints.length > 0) t.cancelPolygon();
+          else return false;
+          return true;
         case 'color.default':
           ws().resetColors();
           return true;

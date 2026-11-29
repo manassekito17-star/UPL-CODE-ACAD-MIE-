@@ -1,5 +1,6 @@
 import type { IconName } from '@/components/ui';
 import type { ToolId } from '@/engine/canvas';
+import type { ShapeKind } from '@/engine/layers';
 
 /**
  * Les 51 outils de l'espace de travail, en 20 familles (une icône par famille
@@ -15,6 +16,7 @@ export type ToolStatus = 'ok' | 'partial' | 'todo';
 /** Ce que fait l'outil quand on le choisit. */
 export type ToolBehavior =
   | { kind: 'mode'; mode: ToolId }
+  | { kind: 'shape'; shape: ShapeKind }
   | { kind: 'insert'; insert: 'text' | 'rectangle' | 'ellipse' | 'line'; mode: ToolId }
   | { kind: 'none' };
 
@@ -34,6 +36,15 @@ export interface ToolFamily {
   shortcut: string;
   items: readonly ToolItem[];
 }
+
+const ok = (key: string, label: string, icon: IconName, behavior: ToolBehavior, note?: string): ToolItem => ({
+  key,
+  label,
+  icon,
+  status: 'ok',
+  behavior,
+  ...(note ? { note } : {}),
+});
 
 const todo = (key: string, label: string, icon: IconName, module: string): ToolItem => ({
   key,
@@ -56,10 +67,10 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     label: 'Sélections de forme',
     shortcut: 'M',
     items: [
-      todo('marquee-rect', 'Sélection rectangulaire', 'select', 'M6'),
-      todo('marquee-ellipse', 'Sélection elliptique', 'selection-ellipse', 'M6'),
-      todo('marquee-row', 'Sélection de ligne', 'dots-horizontal', 'M6'),
-      todo('marquee-column', 'Sélection de colonne', 'dots-vertical', 'M6'),
+      ok('marquee-rect', 'Sélection rectangulaire', 'select', { kind: 'mode', mode: 'marquee-rect' }),
+      ok('marquee-ellipse', 'Sélection elliptique', 'selection-ellipse', { kind: 'mode', mode: 'marquee-ellipse' }),
+      ok('marquee-row', 'Sélection de ligne', 'dots-horizontal', { kind: 'mode', mode: 'marquee-row' }, 'toucher : sélectionne la ligne d’un pixel'),
+      ok('marquee-column', 'Sélection de colonne', 'dots-vertical', { kind: 'mode', mode: 'marquee-column' }, 'toucher : sélectionne la colonne d’un pixel'),
     ],
   },
   {
@@ -67,9 +78,9 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     label: 'Lassos',
     shortcut: 'L',
     items: [
-      todo('lasso', 'Lasso', 'lasso', 'M6'),
-      todo('lasso-polygon', 'Lasso polygonal', 'vector-polygon', 'M6'),
-      todo('lasso-magnetic', 'Lasso magnétique', 'magnet', 'M6'),
+      ok('lasso', 'Lasso', 'lasso', { kind: 'mode', mode: 'lasso' }),
+      ok('lasso-polygon', 'Lasso polygonal', 'vector-polygon', { kind: 'mode', mode: 'lasso-polygon' }, 'toucher pour poser les points ; toucher le premier point ou « Fermer » pour terminer'),
+      todo('lasso-magnetic', 'Lasso magnétique', 'magnet', 'phase 4'),
     ],
   },
   {
@@ -77,83 +88,83 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     label: 'Sélection intelligente',
     shortcut: 'W',
     items: [
-      todo('quick-select', 'Sélection rapide', 'auto-fix', 'M6'),
-      todo('magic-wand', 'Baguette magique', 'magic-staff', 'M6'),
-      todo('select-subject', 'Sélection de sujet', 'account-box-outline', 'M18'),
+      todo('quick-select', 'Sélection rapide', 'auto-fix', 'phase 4'),
+      todo('magic-wand', 'Baguette magique', 'magic-staff', 'phase 4'),
+      todo('select-subject', 'Sélection de sujet', 'account-box-outline', 'bloqué : modèle de segmentation'),
     ],
   },
   {
     id: 'crop',
     label: 'Recadrage',
     shortcut: 'C',
-    items: [todo('crop', 'Recadrage', 'crop', 'M14'), todo('slice', 'Tranche', 'knife', 'M14')],
+    items: [ok('crop', 'Recadrage', 'crop', { kind: 'mode', mode: 'crop' }, 'glisser pour tracer le cadre, puis « Valider »'), todo('slice', 'Tranche', 'knife', 'phase 7')],
   },
   {
     id: 'eyedropper',
     label: 'Pipettes',
     shortcut: 'I',
-    items: [todo('eyedropper', 'Pipette', 'eyedropper', 'M8'), todo('color-sampler', 'Échantillonneur de couleurs', 'eyedropper-plus', 'M8')],
+    items: [todo('eyedropper', 'Pipette', 'eyedropper', 'phase 4'), todo('color-sampler', 'Échantillonneur de couleurs', 'eyedropper-plus', 'phase 4')],
   },
   {
     id: 'healing',
     label: 'Correcteurs',
     shortcut: 'J',
-    items: [todo('spot-healing', 'Correcteur localisé', 'bandage', 'M11'), todo('healing', 'Correcteur', 'medical-bag', 'M11')],
+    items: [todo('spot-healing', 'Correcteur localisé', 'bandage', 'phase 6'), todo('healing', 'Correcteur', 'medical-bag', 'phase 6')],
   },
   {
     id: 'stamp',
     label: 'Tampons',
     shortcut: 'S',
-    items: [todo('clone-stamp', 'Tampon de duplication', 'stamper', 'M11'), todo('pattern-stamp', 'Tampon de motif', 'texture-box', 'M11')],
+    items: [todo('clone-stamp', 'Tampon de duplication', 'stamper', 'phase 6'), todo('pattern-stamp', 'Tampon de motif', 'texture-box', 'phase 6')],
   },
   {
     id: 'brush',
     label: 'Pinceaux',
     shortcut: 'B',
     items: [
-      todo('brush', 'Pinceau', 'brush', 'M5'),
-      todo('pencil', 'Crayon', 'pencil', 'M5'),
-      todo('color-replace', 'Remplacement de couleur', 'brush-variant', 'M11'),
-      todo('mixer-brush', 'Pinceau mélangeur', 'water-outline', 'M11'),
+      todo('brush', 'Pinceau', 'brush', 'phase 4'),
+      todo('pencil', 'Crayon', 'pencil', 'phase 4'),
+      todo('color-replace', 'Remplacement de couleur', 'brush-variant', 'phase 6'),
+      todo('mixer-brush', 'Pinceau mélangeur', 'water-outline', 'phase 6'),
     ],
   },
-  { id: 'history-brush', label: 'Pinceau historique', shortcut: 'Y', items: [todo('history-brush', 'Pinceau historique', 'history', 'M5 + M2')] },
+  { id: 'history-brush', label: 'Pinceau historique', shortcut: 'Y', items: [todo('history-brush', 'Pinceau historique', 'history', 'phase 4')] },
   {
     id: 'eraser',
     label: 'Gommes',
     shortcut: 'E',
     items: [
-      todo('eraser', 'Gomme', 'eraser', 'M5'),
-      todo('magic-eraser', 'Gomme magique', 'eraser-variant', 'M6'),
-      todo('background-eraser', 'Gomme d’arrière-plan', 'image-filter-center-focus-weak', 'M11'),
+      todo('eraser', 'Gomme', 'eraser', 'phase 4'),
+      todo('magic-eraser', 'Gomme magique', 'eraser-variant', 'phase 4'),
+      todo('background-eraser', 'Gomme d’arrière-plan', 'image-filter-center-focus-weak', 'phase 6'),
     ],
   },
   {
     id: 'fill',
     label: 'Remplissages',
     shortcut: 'G',
-    items: [todo('gradient', 'Dégradé', 'gradient-horizontal', 'M5'), todo('paint-bucket', 'Pot de peinture', 'format-color-fill', 'M5')],
+    items: [todo('gradient', 'Dégradé', 'gradient-horizontal', 'phase 4'), todo('paint-bucket', 'Pot de peinture', 'format-color-fill', 'phase 4')],
   },
   {
     id: 'blur',
     label: 'Flou, netteté, doigt',
     shortcut: 'R',
-    items: [todo('blur', 'Flou', 'water', 'M11'), todo('sharpen', 'Netteté', 'triangle-outline', 'M11'), todo('smudge', 'Doigt', 'gesture-tap', 'M11')],
+    items: [todo('blur', 'Flou', 'water', 'phase 6'), todo('sharpen', 'Netteté', 'triangle-outline', 'phase 6'), todo('smudge', 'Doigt', 'gesture-tap', 'phase 6')],
   },
   {
     id: 'dodge',
     label: 'Densité',
     shortcut: 'O',
-    items: [todo('dodge', 'Densité moins', 'circle-half-full', 'M11'), todo('burn', 'Densité plus', 'fire', 'M11'), todo('sponge', 'Éponge', 'water-opacity', 'M11')],
+    items: [todo('dodge', 'Densité moins', 'circle-half-full', 'phase 6'), todo('burn', 'Densité plus', 'fire', 'phase 6'), todo('sponge', 'Éponge', 'water-opacity', 'phase 6')],
   },
   {
     id: 'pen',
     label: 'Plumes',
     shortcut: 'P',
     items: [
-      todo('pen', 'Plume', 'fountain-pen-tip', 'M12'),
-      todo('freeform-pen', 'Plume libre', 'draw', 'M12'),
-      todo('curvature-pen', 'Plume de courbure', 'vector-curve', 'M12'),
+      todo('pen', 'Plume', 'fountain-pen-tip', 'phase 5'),
+      todo('freeform-pen', 'Plume libre', 'draw', 'phase 5'),
+      todo('curvature-pen', 'Plume de courbure', 'vector-curve', 'phase 5'),
     ],
   },
   {
@@ -166,51 +177,30 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
         label: 'Texte horizontal',
         icon: 'format-text',
         status: 'partial',
-        note: 'insère un texte au centre ; placement au doigt : M13',
+        note: 'insère un texte au centre ; placement au doigt : phase 5',
         behavior: { kind: 'insert', insert: 'text', mode: 'select' },
       },
-      todo('type-vertical', 'Texte vertical', 'format-text-rotation-vertical', 'M13'),
-      todo('type-mask', 'Masque de texte', 'format-text-variant-outline', 'M13'),
+      todo('type-vertical', 'Texte vertical', 'format-text-rotation-vertical', 'phase 5'),
+      todo('type-mask', 'Masque de texte', 'format-text-variant-outline', 'phase 5'),
     ],
   },
   {
     id: 'path-select',
     label: 'Sélection de tracé',
     shortcut: 'A',
-    items: [todo('path-select', 'Sélection de tracé', 'cursor-default', 'M12'), todo('direct-select', 'Sélection directe', 'cursor-default-outline', 'M12')],
+    items: [todo('path-select', 'Sélection de tracé', 'cursor-default', 'phase 5'), todo('direct-select', 'Sélection directe', 'cursor-default-outline', 'phase 5')],
   },
   {
     id: 'shape',
     label: 'Formes',
     shortcut: 'U',
     items: [
-      {
-        key: 'shape-rectangle',
-        label: 'Rectangle',
-        icon: 'square-outline',
-        status: 'partial',
-        note: 'insère au centre ; tracé au doigt : M12',
-        behavior: { kind: 'insert', insert: 'rectangle', mode: 'select' },
-      },
-      todo('shape-rounded', 'Rectangle arrondi', 'square-rounded-outline', 'M12'),
-      {
-        key: 'shape-ellipse',
-        label: 'Ellipse',
-        icon: 'circle-outline',
-        status: 'partial',
-        note: 'insère au centre ; tracé au doigt : M12',
-        behavior: { kind: 'insert', insert: 'ellipse', mode: 'select' },
-      },
-      todo('shape-polygon', 'Polygone', 'hexagon-outline', 'M12'),
-      {
-        key: 'shape-line',
-        label: 'Ligne',
-        icon: 'minus',
-        status: 'partial',
-        note: 'insère au centre ; tracé au doigt : M12',
-        behavior: { kind: 'insert', insert: 'line', mode: 'select' },
-      },
-      todo('shape-custom', 'Forme personnalisée', 'shape-outline', 'M12'),
+      ok('shape-rectangle', 'Rectangle', 'square-outline', { kind: 'shape', shape: 'rectangle' }, 'glisser pour tracer ; toucher pour poser'),
+      ok('shape-rounded', 'Rectangle arrondi', 'square-rounded-outline', { kind: 'shape', shape: 'rounded-rectangle' }, 'glisser pour tracer ; toucher pour poser'),
+      ok('shape-ellipse', 'Ellipse', 'circle-outline', { kind: 'shape', shape: 'ellipse' }, 'glisser pour tracer ; toucher pour poser'),
+      ok('shape-polygon', 'Polygone', 'hexagon-outline', { kind: 'shape', shape: 'polygon' }, 'glisser pour tracer ; côtés dans la barre d’options'),
+      ok('shape-line', 'Ligne', 'minus', { kind: 'shape', shape: 'line' }, 'glisser du point de départ au point d’arrivée'),
+      ok('shape-custom', 'Forme personnalisée', 'shape-outline', { kind: 'shape', shape: 'star' }, 'étoile, cœur ou flèche, au choix dans la barre d’options'),
     ],
   },
   {
@@ -224,14 +214,7 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     label: 'Zoom',
     shortcut: 'Z',
     items: [
-      {
-        key: 'zoom',
-        label: 'Zoom',
-        icon: 'magnify',
-        status: 'partial',
-        note: 'commandes de zoom dans la barre d’options ; clic pour zoomer : M16',
-        behavior: { kind: 'mode', mode: 'pan' },
-      },
+      ok('zoom', 'Zoom', 'magnify', { kind: 'mode', mode: 'zoom' }, 'toucher pour zoomer sur ce point ; « Zoom arrière » dans la barre d’options'),
     ],
   },
 ];
@@ -244,6 +227,12 @@ export function findTool(key: string): ToolItem | undefined {
 
 export function familyOf(key: string): ToolFamily | undefined {
   return TOOL_FAMILIES.find((f) => f.items.some((t) => t.key === key));
+}
+
+/** Mode de la toile qu'active l'outil (les formes partagent le mode « shape-draw »). */
+export function toolMode(tool: ToolItem): ToolId | null {
+  if (tool.behavior.kind === 'none') return null;
+  return tool.behavior.kind === 'shape' ? 'shape-draw' : tool.behavior.mode;
 }
 
 export function isUsable(tool: ToolItem): boolean {

@@ -5,6 +5,19 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Mission « 100 % opérationnel », phase 3 — Sélections, formes, recadrage, transformations
+
+- **Sélections** : rectangle, ellipse, ligne et colonne d'un pixel, lasso, lasso polygonal ; modes **nouvelle, ajouter, soustraire, intersection** (barre d'options) ; contour en **fourmis animées** ; chaque sélection est une étape de l'historique et est enregistrée avec le projet.
+- **Menu Sélection** : Tout sélectionner (Ctrl+A), Désélectionner (Ctrl+D), Resélectionner (Ctrl+Maj+D), Intervertir (Ctrl+Maj+I), Modifier › Dilater… et Contracter….
+- **Formes tracées au doigt** (un toucher pose une forme par défaut) : rectangle, rectangle arrondi, ellipse, polygone, ligne, formes personnalisées (étoile, cœur, flèche) ; **contour** (couleur, épaisseur), remplissage activable, rayon des coins, nombre de côtés — dans la barre d'options et le panneau Propriétés.
+- **Recadrage** : cadre tracé sur la toile, Valider / Annuler (Entrée / Échap) ; Image › Recadrer sur la sélection.
+- **Menu Image** : Taille de l'image… (Ctrl+Alt+I, pixels ou pourcentage, proportions), Taille de la zone de travail… (Ctrl+Alt+C, 9 points d'ancrage), Rotation 180° / 90° horaire / 90° antihoraire, Symétrie horizontale / verticale de la zone de travail. **Édition** : symétrie du calque. La vue se réajuste quand la taille du document change.
+- **Zoom** : toucher la toile avec l'outil Zoom (avant ou arrière, au choix dans la barre d'options).
+- **Espaces de travail** : la liste de la barre d'options propose les espaces enregistrés et « Nouvel espace de travail… ».
+- Clavier du navigateur : Ctrl+A, Ctrl+Z dans un champ de saisie agissent sur le texte du champ ; Entrée et Échap ne sont retenus que lorsqu'un recadrage ou un lasso polygonal est en cours.
+- Toujours « Prévu » (avec leur phase) : contour progressif, plage de couleurs, baguette magique, sélection rapide, lasso magnétique (phase 4) ; torsion, perspective (phase 5) ; liaison des calques (phase 7). Sélection de sujet : bloquée (modèle de segmentation).
+- Tests : 429 (410 avant) ; nouveau parcours navigateur `e2e/parcours-phase3.js` (gestes de souris réels) ; parcours TEST 1 à 6 rejoués (tablette et téléphone).
+
 ### Mission « 100 % opérationnel », phase 2 — Moteur central, calques avancés
 
 - **Modèle de calques v4** (format de projet 4, migration automatique des projets 1 à 3) : propriétés communes **mode de fusion**, **fond** (opacité du contenu), **verrous fins** (position, contenu), **groupe parent** ; nouveaux types : **calque de pixels** (tuiles de 256 × 256, fichiers immuables partagés par l'historique), **couleur unie**, **dégradé** (linéaire, radial, angulaire, réfléchi, losange ; points de couleur avec position et opacité ; angle, échelle, inversion), **réglage non destructif** (Luminosité/Contraste, Teinte/Saturation, Exposition en lumière linéaire, Noir et blanc, Négatif), **groupe** (isolé ou Transfert, replié/déplié).

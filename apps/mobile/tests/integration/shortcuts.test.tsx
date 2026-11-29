@@ -41,11 +41,13 @@ describe('raccourcis clavier (lot D)', () => {
     expect(useEditorUiStore.getState().activeTool).toBe('pan');
     await press('u');
     expect(useWorkspaceStore.getState().railToolKey).toBe('shape-rectangle');
-    await press('shift+u'); // outil suivant disponible de la famille Formes (le rectangle arrondi est prévu)
-    expect(useWorkspaceStore.getState().railToolKey).toBe('shape-ellipse');
+    expect(useEditorUiStore.getState().activeTool).toBe('shape-draw');
+    await press('shift+u'); // outil suivant de la famille Formes
+    expect(useWorkspaceStore.getState().railToolKey).toBe('shape-rounded');
+    expect(useWorkspaceStore.getState().shapeKind).toBe('rounded-rectangle');
     await press('b');
-    expect(screen.getByTestId('toast')).toHaveTextContent('Pinceau (B) : prévu au module M5, pas encore disponible.');
-    expect(useEditorUiStore.getState().activeTool).toBe('select');
+    expect(screen.getByTestId('toast')).toHaveTextContent('Pinceau (B) : prévu (phase 4), pas encore disponible.');
+    expect(useEditorUiStore.getState().activeTool).toBe('shape-draw');
   });
 
   it('Ctrl+Z / Ctrl+Maj+Z, Ctrl+J, Suppr avec confirmation', async () => {

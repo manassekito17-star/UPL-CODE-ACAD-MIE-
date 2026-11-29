@@ -60,6 +60,9 @@ export interface LayerBase {
   visible: boolean;
   /** Verrouillé : ni déplacement, ni transformation, ni suppression, ni changement de style. */
   locked: boolean;
+  /** Symétrie horizontale / verticale du contenu (avant la rotation). Absent : non retourné. */
+  flipX?: boolean;
+  flipY?: boolean;
   /** Mode de fusion avec ce qui est dessous. */
   blendMode: BlendMode;
   /**
@@ -79,13 +82,29 @@ export interface LayerBase {
  * - ligne : segment horizontal de longueur `width` et d'épaisseur `height`,
  *   extrémités arrondies ; la rotation donne son angle.
  */
-export type ShapeKind = 'rectangle' | 'ellipse' | 'line';
+export type ShapeKind = 'rectangle' | 'rounded-rectangle' | 'ellipse' | 'line' | 'polygon' | 'star' | 'heart' | 'arrow';
+
+/** Contour d'une forme (centré sur le bord, comme dans les logiciels de dessin vectoriel). */
+export interface ShapeStroke {
+  /** Couleur « #RRGGBB ». */
+  color: string;
+  /** Épaisseur en pixels du document. */
+  width: number;
+}
 
 export interface ShapeLayer extends LayerBase {
   type: 'shape';
   shape: ShapeKind;
   /** Couleur « #RRGGBB ». */
   fill: string;
+  /** Remplissage dessiné ; faux : contour seul. Absent : rempli. */
+  filled?: boolean;
+  /** Contour, ou absent / null : pas de contour. */
+  stroke?: ShapeStroke | null;
+  /** Rectangle arrondi : rayon des coins, en pixels du document. */
+  cornerRadius?: number;
+  /** Polygone et étoile : nombre de côtés (ou de branches), 3 à 64. */
+  sides?: number;
 }
 
 export type TextAlignment = 'left' | 'center' | 'right';

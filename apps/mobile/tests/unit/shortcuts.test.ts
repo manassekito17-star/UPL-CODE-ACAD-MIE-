@@ -52,7 +52,8 @@ describe('écoute du clavier dans le navigateur', () => {
     const previous = g.window;
     g.window = { addEventListener: (_: string, l: (e: unknown) => void) => (listener = l), removeEventListener: () => (listener = null) };
     const got: string[] = [];
-    const stop = listenShortcuts(['mod+s', 'v'], (c) => got.push(c));
+    // « enter » non traité (rien en attente) : le navigateur garde la touche.
+    const stop = listenShortcuts(['mod+s', 'v', 'mod+a', 'enter'], (c) => (got.push(c), c !== 'enter'));
     const fire = (k: string, mods: Record<string, boolean>, tagName = 'DIV') => {
       const e = { key: k, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, shiftKey: !!mods.shift, altKey: !!mods.alt, repeat: false, target: { tagName, isContentEditable: false }, prevented: false, preventDefault() { this.prevented = true; } };
       listener?.(e);
@@ -63,7 +64,10 @@ describe('écoute du clavier dans le navigateur', () => {
     expect(fire('v', {}, 'INPUT')).toBe(false); // on tape un « v » dans un champ
     expect(fire('s', { meta: true }, 'TEXTAREA')).toBe(true); // Cmd+S marche aussi pendant une saisie
     expect(fire('q', {})).toBe(false);
-    expect(got).toEqual(['mod+s', 'v', 'mod+s']);
+    expect(fire('a', { ctrl: true }, 'INPUT')).toBe(false); // Ctrl+A sélectionne le texte du champ
+    expect(fire('a', { ctrl: true })).toBe(true); // ailleurs : Tout sélectionner
+    expect(fire('Enter', {})).toBe(false);
+    expect(got).toEqual(['mod+s', 'v', 'mod+s', 'mod+a', 'enter']);
     stop();
     expect(listener).toBeNull();
     g.window = previous;

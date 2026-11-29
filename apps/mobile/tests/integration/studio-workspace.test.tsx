@@ -1,6 +1,8 @@
 import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
 
-import type { ShapeLayer } from '@/engine/layers';
+import type { ToolStroke } from '@/engine/canvas';
+import { addLayer, type ShapeLayer } from '@/engine/layers';
+import { createDocumentTools } from '@/features/tools/useDocumentTools';
 import { resetDocumentStore, useDocumentStore } from '@/stores/documentStore';
 import { resetEditorUiStore, useEditorUiStore } from '@/stores/editorUiStore';
 import { resetWorkspaceStore, useWorkspaceStore } from '@/stores/workspaceStore';
@@ -9,6 +11,15 @@ import { resetWorkspaceStore, useWorkspaceStore } from '@/stores/workspaceStore'
 jest.mock('@/hooks/useBreakpoint', () => ({
   ...jest.requireActual('@/hooks/useBreakpoint'),
   useBreakpoint: () => 'expanded',
+}));
+
+// Les contours de sélection (opérations booléennes de Skia) sont vérifiés
+// avec le vrai moteur dans tests/integration/selection.test.ts ; ici, le
+// moteur simulé de Skia n'en calcule pas : on garde une trace lisible.
+jest.mock('@/engine/selection', () => ({
+  ...jest.requireActual('@/engine/selection'),
+  marqueePath: (kind: string, b: { x0: number; y0: number; x1: number; y1: number }) => `${kind}(${b.x0},${b.y0},${b.x1},${b.y1})`,
+  combineSelection: (current: string | null | undefined, next: string | null, mode: string) => (mode === 'new' || !current ? next : `${mode}[${current}|${next}]`),
 }));
 
 let docId = '';
@@ -24,6 +35,31 @@ async function openStudio() {
 
 async function openMenu(title: string) {
   await fireEvent.press(button(`Menu ${title}`));
+}
+
+/**
+ * Geste d'outil sur la toile : les gestes natifs ne tournent pas sous Jest,
+ * on appelle le même gestionnaire que la toile (le tracé réel est vérifié
+ * dans le navigateur, e2e/).
+ */
+async function toolStroke(stroke: ToolStroke) {
+  const { mutateDocument } = useDocumentStore.getState();
+  const tools = createDocumentTools({
+    documentId: docId,
+    mutate: mutateDocument,
+    setNotice: useEditorUiStore.getState().setNotice,
+    insertLayer: (make, label) =>
+      void mutateDocument(
+        docId,
+        (d) => {
+          const layer = make(d);
+          useEditorUiStore.getState().selectLayer(layer.id);
+          return addLayer(d, layer);
+        },
+        label,
+      ),
+  });
+  await act(async () => tools.onToolStroke(stroke));
 }
 
 /** Ajoute un rectangle par le menu Calque. */
@@ -308,16 +344,24 @@ describe('espace studio : barre d’outils et options', () => {
     await fireEvent.press(button('Pinceaux : Pinceau'));
     const flyout = screen.getByTestId('tool-flyout');
     expect(within(flyout).getByRole('menuitem', { name: 'Pinceau' })).toBeDisabled();
-    expect(within(flyout).getAllByText('Prévu · M5').length).toBe(2);
+    expect(within(flyout).getAllByText('Prévu · phase 4').length).toBeGreaterThanOrEqual(1);
     expect(useEditorUiStore.getState().activeTool).toBe('pan');
   });
 
-  it('l’outil Rectangle insère une forme de la couleur de premier plan, modifiable dans la barre d’options', async () => {
+  it('l’outil Rectangle trace une forme de la couleur de premier plan, avec le contour choisi dans la barre d’options', async () => {
     await openStudio();
     await act(async () => useWorkspaceStore.getState().setForeground('#C9645B'));
     await fireEvent.press(button('Formes : Rectangle'));
+    expect(useEditorUiStore.getState().activeTool).toBe('shape-draw');
+    expect(layers()).toHaveLength(0); // choisir l'outil n'insère rien : on trace
+    const width = screen.getByTestId('opt-stroke-width');
+    await fireEvent.changeText(width, '4');
+    await fireEvent(width, 'blur');
+    await fireEvent.press(button('Couleur du contour : couleur de premier plan (#C9645B)'));
+    await toolStroke({ type: 'box', x0: 100, y0: 200, x1: 300, y1: 260 });
     const shape = layers()[0] as ShapeLayer;
-    expect(shape).toMatchObject({ type: 'shape', shape: 'rectangle', fill: '#C9645B' });
+    expect(shape).toMatchObject({ type: 'shape', shape: 'rectangle', fill: '#C9645B', x: 100, y: 200, width: 200, height: 60, stroke: { color: '#C9645B', width: 4 } });
+    await fireEvent.press(button('Déplacement'));
 
     const x = screen.getByTestId('opt-x');
     await fireEvent.changeText(x, '40');
@@ -342,6 +386,73 @@ describe('espace studio : barre d’outils et options', () => {
     expect(useWorkspaceStore.getState()).toMatchObject({ foreground: '#FFFFFF', background: '#000000' });
     await fireEvent.press(button('Couleurs par défaut (noir et blanc)'));
     expect(useWorkspaceStore.getState()).toMatchObject({ foreground: '#000000', background: '#FFFFFF' });
+  });
+});
+
+describe('espace studio : sélections, recadrage et menu Image (phase 3)', () => {
+  it('rectangle de sélection, modes ajouter / soustraire, menu Sélection et raccourcis', async () => {
+    await openStudio();
+    await fireEvent.press(button('Sélections de forme : Sélection rectangulaire'));
+    expect(useEditorUiStore.getState().activeTool).toBe('marquee-rect');
+    await toolStroke({ type: 'box', x0: 10, y0: 10, x1: 110, y1: 60 });
+    expect(doc()?.selection).toBe('rect(10,10,110,60)');
+    await fireEvent.press(button('Ajouter à la sélection'));
+    await toolStroke({ type: 'box', x0: 500, y0: 300, x1: 600, y1: 400 });
+    expect(doc()?.selection).toBe('add[rect(10,10,110,60)|rect(500,300,600,400)]');
+    await fireEvent.press(button('Nouvelle sélection'));
+    await toolStroke({ type: 'tap', x: 5, y: 5 }); // un toucher désélectionne
+    expect(doc()?.selection).toBeNull();
+    await openMenu('Édition');
+    await fireEvent.press(menuItem('Annuler : Désélectionner'));
+    expect(doc()?.selection).toBe('add[rect(10,10,110,60)|rect(500,300,600,400)]');
+    await openMenu('Sélection');
+    await fireEvent.press(menuItem('Désélectionner'));
+    expect(doc()?.selection).toBeNull();
+    await openMenu('Sélection');
+    await fireEvent.press(menuItem('Resélectionner'));
+    expect(doc()?.selection).toBe('add[rect(10,10,110,60)|rect(500,300,600,400)]');
+    await openMenu('Sélection');
+    await fireEvent.press(menuItem('Dilater…'));
+    await fireEvent.changeText(screen.getByTestId('grow-amount'), '0');
+    await fireEvent.press(within(screen.getByTestId('grow-dialog')).getByRole('button', { name: 'OK' }));
+    expect(screen.getByText('Saisissez un nombre de pixels positif.')).toBeTruthy();
+  });
+
+  it('recadrage : cadre tracé, Valider ; Annuler (Ctrl+Z) rend la taille', async () => {
+    await openStudio();
+    await fireEvent.press(button('Recadrage : Recadrage'));
+    await toolStroke({ type: 'box', x0: 100, y0: 50, x1: 500, y1: 350 });
+    expect(screen.getByText('400 × 300 px')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('opt-crop-apply'));
+    expect(doc()).toMatchObject({ width: 400, height: 300 });
+    expect(useWorkspaceStore.getState().cropBox).toBeNull();
+    await openMenu('Édition');
+    await fireEvent.press(menuItem('Annuler : Recadrer'));
+    expect(doc()).toMatchObject({ width: 1000, height: 500 });
+  });
+
+  it('Image : taille de l’image (proportions), zone de travail (ancrage), rotation 90°', async () => {
+    await openStudio();
+    await openMenu('Image');
+    await fireEvent.press(menuItem('Taille de l’image…'));
+    await fireEvent.changeText(screen.getByTestId('image-size-width'), '500');
+    expect(screen.getByTestId('image-size-height').props.value).toBe('250');
+    await fireEvent.press(within(screen.getByTestId('image-size-dialog')).getByRole('button', { name: 'OK' }));
+    expect(doc()).toMatchObject({ width: 500, height: 250 });
+
+    await openMenu('Image');
+    await fireEvent.press(menuItem('Taille de la zone de travail…'));
+    await fireEvent.changeText(screen.getByTestId('canvas-size-width'), '0');
+    await fireEvent.press(within(screen.getByTestId('canvas-size-dialog')).getByRole('button', { name: 'OK' }));
+    expect(screen.getByText(/nombres entiers/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('canvas-size-width'), '600');
+    await fireEvent.press(screen.getByTestId('anchor-top-left'));
+    await fireEvent.press(within(screen.getByTestId('canvas-size-dialog')).getByRole('button', { name: 'OK' }));
+    expect(doc()).toMatchObject({ width: 600, height: 250 });
+
+    await openMenu('Image');
+    await fireEvent.press(menuItem('90° horaire'));
+    expect(doc()).toMatchObject({ width: 250, height: 600 });
   });
 });
 

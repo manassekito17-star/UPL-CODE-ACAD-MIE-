@@ -38,12 +38,17 @@ export const Text = Nothing;
 export const Circle = Nothing;
 export const Line = Nothing;
 export const LinearGradient = Nothing;
+export const DashPathEffect = Nothing;
 export const vec = (x: number, y: number) => ({ x, y });
 export const Skia = neutral;
 export const ImageFormat = { JPEG: 3, PNG: 4, WEBP: 6 };
 export const TileMode = { Clamp: 0, Repeat: 1, Mirror: 2, Decal: 3 };
 export const BlendMode = { Clear: 0, Src: 1, Dst: 2, SrcOver: 3, Plus: 12, Screen: 14, Overlay: 15, Darken: 16, Lighten: 17, ColorDodge: 18, ColorBurn: 19, HardLight: 20, SoftLight: 21, Difference: 22, Exclusion: 23, Multiply: 24, Hue: 25, Saturation: 26, Color: 27, Luminosity: 28 };
 export const FilterMode = { Nearest: 0, Linear: 1 };
+export const PathOp = { Difference: 0, Intersect: 1, Union: 2, XOR: 3, ReverseDifference: 4 };
+export const PaintStyle = { Fill: 0, Stroke: 1 };
+export const StrokeJoin = { Bevel: 0, Miter: 1, Round: 2 };
+export const FillType = { Winding: 0, EvenOdd: 1, InverseWinding: 2, InverseEvenOdd: 3 };
 export const MipmapMode = { None: 0, Nearest: 1, Linear: 2 };
 export const TextAlign = { Left: 0, Right: 1, Center: 2, Justify: 3, Start: 4, End: 5 };
 /** Pas de police ni d'image dans les tests d'interface : textes et images non dessinés. */

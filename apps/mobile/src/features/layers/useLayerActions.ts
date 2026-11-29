@@ -86,6 +86,8 @@ export interface LayerActions {
   /** Sélectionne le calque visible le plus haut au point du document, ou rien. */
   selectAt: (x: number, y: number) => void;
 
+  /** Insère un calque préparé (au-dessus du calque sélectionné, dans son groupe) et le sélectionne. */
+  insertLayer: (make: (doc: GraphicDocument) => Layer, label: string) => void;
   /** Nouveau calque de pixels vide (transparent). */
   addPixel: () => void;
   /** Calque de couleur unie (couleur de premier plan). */
@@ -276,6 +278,7 @@ export function useLayerActions(documentId: string): LayerActions {
         setNotice(null);
       },
 
+      insertLayer: (make, label) => insert(make, label, false),
       addPixel: () => insert((doc) => createPixelLayer(doc, createLocalId('layer')), 'Nouveau calque', false),
       addFill: () => insert((doc) => createFillLayer(doc, createLocalId('layer'), foreground()), 'Nouveau calque de remplissage', false),
       addGradient: () =>

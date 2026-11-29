@@ -9,7 +9,7 @@ import { useEditorUiStore } from '@/stores/editorUiStore';
 import { ws, wsMetrics } from '@/theme';
 
 import { layerTypeLabel } from '../../panels';
-import { Divider, WIconButton, WNumberField, WText } from '@/components/workspace/ui';
+import { Divider, WCheckbox, WIconButton, WNumberField, WText } from '@/components/workspace/ui';
 import { useWorkspace } from '../WorkspaceContext';
 import { LayerKindProperties } from './LayerKindProperties';
 import { ColorRow, Info, Section } from './propertyParts';
@@ -89,7 +89,36 @@ function LayerSections({ layer }: { layer: Layer }) {
       {layer.type === 'shape' ? (
         <Section title="Aspect">
           <ColorRow label="Remplissage" value={layer.fill} editable={editable} onCommit={(color) => setStyle({ color })} testID="prop-color" />
-          <WText disabled>Contour, coins arrondis : prévu · M12</WText>
+          <WCheckbox label="Remplir la forme" checked={layer.filled !== false} disabled={!editable} onChange={(filled) => setStyle({ filled })} />
+          <ColorRow
+            label="Contour"
+            value={layer.stroke?.color ?? '#000000'}
+            editable={editable}
+            onCommit={(c) => setStyle({ stroke: { color: c, width: layer.stroke?.width || 1 } })}
+            testID="prop-stroke-color"
+          />
+          <View style={styles.inline}>
+            <WNumberField
+              label="Épaisseur"
+              value={layer.stroke?.width ?? 0}
+              suffix="px"
+              editable={editable}
+              onCommit={(width) => setStyle({ stroke: { color: layer.stroke?.color ?? '#000000', width } })}
+              testID="prop-stroke-width"
+            />
+            {layer.shape === 'rounded-rectangle' ? (
+              <WNumberField label="Coins" value={layer.cornerRadius ?? 0} suffix="px" editable={editable} onCommit={(cornerRadius) => setStyle({ cornerRadius })} testID="prop-corner-radius" />
+            ) : null}
+            {layer.shape === 'polygon' || layer.shape === 'star' ? (
+              <WNumberField
+                label={layer.shape === 'star' ? 'Branches' : 'Côtés'}
+                value={layer.sides ?? (layer.shape === 'star' ? 5 : 6)}
+                editable={editable}
+                onCommit={(sides) => setStyle({ sides })}
+                testID="prop-sides"
+              />
+            ) : null}
+          </View>
         </Section>
       ) : null}
 

@@ -1,7 +1,7 @@
 import type { LayerBase } from './types';
 
 /** Géométrie minimale d'un calque (suffisante pour le rendu et le test d'atteinte). */
-export type LayerGeometry = Pick<LayerBase, 'x' | 'y' | 'width' | 'height' | 'rotation'>;
+export type LayerGeometry = Pick<LayerBase, 'x' | 'y' | 'width' | 'height' | 'rotation'> & Partial<Pick<LayerBase, 'flipX' | 'flipY'>>;
 
 /**
  * Matrice 3 × 3 (ligne par ligne, convention Skia) qui place le contenu du
@@ -20,8 +20,11 @@ export function layerMatrix(g: LayerGeometry, offsetX = 0, offsetY = 0): number[
   const cy = g.y + offsetY + g.height / 2;
   const hw = g.width / 2;
   const hh = g.height / 2;
-  // M = T(cx, cy) · R(θ) · T(−w/2, −h/2)
-  return [cos, -sin, cx - cos * hw + sin * hh, sin, cos, cy - sin * hw - cos * hh, 0, 0, 1];
+  // Symétries : échelle −1 sur l'axe retourné, autour du centre.
+  const sx = g.flipX ? -1 : 1;
+  const sy = g.flipY ? -1 : 1;
+  // M = T(cx, cy) · R(θ) · S(sx, sy) · T(−w/2, −h/2)
+  return [cos * sx, -sin * sy, cx - cos * sx * hw + sin * sy * hh, sin * sx, cos * sy, cy - sin * sx * hw - cos * sy * hh, 0, 0, 1];
 }
 
 /** Le point du document (px, py) est-il dans la boîte (tournée) du calque ? */

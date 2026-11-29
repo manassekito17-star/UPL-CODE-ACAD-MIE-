@@ -13,7 +13,56 @@
  * 4. Le double tap ajuste la vue avec tous les outils.
  */
 
-export type ToolId = 'select' | 'pan' | 'text' | 'shape' | 'image';
+export type ToolId =
+  | 'select'
+  | 'pan'
+  | 'text'
+  | 'shape'
+  | 'image'
+  | 'marquee-rect'
+  | 'marquee-ellipse'
+  | 'marquee-row'
+  | 'marquee-column'
+  | 'lasso'
+  | 'lasso-polygon'
+  | 'shape-draw'
+  | 'crop'
+  | 'zoom';
+
+/**
+ * Geste à un doigt des outils de tracé :
+ * - `box` : glisser trace une boîte (sélection rectangulaire ou elliptique,
+ *   forme, recadrage) ; toucher sans glisser = un toucher ;
+ * - `path` : glisser trace un chemin (lasso) ;
+ * - `tap` : seuls les touchers comptent (lasso polygonal, ligne ou colonne, zoom).
+ */
+export type DrawGesture = 'none' | 'box' | 'path' | 'tap';
+
+export function drawGestureOf(tool: ToolId): DrawGesture {
+  'worklet';
+  switch (tool) {
+    case 'marquee-rect':
+    case 'marquee-ellipse':
+    case 'shape-draw':
+    case 'crop':
+      return 'box';
+    case 'lasso':
+      return 'path';
+    case 'marquee-row':
+    case 'marquee-column':
+    case 'lasso-polygon':
+    case 'zoom':
+      return 'tap';
+    default:
+      return 'none';
+  }
+}
+
+/** Ce que l'outil de tracé a produit sur la toile, en coordonnées du document. */
+export type ToolStroke =
+  | { type: 'box'; x0: number; y0: number; x1: number; y1: number }
+  | { type: 'path'; points: { x: number; y: number }[] }
+  | { type: 'tap'; x: number; y: number };
 
 export type GestureTarget = 'view' | 'layer' | 'none';
 

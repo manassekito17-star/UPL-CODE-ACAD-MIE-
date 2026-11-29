@@ -1,12 +1,15 @@
 import {
   FilterMode,
   MipmapMode,
+  PaintStyle,
+  StrokeJoin,
   Skia,
   TextAlign,
   TileMode,
   type SkCanvas,
   type SkImage,
   type SkPaint,
+  type SkPath,
   type SkPicture,
   type SkShader,
   type SkTypefaceFontProvider,
@@ -77,23 +80,83 @@ export function measureTextHeight(
   return paragraph ? paragraph.getHeight() : null;
 }
 
-function drawShape(canvas: SkCanvas, layer: ShapeLayer): void {
-  const paint = Skia.Paint();
-  paint.setAntiAlias(true);
-  paint.setColor(Skia.Color(layer.fill));
-  const rect = Skia.XYWHRect(0, 0, layer.width, layer.height);
+/**
+ * Contour d'une forme dans sa boîte (0, 0) → (width, height). Polygone et
+ * étoile sont inscrits dans l'ellipse de la boîte, pointe en haut ; le cœur
+ * et la flèche occupent la boîte.
+ */
+export function shapePath(layer: Pick<ShapeLayer, 'shape' | 'width' | 'height' | 'cornerRadius' | 'sides'>): SkPath {
+  const w = layer.width;
+  const h = layer.height;
+  const path = Skia.PathBuilder.Make();
   switch (layer.shape) {
     case 'rectangle':
-      canvas.drawRect(rect, paint);
-      return;
-    case 'ellipse':
-      canvas.drawOval(rect, paint);
-      return;
-    case 'line': {
-      const radius = layer.height / 2;
-      canvas.drawRRect(Skia.RRectXY(rect, radius, radius), paint);
-      return;
+      path.addRect(Skia.XYWHRect(0, 0, w, h));
+      break;
+    case 'rounded-rectangle': {
+      const r = Math.max(0, Math.min(layer.cornerRadius ?? 0, w / 2, h / 2));
+      path.addRRect(Skia.RRectXY(Skia.XYWHRect(0, 0, w, h), r, r));
+      break;
     }
+    case 'ellipse':
+      path.addOval(Skia.XYWHRect(0, 0, w, h));
+      break;
+    case 'line':
+      path.addRRect(Skia.RRectXY(Skia.XYWHRect(0, 0, w, h), h / 2, h / 2));
+      break;
+    case 'polygon':
+    case 'star': {
+      const n = Math.max(3, Math.min(64, Math.round(layer.sides ?? (layer.shape === 'star' ? 5 : 6))));
+      const points = layer.shape === 'star' ? n * 2 : n;
+      for (let i = 0; i < points; i += 1) {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / points;
+        const k = layer.shape === 'star' && i % 2 === 1 ? 0.45 : 1;
+        const x = w / 2 + (w / 2) * k * Math.cos(a);
+        const y = h / 2 + (h / 2) * k * Math.sin(a);
+        if (i === 0) path.moveTo(x, y);
+        else path.lineTo(x, y);
+      }
+      path.close();
+      break;
+    }
+    case 'heart':
+      path.moveTo(w / 2, h);
+      path.cubicTo(w * 0.1, h * 0.7, 0, h * 0.4, 0, h * 0.28);
+      path.cubicTo(0, h * 0.05, w * 0.3, 0, w / 2, h * 0.22);
+      path.cubicTo(w * 0.7, 0, w, h * 0.05, w, h * 0.28);
+      path.cubicTo(w, h * 0.4, w * 0.9, h * 0.7, w / 2, h);
+      path.close();
+      break;
+    case 'arrow':
+      path.moveTo(0, h * 0.3);
+      path.lineTo(w * 0.6, h * 0.3);
+      path.lineTo(w * 0.6, 0);
+      path.lineTo(w, h / 2);
+      path.lineTo(w * 0.6, h);
+      path.lineTo(w * 0.6, h * 0.7);
+      path.lineTo(0, h * 0.7);
+      path.close();
+      break;
+  }
+  return path.build();
+}
+
+function drawShape(canvas: SkCanvas, layer: ShapeLayer): void {
+  const path = shapePath(layer);
+  if (layer.filled !== false) {
+    const paint = Skia.Paint();
+    paint.setAntiAlias(true);
+    paint.setColor(Skia.Color(layer.fill));
+    canvas.drawPath(path, paint);
+  }
+  if (layer.stroke && layer.stroke.width > 0) {
+    const paint = Skia.Paint();
+    paint.setAntiAlias(true);
+    paint.setStyle(PaintStyle.Stroke);
+    paint.setStrokeWidth(layer.stroke.width);
+    paint.setStrokeJoin(StrokeJoin.Round);
+    paint.setColor(Skia.Color(layer.stroke.color));
+    canvas.drawPath(path, paint);
   }
 }
 

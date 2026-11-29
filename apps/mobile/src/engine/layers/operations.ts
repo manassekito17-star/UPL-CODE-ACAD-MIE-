@@ -1,7 +1,7 @@
 import type { GraphicDocument } from '@/engine/documents/types';
 
 import { normalizeRotation, type HitCandidate } from './geometry';
-import { isDocumentWide, type Adjustment, type BlendMode, type GradientDef, type GradientStop, type Layer, type LayerLocks, type TextAlignment } from './types';
+import { isDocumentWide, type Adjustment, type BlendMode, type GradientDef, type GradientStop, type Layer, type LayerLocks, type ShapeLayer, type TextAlignment } from './types';
 
 /**
  * Opérations sur la pile de calques. Toutes sont PURES : elles renvoient un
@@ -266,7 +266,17 @@ export interface LayerStylePatch {
   fontSize?: number;
   align?: TextAlignment;
   bold?: boolean;
+  /** Formes : remplissage visible ou non. */
+  filled?: boolean;
+  /** Formes : contour (épaisseur 0 = aucun contour). */
+  stroke?: { color: string; width: number };
+  /** Rectangle arrondi : rayon des coins (px). */
+  cornerRadius?: number;
+  /** Polygone, étoile : nombre de côtés ou de branches. */
+  sides?: number;
 }
+
+const SHAPE_ONLY: readonly (keyof LayerStylePatch)[] = ['filled', 'stroke', 'cornerRadius', 'sides'];
 
 /**
  * Modifie le style d'un calque (couleur, texte, taille, alignement, gras).
@@ -289,8 +299,33 @@ export function updateLayerStyle(doc: GraphicDocument, id: string, patch: LayerS
     if (patch.text !== undefined || patch.fontSize !== undefined || patch.align !== undefined || patch.bold !== undefined) {
       throw new LayerError('Cette propriété ne concerne que les textes.', 'invalid');
     }
-    return color === undefined ? doc : withLayers(doc, replaceAt(doc.layers, index, { ...layer, fill: color }));
+    let stroke = layer.stroke;
+    if (patch.stroke !== undefined) {
+      const strokeColor = normalizeHexColor(patch.stroke.color);
+      if (!strokeColor) throw new LayerError('Couleur de contour invalide : format attendu #RRVVBB.', 'invalid');
+      const width = patch.stroke.width;
+      if (!Number.isFinite(width) || width < 0 || width > 1000) throw new LayerError('Épaisseur du contour : entre 0 et 1000 px.', 'invalid');
+      stroke = width === 0 ? undefined : { color: strokeColor, width };
+    }
+    if (patch.cornerRadius !== undefined && (!Number.isFinite(patch.cornerRadius) || patch.cornerRadius < 0 || patch.cornerRadius > 10_000)) {
+      throw new LayerError('Rayon des coins : entre 0 et 10 000 px.', 'invalid');
+    }
+    if (patch.sides !== undefined && (!Number.isInteger(patch.sides) || patch.sides < 3 || patch.sides > 100)) {
+      throw new LayerError('Nombre de côtés : un entier entre 3 et 100.', 'invalid');
+    }
+    const next: ShapeLayer = { ...layer, ...(color !== undefined ? { fill: color } : {}) };
+    if (patch.stroke !== undefined) {
+      if (stroke) next.stroke = stroke;
+      else delete next.stroke;
+    }
+    if (patch.filled !== undefined) next.filled = patch.filled;
+    if (patch.cornerRadius !== undefined) next.cornerRadius = patch.cornerRadius;
+    if (patch.sides !== undefined) next.sides = patch.sides;
+    if (next.filled === false && !next.stroke) throw new LayerError('Une forme sans remplissage a besoin d’un contour pour rester visible.', 'invalid');
+    return withLayers(doc, replaceAt(doc.layers, index, next));
   }
+
+  if (SHAPE_ONLY.some((k) => patch[k] !== undefined)) throw new LayerError('Cette propriété ne concerne que les formes.', 'invalid');
 
   if (layer.type === 'text') {
     if (patch.text !== undefined) {

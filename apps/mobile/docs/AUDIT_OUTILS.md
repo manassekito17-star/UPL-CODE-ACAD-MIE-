@@ -45,7 +45,7 @@ Mo (incompatible avec des calques de pixels).
 | Propriétés de calque | Partiel | Nom, visibilité, verrou (global), opacité, position, taille, rotation. **Absents** : mode de fusion, fond, verrous fins, effets, masque, écrêtage |
 | Rendu | Fonctionnel | Une image (Picture) par calque, matrices pendant les gestes ; export par le même code |
 | Historique | Fonctionnel, à revoir | 50 états complets du document. Suffisant pour des objets ; **intenable avec des pixels** (mémoire) |
-| Sélection (de pixels) | Non implémenté | Aucun modèle de sélection |
+| Sélection (de pixels) | **Fait (phase 3)** | Contour vectoriel dans le document, une étape d'historique par changement ; contour progressif : phase 4 |
 | Filtres | Non implémenté | — |
 | Commandes | Partiel | Chaque action est une fonction pure `document → document` nommée dans l'historique : bonne base, mais pas d'opérations asynchrones (filtres lourds) |
 
@@ -56,11 +56,11 @@ Fonctionnels : **2** · Partiels : **5** · Non implémentés : **44**.
 | Famille | Outils | État |
 |---|---|---|
 | Déplacement (V) | Déplacement | Fonctionnel (sélection auto, poignées, rotation, magnétisme) |
-| Sélections de forme (M) | Rectangle, ellipse, ligne, colonne | Non implémenté |
-| Lassos (L) | Lasso, polygonal, magnétique | Non implémenté |
-| Sélection intelligente (W) | Sélection rapide, baguette magique | Non implémenté |
+| Sélections de forme (M) | Rectangle, ellipse, ligne, colonne | **Fait (phase 3)** : glisser, modes nouvelle / ajouter / soustraire / intersection |
+| Lassos (L) | Lasso, polygonal, magnétique | **Fait (phase 3)** : lasso et polygonal (Entrée ou toucher le 1er point pour fermer) ; magnétique : phase 4 |
+| Sélection intelligente (W) | Sélection rapide, baguette magique | Non implémenté (phase 4 : lecture des pixels) |
 | | Sélection de sujet | **Bloqué** (modèle de segmentation embarqué nécessaire) |
-| Recadrage (C) | Recadrage, tranche | Non implémenté |
+| Recadrage (C) | Recadrage, tranche | **Recadrage fait (phase 3)** : cadre tracé, Valider / Annuler, Entrée / Échap ; tranche : phase 7 |
 | Pipettes (I) | Pipette, échantillonneur | Non implémenté |
 | Correcteurs (J) | Correcteur localisé, correcteur | Non implémenté |
 | Tampons (S) | Duplication, motif | Non implémenté |
@@ -74,10 +74,10 @@ Fonctionnels : **2** · Partiels : **5** · Non implémentés : **44**.
 | Texte (T) | Texte horizontal | Partiel (inséré au centre, pas au doigt) |
 | | Texte vertical, masque de texte | Non implémenté |
 | Sélection de tracé (A) | 2 outils | Non implémenté |
-| Formes (U) | Rectangle, ellipse, ligne | Partiel (insérés au centre, pas tracés au doigt) |
-| | Rectangle arrondi, polygone, forme personnalisée | Non implémenté |
+| Formes (U) | Rectangle, ellipse, ligne | **Fait (phase 3)** : tracées au doigt (toucher : forme par défaut), fond, contour |
+| | Rectangle arrondi, polygone, forme personnalisée | **Fait (phase 3)** : coins, nombre de côtés ; formes personnalisées étoile, cœur, flèche |
 | Main (H) | Main | Fonctionnel |
-| Zoom (Z) | Zoom | Partiel (boutons de zoom ; pas de clic-zoom sur la toile) |
+| Zoom (Z) | Zoom | **Fait (phase 3)** : toucher = zoom avant / arrière sous le doigt |
 
 L'appui long ouvre déjà les outils regroupés, sur téléphone comme sur tablette.
 
@@ -87,10 +87,10 @@ L'appui long ouvre déjà les outils regroupés, sur téléphone comme sur table
 |---|---|---|
 | Fichier | Nouveau, Ouvrir, Ouvrir récent, Fermer, Fermer tout, Enregistrer, Enregistrer sous, Enregistrer une copie, Exporter, Exportation rapide PNG, Exporter sous, Importer (calque, document), Informations | Paramètres du document (absent) |
 | Édition | Annuler, Rétablir (nommés), Transformation manuelle, Préférences, Raccourcis | Couper, Copier, Coller, Remplir, Contour, Torsion / perspective ; Effacer (absent) |
-| Image | Dupliquer | Réglages, Taille de l'image, Taille de la zone de travail, Rotation, Recadrer ; Mode (absent) |
+| Image | Dupliquer, **Taille de l'image, Taille de la zone de travail, Rotation (180°, 90°), Symétries, Recadrer (phase 3)** | Réglages (phase 6) ; Mode (absent) |
 | Calque | Nouveau (texte, formes, image), Dupliquer, Supprimer, Renommer, Disposition (4 commandes) | Calque de pixels, Grouper, Fusionner, Aplatir, Masque de fusion, Masque vectoriel, Style de calque ; Dissocier, Écrêtage, Afficher/Masquer, Verrouiller (absents du menu, présents dans le panneau) |
 | Texte | Police (Inter), Gras | Interlignage, approche, crénage, orientation verticale, autres polices ; Italique, Souligné (absents) |
-| Sélection | — | **Tout le menu** (7 commandes) |
+| Sélection | **Tout sélectionner, Désélectionner, Resélectionner, Intervertir, Dilater, Contracter (phase 3)** | Plage de couleurs, Contour progressif, Mémoriser (phase 4) ; Sujet (bloqué) |
 | Filtre | — | **Tout le menu** (6 commandes) |
 | Affichage | 15 commandes (zoom, règles, grille, repères, magnétisme, plein écran…) | Limites du document (absent) |
 | Fenêtre | 11 panneaux (afficher / masquer), espaces de travail | Bibliothèques (absent) |
@@ -200,3 +200,24 @@ Commencer par la **phase 2**. Sans un historique par références et un
 compositeur par couches, les pinceaux, les réglages et les modes de fusion
 satureraient la mémoire ou ne pourraient pas s'afficher correctement. Chaque
 phase est livrée et testée séparément, avec son rapport.
+
+## Avancement — phase 3 (terminée)
+
+Fait et testé : sélections (rectangle, ellipse, ligne, colonne, lasso, lasso
+polygonal) avec modes ajouter / soustraire / intersection, fourmis animées,
+menu Sélection (tout, rien, resélectionner, intervertir, dilater, contracter)
+et raccourcis ; formes tracées au doigt (8 types, fond, contour, coins,
+côtés) ; recadrage ; taille de l'image ; taille de la zone de travail (9
+ancrages) ; rotation de l'image ; symétries de l'image et du calque ;
+clic-zoom. Vérifié par tests unitaires (vrai moteur Skia pour les contours),
+tests d'interface et gestes de souris réels dans le navigateur
+(`e2e/parcours-phase3.js`).
+
+Reste, avec sa phase : contour progressif, plage de couleurs, mémoriser la
+sélection, lasso magnétique, baguette magique, sélection rapide (phase 4,
+lecture des pixels) ; transformation libre d'une sélection de pixels et
+torsion / perspective (phase 5) ; liaison des calques (demande la sélection
+multiple, phase 7) ; calques de pixels redimensionnés étirés sans
+ré-échantillonnage (phase 4). Entrée / Échap pour le recadrage et le lasso
+polygonal : clavier du navigateur ; sur Android, boutons de la barre
+d'options.

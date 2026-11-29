@@ -49,6 +49,15 @@ export interface GraphicDocument {
   layers: Layer[];
   /** Repères (format 3), dans l'ordre de création. */
   guides: Guide[];
+  /**
+   * Sélection active : contour SVG fermé dans le repère du document (règle
+   * de remplissage pair-impair). Absente ou null : rien n'est sélectionné.
+   * Elle fait partie du document pour que chaque changement de sélection
+   * soit une étape de l'historique.
+   */
+  selection?: string | null;
+  /** Dernière sélection abandonnée (Sélection › Resélectionner). */
+  lastSelection?: string | null;
   /** Horodatages en millisecondes depuis l'époque Unix. */
   createdAt: number;
   updatedAt: number;

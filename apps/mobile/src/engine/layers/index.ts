@@ -12,6 +12,7 @@ export {
   defaultGradient,
   createImageLayer,
   createRectangleLayer,
+  createShapeInBox,
   createShapeLayer,
   createTextLayer,
   nextLayerName,
@@ -109,6 +110,7 @@ export type {
   LayerType,
   ShapeKind,
   ShapeLayer,
+  ShapeStroke,
   TextAlignment,
   TextLayer,
 } from './types';

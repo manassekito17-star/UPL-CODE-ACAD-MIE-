@@ -55,6 +55,7 @@ export function useDerivedValue<T>(compute: () => T) {
 export const withTiming = <T>(target: T): T => target;
 export const withSpring = <T>(target: T): T => target;
 export const withDecay = () => 0;
+export const withRepeat = <T>(animation: T): T => animation;
 export const cancelAnimation = () => {};
 export const isSharedValue = (value: unknown): boolean => value instanceof MockSharedValue;
 export const useAnimatedStyle = <T>(fn: () => T): T => fn();

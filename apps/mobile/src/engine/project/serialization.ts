@@ -14,6 +14,7 @@ import {
   type ImageAsset,
   type Layer,
   type ShapeKind,
+  type ShapeLayer,
   type TextAlignment,
 } from '@/engine/layers/types';
 
@@ -198,13 +199,29 @@ function parseLayer(raw: unknown, index: number): Layer {
     fillOpacity: inRange(raw, 'fillOpacity', where, 0, 1),
     locks: { position: bool(locks, 'position', where), pixels: bool(locks, 'pixels', where) },
     parentId: parentId as string | null,
+    ...(raw.flipX === true ? { flipX: true } : {}),
+    ...(raw.flipY === true ? { flipY: true } : {}),
   };
   if (base.width <= 0 || base.height <= 0) throw new InvalidProject(`${where} : dimensions invalides.`);
   if (base.opacity < 0 || base.opacity > 1) throw new InvalidProject(`${where} : opacité invalide.`);
   const type = oneOf(raw, 'type', ['shape', 'text', 'image', 'pixel', 'fill', 'gradient', 'adjustment', 'group'] as const, where);
   if (base.blendMode === 'pass-through' && type !== 'group') throw new InvalidProject(`${where} : mode Transfert réservé aux groupes.`);
   if (type === 'shape') {
-    return { ...base, type, shape: oneOf<ShapeKind>(raw, 'shape', ['rectangle', 'ellipse', 'line'], where), fill: color(raw, 'fill', where) };
+    const shape: ShapeLayer = {
+      ...base,
+      type,
+      shape: oneOf<ShapeKind>(raw, 'shape', ['rectangle', 'rounded-rectangle', 'ellipse', 'line', 'polygon', 'star', 'heart', 'arrow'], where),
+      fill: color(raw, 'fill', where),
+    };
+    // Champs facultatifs (ajoutés au format 4 sans changer de version) : absents = valeurs par défaut.
+    if (raw.filled !== undefined) shape.filled = bool(raw, 'filled', where);
+    if (raw.stroke !== undefined && raw.stroke !== null) {
+      if (!isObject(raw.stroke)) throw new InvalidProject(`${where} : contour invalide.`);
+      shape.stroke = { color: color(raw.stroke, 'color', where), width: inRange(raw.stroke, 'width', where, 0, 1000) };
+    }
+    if (raw.cornerRadius !== undefined) shape.cornerRadius = inRange(raw, 'cornerRadius', where, 0, 100_000);
+    if (raw.sides !== undefined) shape.sides = Math.round(inRange(raw, 'sides', where, 3, 64));
+    return shape;
   }
   if (type === 'text') {
     return {
@@ -232,6 +249,20 @@ function parseLayer(raw: unknown, index: number): Layer {
   if (type === 'adjustment') return { ...base, type, adjustment: parseAdjustment(raw.adjustment, where) };
   if (type === 'group') return { ...base, type, collapsed: bool(raw, 'collapsed', where) };
   return { ...base, type, asset: parseAsset(raw.asset, where) };
+}
+
+const SVG_PATH = /^[MLHVCSQTAZmlhvcsqtaz0-9eE.,\s+-]*$/;
+
+/** Sélection et dernière sélection (facultatives) : contours SVG. */
+function parseSelections(raw: Record<string, unknown>): { selection?: string | null; lastSelection?: string | null } {
+  const out: { selection?: string | null; lastSelection?: string | null } = {};
+  for (const key of ['selection', 'lastSelection'] as const) {
+    const v = raw[key];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'string' || v.length > 2_000_000 || !SVG_PATH.test(v)) throw new InvalidProject(`Document : « ${key} » invalide.`);
+    out[key] = v;
+  }
+  return out;
 }
 
 /** Chaque parent doit être un groupe du document, sans boucle. */
@@ -292,6 +323,7 @@ function parseDocumentObject(raw: Record<string, unknown>): GraphicDocument {
     resolution: resolution(raw),
     layers,
     guides: parseGuides(raw.guides),
+    ...parseSelections(raw),
     createdAt: num(raw, 'createdAt', where),
     updatedAt: num(raw, 'updatedAt', where),
   };

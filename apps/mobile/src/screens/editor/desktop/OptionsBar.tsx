@@ -1,17 +1,20 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { Icon } from '@/components/ui';
-import { findLayer, isDocumentWide, type AlignEdge, type Layer } from '@/engine/layers';
+import { Icon, type IconName } from '@/components/ui';
+import { findLayer, isDocumentWide, type AlignEdge, type Layer, type ShapeKind } from '@/engine/layers';
 import { useExportStore } from '@/features/export';
 import { useLayerActions } from '@/features/layers/useLayerActions';
+import { useDocumentTools } from '@/features/tools/useDocumentTools';
+import type { ToolId } from '@/engine/canvas';
+import type { SelectionMode } from '@/engine/selection';
 import { useEditorUiStore } from '@/stores/editorUiStore';
-import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
 import { ws, wsMetrics } from '@/theme';
 
 import { findTool } from '../toolFamilies';
 import { goHome } from '../EditorTopBar';
 import { useEffectiveToolKey } from './ToolRail';
-import { Divider, WCheckbox, WIconButton, WNumberField, WSelect, WText } from '@/components/workspace/ui';
+import { Divider, WCheckbox, WIconButton, WNumberField, WSelect, WText, type MenuEntry } from '@/components/workspace/ui';
 import { ZOOM_STEP, useWorkspace } from './WorkspaceContext';
 
 const ALIGN: { edge: AlignEdge; icon: 'align-horizontal-left' | 'align-horizontal-center' | 'align-horizontal-right' | 'align-vertical-top' | 'align-vertical-center' | 'align-vertical-bottom'; label: string }[] = [
@@ -59,6 +62,37 @@ function GeometryFields({ layer, onCommit }: { layer: Layer | undefined; onCommi
   );
 }
 
+const SELECTION_TOOLS: readonly ToolId[] = ['marquee-rect', 'marquee-ellipse', 'marquee-row', 'marquee-column', 'lasso', 'lasso-polygon'];
+
+const SELECTION_MODES: readonly { mode: SelectionMode; icon: IconName; label: string }[] = [
+  { mode: 'new', icon: 'checkbox-blank-outline', label: 'Nouvelle sélection' },
+  { mode: 'add', icon: 'plus-box-multiple-outline', label: 'Ajouter à la sélection' },
+  { mode: 'subtract', icon: 'minus-box-multiple-outline', label: 'Soustraire de la sélection' },
+  { mode: 'intersect', icon: 'set-center', label: 'Intersection avec la sélection' },
+];
+
+const CUSTOM_SHAPES: readonly { kind: ShapeKind; label: string }[] = [
+  { kind: 'star', label: 'Étoile' },
+  { kind: 'heart', label: 'Cœur' },
+  { kind: 'arrow', label: 'Flèche' },
+];
+
+function TextButton({ label, onPress, disabled, testID }: { label: string; onPress: () => void; disabled?: boolean; testID?: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.textButton, pressed && styles.pressed, disabled && styles.off]}
+      testID={testID}
+    >
+      <WText disabled={disabled}>{label}</WText>
+    </Pressable>
+  );
+}
+
 /** Barre d'options : son contenu suit l'outil actif. */
 export function OptionsBar() {
   const { document, controller } = useWorkspace();
@@ -73,13 +107,63 @@ export function OptionsBar() {
   const setShowControls = useWorkspaceStore((s) => s.setShowTransformControls);
   const resetWorkspace = useWorkspaceStore((s) => s.resetWorkspace);
   const openExport = useExportStore((s) => s.open);
+  const workspaceName = useWorkspaceStore((s) => s.workspaceName);
+  const savedWorkspaces = useWorkspaceStore((s) => s.savedWorkspaces);
+  const applyWorkspace = useWorkspaceStore((s) => s.applyWorkspace);
+  const setWorkspaceDialog = useWorkspaceStore((s) => s.setWorkspaceDialog);
+  const selectionMode = useWorkspaceStore((s) => s.selectionMode);
+  const setSelectionMode = useWorkspaceStore((s) => s.setSelectionMode);
+  const polygonPoints = useWorkspaceStore((s) => s.polygonPoints);
+  const cropBox = useWorkspaceStore((s) => s.cropBox);
+  const shapeKind = useWorkspaceStore((s) => s.shapeKind);
+  const setShapeKind = useWorkspaceStore((s) => s.setShapeKind);
+  const shapeStroke = useWorkspaceStore((s) => s.shapeStroke);
+  const setShapeStroke = useWorkspaceStore((s) => s.setShapeStroke);
+  const zoomOut = useWorkspaceStore((s) => s.zoomOut);
+  const setZoomOut = useWorkspaceStore((s) => s.setZoomOut);
+  const tools = useDocumentTools(document.id, controller);
   const layer = selectedId ? findLayer(document, selectedId) : undefined;
   const update = (patch: Record<string, number>) => (layer ? actions.update(layer.id, patch) : null);
 
   let content: React.ReactNode = null;
   if (!tool) content = null;
   else if (tool.status === 'todo') {
-    content = <WText dim>Outil prévu au module {tool.note} : il n’est pas encore disponible.</WText>;
+    content = <WText dim>Outil prévu ({tool.note}) : il n’est pas encore disponible.</WText>;
+  } else if (tool.behavior.kind === 'mode' && SELECTION_TOOLS.includes(tool.behavior.mode)) {
+    content = (
+      <>
+        {SELECTION_MODES.map((m) => (
+          <WIconButton key={m.mode} icon={m.icon} label={m.label} active={selectionMode === m.mode} onPress={() => setSelectionMode(m.mode)} testID={`opt-selection-${m.mode}`} />
+        ))}
+        <Divider vertical />
+        {key === 'lasso-polygon' ? (
+          <>
+            <WText dim>{polygonPoints.length} point{polygonPoints.length > 1 ? 's' : ''}</WText>
+            <TextButton label="Fermer le lasso" disabled={polygonPoints.length < 3} onPress={tools.closePolygon} testID="opt-polygon-close" />
+            <TextButton label="Annuler" disabled={polygonPoints.length === 0} onPress={tools.cancelPolygon} testID="opt-polygon-cancel" />
+            <Divider vertical />
+          </>
+        ) : null}
+        <TextButton label="Tout sélectionner" onPress={tools.selectAll} />
+        <TextButton label="Désélectionner" disabled={!document.selection} onPress={tools.deselect} />
+      </>
+    );
+  } else if (key === 'crop') {
+    content = cropBox ? (
+      <>
+        <WText>
+          {cropBox.width} × {cropBox.height} px
+        </WText>
+        <Divider vertical />
+        <TextButton label="Valider le recadrage" onPress={tools.applyCrop} testID="opt-crop-apply" />
+        <TextButton label="Annuler" onPress={tools.cancelCrop} testID="opt-crop-cancel" />
+      </>
+    ) : (
+      <>
+        <WText dim>Glissez sur la toile pour tracer le cadre à garder.</WText>
+        <TextButton label="Recadrer sur la sélection" disabled={!document.selection} onPress={tools.cropToSelection} />
+      </>
+    );
   } else if (key === 'move') {
     content = (
       <>
@@ -102,6 +186,13 @@ export function OptionsBar() {
   } else if (key === 'hand' || key === 'zoom') {
     content = (
       <>
+        {key === 'zoom' ? (
+          <>
+            <WIconButton icon="magnify-plus-outline" label="Toucher : zoom avant" active={!zoomOut} onPress={() => setZoomOut(false)} testID="opt-zoom-in-mode" />
+            <WIconButton icon="magnify-minus-outline" label="Toucher : zoom arrière" active={zoomOut} onPress={() => setZoomOut(true)} testID="opt-zoom-out-mode" />
+            <Divider vertical />
+          </>
+        ) : null}
         <WIconButton icon="magnify-minus-outline" label="Zoom arrière" onPress={() => controller.current?.zoomBy(1 / ZOOM_STEP)} />
         <WIconButton icon="magnify-plus-outline" label="Zoom avant" onPress={() => controller.current?.zoomBy(ZOOM_STEP)} />
         <Divider vertical />
@@ -148,14 +239,44 @@ export function OptionsBar() {
       </>
     );
   } else if (key.startsWith('shape-')) {
-    const shape = layer?.type === 'shape' ? layer : undefined;
-    const off = !shape || shape.locked;
     content = (
       <>
-        <ColorChip label="Remplissage" color={shape?.fill ?? foreground} disabled={off} onApply={() => shape && actions.setStyle(shape.id, { color: foreground })} />
-        <WText disabled>Contour : prévu · M12</WText>
+        {key === 'shape-custom' ? (
+          <WSelect
+            label="Forme"
+            value={CUSTOM_SHAPES.find((c) => c.kind === shapeKind)?.label ?? 'Étoile'}
+            width={96}
+            testID="opt-custom-shape"
+            entries={CUSTOM_SHAPES.map((c) => ({ type: 'item', label: c.label, checked: shapeKind === c.kind, onPress: () => setShapeKind(c.kind) }))}
+          />
+        ) : null}
+        <View style={styles.group}>
+          <WText dim>Fond</WText>
+          <View style={[styles.chip, { backgroundColor: foreground }]} accessible accessibilityLabel={`Couleur de fond des nouvelles formes : ${foreground}`} />
+        </View>
+        <View style={styles.group}>
+          <WText dim>Contour</WText>
+          <View style={[styles.chip, { backgroundColor: shapeStroke.color }]} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Couleur du contour : couleur de premier plan (${foreground})`}
+            onPress={() => setShapeStroke({ ...shapeStroke, color: foreground.toUpperCase() })}
+            style={({ pressed }) => [styles.applyButton, pressed && styles.pressed]}
+          >
+            <View style={[styles.miniChip, { backgroundColor: foreground }]} />
+          </Pressable>
+          <WNumberField
+            label="Épaisseur du contour"
+            hideLabel
+            value={shapeStroke.width}
+            suffix="px"
+            width={56}
+            onCommit={(width) => (width < 0 || width > 1000 ? 'Entre 0 et 1000 px.' : (setShapeStroke({ ...shapeStroke, width }), null))}
+            testID="opt-stroke-width"
+          />
+        </View>
         <Divider vertical />
-        <GeometryFields layer={shape} onCommit={update} />
+        <WText dim>Glissez pour tracer ; touchez pour poser une forme.</WText>
       </>
     );
   }
@@ -198,10 +319,11 @@ export function OptionsBar() {
           width={52}
           testID="opt-workspace"
           entries={[
-            { type: 'item', label: 'Essentiels (par défaut)', checked: true, disabled: true },
+            { type: 'item', label: `${DEFAULT_WORKSPACE} (par défaut)`, checked: workspaceName === DEFAULT_WORKSPACE, onPress: () => applyWorkspace(DEFAULT_WORKSPACE) },
+            ...savedWorkspaces.map((w): MenuEntry => ({ type: 'item', label: w.name, checked: workspaceName === w.name, onPress: () => applyWorkspace(w.name) })),
             { type: 'separator' },
-            { type: 'item', label: 'Réinitialiser Essentiels', onPress: resetWorkspace },
-            { type: 'item', label: 'Nouvel espace de travail…', planned: true, right: 'M1 (suite)' },
+            { type: 'item', label: `Réinitialiser ${workspaceName}`, onPress: resetWorkspace },
+            { type: 'item', label: 'Nouvel espace de travail…', onPress: () => setWorkspaceDialog('new') },
           ]}
         />
         <WIconButton icon="export-variant" label="Exporter" size={17} onPress={() => openExport(document.id)} testID="opt-export" />

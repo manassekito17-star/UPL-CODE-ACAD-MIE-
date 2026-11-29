@@ -15,9 +15,11 @@ const native = requireOptionalNativeModule<NativeKeyboard>('ZentechKeyboard');
 export const keyboardAvailable = native !== null;
 
 /** Déclare les combinaisons à intercepter et reçoit celles qui sont tapées. */
-export function listenShortcuts(chords: readonly string[], onChord: (chord: string) => void): () => void {
+export function listenShortcuts(chords: readonly string[], onChord: (chord: string) => boolean): () => void {
   if (!native) return () => undefined;
-  native.setShortcuts([...chords]);
-  const sub = native.addListener('onShortcut', (e) => onChord(e.chord));
+  // Le module natif garde toujours la touche : Entrée et Échap restent aux
+  // champs et aux boîtes de dialogue d'Android.
+  native.setShortcuts(chords.filter((c) => c !== 'enter' && c !== 'escape'));
+  const sub = native.addListener('onShortcut', (e) => void onChord(e.chord));
   return () => sub.remove();
 }
