@@ -97,13 +97,13 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
     id: 'crop',
     label: 'Recadrage',
     shortcut: 'C',
-    items: [ok('crop', 'Recadrage', 'crop', { kind: 'mode', mode: 'crop' }, 'glisser pour tracer le cadre, puis « Valider »'), todo('slice', 'Tranche', 'knife', 'phase 7')],
+    items: [ok('crop', 'Recadrage', 'crop', { kind: 'mode', mode: 'crop' }, 'glisser pour tracer le cadre, puis « Valider »'), ok('slice', 'Tranche', 'knife', { kind: 'mode', mode: 'slice' }, 'glisser : zone exportée à part (Fichier › Exporter les tranches)')],
   },
   {
     id: 'eyedropper',
     label: 'Pipettes',
     shortcut: 'I',
-    items: [ok('eyedropper', 'Pipette', 'eyedropper', { kind: 'mode', mode: 'eyedropper' }, 'toucher : prend la couleur de premier plan'), todo('color-sampler', 'Échantillonneur de couleurs', 'eyedropper-plus', 'phase 7')],
+    items: [ok('eyedropper', 'Pipette', 'eyedropper', { kind: 'mode', mode: 'eyedropper' }, 'toucher : prend la couleur de premier plan'), ok('color-sampler', 'Échantillonneur de couleurs', 'eyedropper-plus', { kind: 'mode', mode: 'color-sampler' }, 'toucher : jusqu’à 4 points dont la couleur s’affiche')],
   },
   {
     id: 'healing',
@@ -128,7 +128,7 @@ export const TOOL_FAMILIES: readonly ToolFamily[] = [
       ok('mixer-brush', 'Pinceau mélangeur', 'water-outline', { kind: 'mode', mode: 'mixer-brush' }, 'mélange la couleur de premier plan avec l’image'),
     ],
   },
-  { id: 'history-brush', label: 'Pinceau historique', shortcut: 'Y', items: [todo('history-brush', 'Pinceau historique', 'history', 'phase 7')] },
+  { id: 'history-brush', label: 'Pinceau historique', shortcut: 'Y', items: [ok('history-brush', 'Pinceau historique', 'history', { kind: 'mode', mode: 'history-brush' }, 'repeint l’état d’ouverture du document')] },
   {
     id: 'eraser',
     label: 'Gommes',

@@ -270,7 +270,7 @@ const SVG_PATH = /^[MLHVCSQTAZmlhvcsqtaz0-9eE.,\s+-]*$/;
 
 const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7;
 
-type ExtraFields = Pick<Layer, 'warp' | 'vectorMask' | 'clipped' | 'mask' | 'effects'>;
+type ExtraFields = Pick<Layer, 'warp' | 'vectorMask' | 'clipped' | 'mask' | 'effects' | 'linkId'>;
 
 function parseEffects(raw: unknown, where: string): LayerEffects {
   if (!isObject(raw)) throw new InvalidProject(`${where} : styles invalides.`);
@@ -299,6 +299,10 @@ function parseEffects(raw: unknown, where: string): LayerEffects {
 function parseWarpAndMask(raw: Record<string, unknown>, where: string): ExtraFields {
   const out: { -readonly [K in keyof ExtraFields]: ExtraFields[K] } = {};
   if (raw.clipped === true) out.clipped = true;
+  if (raw.linkId !== undefined) {
+    if (typeof raw.linkId !== 'string' || raw.linkId.length === 0 || raw.linkId.length > 100) throw new InvalidProject(`${where} : lien invalide.`);
+    out.linkId = raw.linkId;
+  }
   if (raw.mask !== undefined) {
     if (!isObject(raw.mask)) throw new InvalidProject(`${where} : masque de fusion invalide.`);
     const max = DOCUMENT_LIMITS.maxDimension;
@@ -363,7 +367,7 @@ function optionalTextFields(raw: Record<string, unknown>, where: string) {
   return out;
 }
 
-type SelectionFields = Pick<GraphicDocument, 'selection' | 'lastSelection' | 'selectionFeather' | 'savedSelections'>;
+type SelectionFields = Pick<GraphicDocument, 'selection' | 'lastSelection' | 'selectionFeather' | 'savedSelections' | 'slices'>;
 
 function parseSelections(raw: Record<string, unknown>): SelectionFields {
   const out: { -readonly [K in keyof SelectionFields]: SelectionFields[K] } = {};
@@ -371,6 +375,14 @@ function parseSelections(raw: Record<string, unknown>): SelectionFields {
   if (feather !== undefined) {
     if (typeof feather !== 'number' || !(feather >= 0 && feather <= 250)) throw new InvalidProject('Document : contour progressif invalide.');
     if (feather > 0) out.selectionFeather = feather;
+  }
+  if (raw.slices !== undefined) {
+    if (!Array.isArray(raw.slices) || raw.slices.length > 500) throw new InvalidProject('Document : tranches invalides.');
+    out.slices = raw.slices.map((sl, i) => {
+      const w = `Tranche ${i + 1}`;
+      if (!isObject(sl) || typeof sl.id !== 'string') throw new InvalidProject(`${w} : invalide.`);
+      return { id: sl.id, x: inRange(sl, 'x', w, 0, 100_000), y: inRange(sl, 'y', w, 0, 100_000), width: inRange(sl, 'width', w, 1, 100_000), height: inRange(sl, 'height', w, 1, 100_000) };
+    });
   }
   const saved = raw.savedSelections;
   if (saved !== undefined) {

@@ -11,6 +11,7 @@ import { useInsertMenu } from '../useInsertMenu';
 import { Popover, WIconButton, WText, type Anchor, type ViewRef } from '@/components/workspace/ui';
 import { measureAnchor } from '@/components/workspace/measure';
 import { useWorkspace } from './WorkspaceContext';
+import { useDocumentTools } from '@/features/tools/useDocumentTools';
 
 /** Séparateurs entre groupes de familles, comme dans les logiciels de retouche. */
 const GROUP_BREAKS = new Set(['marquee', 'crop', 'healing', 'pen', 'hand']);
@@ -92,6 +93,11 @@ export function ToolRail() {
   const panelsHidden = useWorkspaceStore((s) => s.panelsHidden);
   const togglePanelsHidden = useWorkspaceStore((s) => s.togglePanelsHidden);
   const activate = useActivateTool();
+  const hiddenFamilies = useWorkspaceStore((s) => s.hiddenFamilies);
+  const quickMask = useWorkspaceStore((s) => s.quickMask);
+  const { document: currentDoc, controller } = useWorkspace();
+  const tools = useDocumentTools(currentDoc.id, controller);
+  const setStudioDialog = useWorkspaceStore((s) => s.setStudioDialog);
   const refs = useRef<Record<string, ViewRef | null>>({});
   const [flyout, setFlyout] = useState<{ family: ToolFamily; anchor: Anchor } | null>(null);
 
@@ -114,7 +120,7 @@ export function ToolRail() {
         />
       </View>
       <ScrollView contentContainerStyle={[styles.content, double && styles.contentDouble]} showsVerticalScrollIndicator={false} accessibilityRole="toolbar" accessibilityLabel="Outils">
-        {TOOL_FAMILIES.map((family) => {
+        {TOOL_FAMILIES.filter((f) => !hiddenFamilies.includes(f.id)).map((family) => {
           const shown = findTool(familyChoice[family.id] ?? '') ?? family.items[0];
           if (!shown) return null;
           const active = family.items.some((t) => t.key === effective);
@@ -141,7 +147,7 @@ export function ToolRail() {
         })}
 
         <View style={styles.fullRow}>
-          <WIconButton icon="dots-horizontal" label="Modifier la barre d’outils" hint="Prévu au module M1 (suite)" size={16} style={styles.tool} disabled />
+          <WIconButton icon="dots-horizontal" label="Modifier la barre d’outils" size={16} style={styles.tool} onPress={() => setStudioDialog('toolbar')} testID="tool-rail-edit" />
         </View>
         <View style={[styles.fullRow, styles.colors]}>
           <Pressable
@@ -157,7 +163,16 @@ export function ToolRail() {
           <WIconButton icon="backup-restore" label="Couleurs par défaut (noir et blanc)" size={11} onPress={resetColors} style={[styles.mini, styles.reset]} />
         </View>
         <View style={styles.fullRow}>
-          <WIconButton icon="circle-box-outline" label="Mode Masque" hint="Prévu au module M6" size={17} style={styles.tool} disabled />
+          <WIconButton
+            icon="circle-box-outline"
+            label={quickMask ? 'Quitter le mode Masque' : 'Mode Masque'}
+            hint="Peindre la sélection : blanc ajoute, noir retire (Q)"
+            size={17}
+            style={styles.tool}
+            active={!!quickMask}
+            onPress={tools.toggleQuickMask}
+            testID="quick-mask"
+          />
         </View>
         <View style={styles.fullRow}>
           <WIconButton

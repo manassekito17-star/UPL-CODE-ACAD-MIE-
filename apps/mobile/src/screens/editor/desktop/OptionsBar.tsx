@@ -8,7 +8,9 @@ import { useDocumentTools } from '@/features/tools/useDocumentTools';
 import type { ToolId } from '@/engine/canvas';
 import type { SelectionMode } from '@/engine/selection';
 import { useEditorUiStore } from '@/stores/editorUiStore';
-import { DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
+import { DEFAULT_PAINT, DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
+import { sampleColor } from '@/engine/pixels';
+import { currentResources } from '@/features/rendering/tileCache';
 import { ws, wsMetrics } from '@/theme';
 
 import { findTool } from '../toolFamilies';
@@ -76,6 +78,7 @@ const RETOUCH_KEYS: readonly string[] = [
   'color-replace',
   'mixer-brush',
   'background-eraser',
+  'history-brush',
 ];
 
 const SELECTION_TOOLS: readonly ToolId[] = ['marquee-rect', 'marquee-ellipse', 'marquee-row', 'marquee-column', 'lasso', 'lasso-polygon'];
@@ -157,6 +160,9 @@ export function OptionsBar() {
   const tools = useDocumentTools(document.id, controller);
   const paint = useWorkspaceStore((s) => s.paint);
   const penNodes = useWorkspaceStore((s) => s.penNodes);
+  const toolPresets = useWorkspaceStore((s) => s.toolPresets);
+  const colorSamplers = useWorkspaceStore((s) => s.colorSamplers);
+  const setColorSamplers = useWorkspaceStore((s) => s.setColorSamplers);
   const pickingSource = useWorkspaceStore((s) => s.pickingSource);
   const cloneSource = useWorkspaceStore((s) => s.cloneSource);
   const setCloneState = useWorkspaceStore((s) => s.setCloneState);
@@ -218,6 +224,34 @@ export function OptionsBar() {
         ) : null}
         <Divider vertical />
         <WText dim>{key === 'eraser' ? 'Efface le calque de pixels actif' : 'Peint sur le calque de pixels actif (créé au besoin)'}</WText>
+      </>
+    );
+  } else if (key === 'slice') {
+    const count = document.slices?.length ?? 0;
+    content = (
+      <>
+        <WText>
+          {count} tranche{count > 1 ? 's' : ''}
+        </WText>
+        <TextButton label="Effacer les tranches" disabled={count === 0} onPress={() => tools.clearSlices()} testID="opt-clear-slices" />
+        <WText dim>Glissez pour tracer une tranche ; Fichier › Exporter les tranches.</WText>
+      </>
+    );
+  } else if (key === 'color-sampler') {
+    content = (
+      <>
+        {colorSamplers.length === 0 ? <WText dim>Touchez l’image : jusqu’à 4 points d’échantillonnage.</WText> : null}
+        {colorSamplers.map((pt, i) => {
+          const hex = sampleColor(document, currentResources(), pt.x, pt.y);
+          return (
+            <View key={i} style={styles.group} accessible accessibilityLabel={`Point ${i + 1} : ${hex ?? 'transparent'}`}>
+              <WText dim>#{i + 1}</WText>
+              <View style={[styles.chip, { backgroundColor: hex ?? 'transparent' }]} />
+              <WText>{hex ?? '—'}</WText>
+            </View>
+          );
+        })}
+        <TextButton label="Effacer" disabled={colorSamplers.length === 0} onPress={() => setColorSamplers([])} />
       </>
     );
   } else if (RETOUCH_KEYS.includes(key)) {
@@ -309,7 +343,7 @@ export function OptionsBar() {
           label="Cible de la sélection auto"
           value="Calque"
           width={86}
-          entries={[{ type: 'item', label: 'Calque', checked: true, disabled: true }, { type: 'item', label: 'Groupe', planned: true, right: 'M7' }]}
+          entries={[{ type: 'item', label: 'Calque', checked: true, disabled: true }, { type: 'item', label: 'Groupe', planned: true, right: 'phase 9' }]}
         />
         <WCheckbox label="Afficher les options de transformation" checked={showControls} onChange={setShowControls} testID="opt-transform-controls" />
         <Divider vertical />
@@ -460,13 +494,15 @@ export function OptionsBar() {
               {
                 type: 'item',
                 label: 'Réinitialiser l’outil',
-                disabled: key !== 'move',
                 onPress: () => {
                   setAutoSelect(true);
                   setShowControls(true);
+                  setPaint(DEFAULT_PAINT);
                 },
               },
-              { type: 'item', label: 'Paramètres prédéfinis d’outils…', planned: true, right: 'M17' },
+              { type: 'header', label: 'Paramètres prédéfinis (pinceaux, tolérance…)' },
+              ...toolPresets.map((p): MenuEntry => ({ type: 'item', label: p.name, onPress: () => setPaint(p.paint) })),
+              { type: 'item', label: 'Enregistrer les réglages actuels…', onPress: () => useWorkspaceStore.getState().setDocumentDialog('toolPreset') },
             ]}
           />
         </View>
@@ -475,7 +511,7 @@ export function OptionsBar() {
         {content}
       </ScrollView>
       <View style={styles.right}>
-        <WIconButton icon="magnify" label="Rechercher dans l’application" hint="Prévu au module M17" size={17} disabled />
+        <WIconButton icon="magnify" label="Rechercher dans l’application" size={17} onPress={() => useWorkspaceStore.getState().setStudioDialog('search')} testID="app-search-button" />
         <WSelect
           label="Espace de travail"
           value=""

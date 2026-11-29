@@ -191,6 +191,10 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
         case 'layer.mergeVisible':
           t.pixels.mergeVisible();
           return true;
+        case 'select.quickMask':
+          if (!isStudio) return false;
+          t.toggleQuickMask();
+          return true;
         case 'select.feather':
           ws().setDocumentDialog('feather');
           return true;
@@ -230,6 +234,10 @@ export function useEditorShortcuts(documentId: string, studio: boolean): void {
           return true;
         case 'color.swap':
           ws().swapColors();
+          return true;
+        case 'help.search':
+          if (!isStudio) return false;
+          ws().setStudioDialog('search');
           return true;
         case 'help.shortcuts':
           useShortcutHelp.getState().setOpen(true);

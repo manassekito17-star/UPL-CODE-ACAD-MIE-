@@ -4,8 +4,8 @@ import type { CanvasController, ToolId, ToolStroke } from '@/engine/canvas';
 import type { GraphicDocument } from '@/engine/documents';
 import { LayerError, createShapeInBox, findLayer } from '@/engine/layers';
 import { NO_RESOURCES, type RenderResources } from '@/engine/renderer';
-import { isPixelTool, pixelCommands, pixelToolStroke } from '@/features/pixels/pixelTools';
-import { currentResources } from '@/features/rendering/tileCache';
+import { isPixelTool, pixelCommands, pixelToolStroke, toggleQuickMask } from '@/features/pixels/pixelTools';
+import { currentResources, producedImages } from '@/features/rendering/tileCache';
 import { finishPen, isVectorTool, pendingPenSvg, vectorCommands, vectorToolStroke } from '@/features/vector/vectorTools';
 import { nodesInDocument } from '@/engine/vector';
 import {
@@ -68,6 +68,9 @@ export interface DocumentTools {
   rotateImage: (degrees: 90 | 180 | 270) => void;
   flipImage: (axis: 'horizontal' | 'vertical') => void;
   flipLayer: (id: string, axis: 'horizontal' | 'vertical') => void;
+  clearSlices: () => void;
+  /** Mode Masque : entrer ou sortir. */
+  toggleQuickMask: () => void;
   /** Contour progressif (px, 0 = net) ; renvoie l'erreur ou null. */
   feather: (radius: number) => string | null;
   saveSelection: (name: string) => string | null;
@@ -190,6 +193,20 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
         if (width >= 1 && height >= 1) ws().setCropBox({ x, y, width, height });
         return;
       }
+      if (tool === 'slice' && stroke.type === 'box') {
+        const x = Math.max(0, Math.round(Math.min(stroke.x0, stroke.x1)));
+        const y = Math.max(0, Math.round(Math.min(stroke.y0, stroke.y1)));
+        const x1 = Math.min(d.width, Math.round(Math.max(stroke.x0, stroke.x1)));
+        const y1 = Math.min(d.height, Math.round(Math.max(stroke.y0, stroke.y1)));
+        if (x1 - x >= 1 && y1 - y >= 1) {
+          run((doc0) => ({ ...doc0, slices: [...(doc0.slices ?? []), { id: createLocalId('slice'), x, y, width: x1 - x, height: y1 - y }] }), 'Tranche');
+        }
+        return;
+      }
+      if (tool === 'color-sampler' && stroke.type === 'tap') {
+        ws().setColorSamplers([...ws().colorSamplers, { x: stroke.x, y: stroke.y }].slice(-4));
+        return;
+      }
       if (tool === 'zoom' && stroke.type === 'tap') {
         controller?.current?.zoomAtPoint(stroke.x, stroke.y, ws().zoomOut ? 1 / Math.SQRT2 : Math.SQRT2);
       }
@@ -268,6 +285,10 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
         if (saved) select(saved.path, 'Récupérer la sélection');
       },
       pixels: pixelCommands(pixelDeps),
+      clearSlices: () => {
+        if (doc()?.slices?.length) run((x) => ({ ...x, slices: [] }), 'Effacer les tranches');
+      },
+      toggleQuickMask: () => toggleQuickMask(pixelDeps),
       vector: { ...vectorCommands(vectorDeps), finishPen: (closed) => finishPen(vectorDeps, closed), cancelPen: () => ws().setPenNodes([]) },
       flipLayer: (id, axis) => {
         run((x) => flipLayer(x, id, axis), axis === 'horizontal' ? 'Symétrie axe vertical' : 'Symétrie axe horizontal');
@@ -300,5 +321,28 @@ export function useToolCanvasProps(document: GraphicDocument, controller: RefObj
   const selectedLayer = selectedId ? findLayer(document, selectedId) : undefined;
   const pendingPathSvg = penTool ? pendingPenSvg(tool, penNodes) : null;
   const anchors = penTool ? penNodes : tool === 'direct-select' && selectedLayer ? nodesInDocument(selectedLayer) : undefined;
-  return { selection: document.selection ?? null, onToolStroke: tools.onToolStroke, pendingPoints, cropBox, brushPreview, pendingPathSvg, anchors };
+  const samplers = useWorkspaceStore((s) => s.colorSamplers);
+  const quickTiles = useWorkspaceStore((s) => s.quickMask);
+  const quickMask = useMemo(
+    () =>
+      quickTiles
+        ? Object.entries(quickTiles).flatMap(([key, uri]) => {
+            const image = producedImages.get(uri);
+            const [col, row] = key.split(',').map(Number) as [number, number];
+            return image ? [{ col, row, image }] : [];
+          })
+        : null,
+    [quickTiles],
+  );
+  return {
+    selection: quickMask ? null : (document.selection ?? null),
+    onToolStroke: tools.onToolStroke,
+    pendingPoints,
+    cropBox,
+    brushPreview,
+    pendingPathSvg,
+    anchors: tool === 'color-sampler' ? samplers : anchors,
+    slices: document.slices,
+    quickMask,
+  };
 }

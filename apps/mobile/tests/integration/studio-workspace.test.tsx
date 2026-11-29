@@ -341,10 +341,10 @@ describe('espace studio : barre d’outils et options', () => {
 
   it('un outil prévu ouvre sa famille sans changer d’outil, chaque entrée porte son module', async () => {
     await openStudio();
-    await fireEvent.press(button('Pinceau historique'));
+    await fireEvent(button('Sélection intelligente : Sélection rapide'), 'longPress');
     const flyout = screen.getByTestId('tool-flyout');
-    expect(within(flyout).getByRole('menuitem', { name: 'Pinceau historique' })).toBeDisabled();
-    expect(within(flyout).getAllByText('Prévu · phase 7').length).toBe(1);
+    expect(within(flyout).getByRole('menuitem', { name: 'Sélection de sujet' })).toBeDisabled();
+    expect(within(flyout).getAllByText('Prévu · bloqué : modèle de segmentation').length).toBe(1);
     expect(useEditorUiStore.getState().activeTool).toBe('pan');
   });
 
@@ -545,15 +545,19 @@ describe('espace studio : dock', () => {
     expect((layers()[0] as ShapeLayer).fill).toBe('#00FF00');
   });
 
-  it('les panneaux prévus le disent, sans contenu inventé ; un groupe se replie', async () => {
+  it('Paragraphe, Caractère, Réglages agissent ; un groupe se replie', async () => {
     await openStudio();
+    await openMenu('Calque');
+    await fireEvent.press(menuItem('Texte'));
     await fireEvent.press(screen.getByTestId('strip-paragraph'));
-    expect(within(screen.getByTestId('paragraph-panel')).getByText(/Prévu · M13/)).toBeTruthy();
+    await fireEvent.press(within(screen.getByTestId('paragraph-panel')).getByRole('button', { name: 'Aligner à droite' }));
+    expect(layers().find((l) => l.type === 'text')).toMatchObject({ align: 'right' });
     await fireEvent.press(button('Réduire Paragraphe'));
     expect(screen.queryByTestId('paragraph-panel')).toBeNull();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Réglages' }));
-    expect(screen.getByLabelText('Courbes')).toBeDisabled();
+    await fireEvent.press(within(screen.getByTestId('adjustments-panel')).getByRole('button', { name: 'Niveaux' }));
+    expect(layers().some((l) => l.type === 'adjustment' && l.adjustment.kind === 'levels')).toBe(true);
     // Toucher l'onglet actif réduit le groupe, puis le développe.
     await fireEvent.press(screen.getByRole('tab', { name: 'Réglages' }));
     expect(screen.queryByTestId('adjustments-panel')).toBeNull();

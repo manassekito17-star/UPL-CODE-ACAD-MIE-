@@ -48,8 +48,7 @@ describe('raccourcis clavier (lot D)', () => {
     await press('b');
     expect(useEditorUiStore.getState().activeTool).toBe('brush');
     await press('y');
-    expect(screen.getByTestId('toast')).toHaveTextContent('Pinceau historique (Y) : prévu (phase 7), pas encore disponible.');
-    expect(useEditorUiStore.getState().activeTool).toBe('brush');
+    expect(useEditorUiStore.getState().activeTool).toBe('history-brush');
   });
 
   it('Ctrl+Z / Ctrl+Maj+Z, Ctrl+J, Suppr avec confirmation', async () => {

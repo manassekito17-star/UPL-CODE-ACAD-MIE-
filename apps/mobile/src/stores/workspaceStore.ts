@@ -1,3 +1,4 @@
+import type { GraphicDocument } from '@/engine/documents';
 import type { VectorNode } from '@/engine/layers';
 import { create } from 'zustand';
 
@@ -38,7 +39,7 @@ export {
 } from './workspaceLayout';
 
 /** Espace de travail fourni par l'application (disposition par défaut). */
-export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract' | 'feather' | 'colorRange' | 'fill' | 'stroke' | 'saveSelection' | 'textMask' | 'skew' | 'perspective' | 'distort' | 'adjust' | 'filter' | 'layerStyle';
+export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract' | 'feather' | 'colorRange' | 'fill' | 'stroke' | 'saveSelection' | 'textMask' | 'skew' | 'perspective' | 'distort' | 'adjust' | 'filter' | 'layerStyle' | 'toolPreset';
 
 export interface PaintSettings {
   brushSize: number;
@@ -199,6 +200,24 @@ export interface WorkspaceState extends WorkspaceLayout {
   /** Réglage ou filtre de la boîte ouverte (Image › Réglages, Filtre). */
   adjustKind: string | null;
   setAdjustKind: (kind: string | null) => void;
+  /** Recherche, guide des outils, personnalisation de la barre d'outils. */
+  studioDialog: 'search' | 'guide' | 'toolbar' | null;
+  setStudioDialog: (dialog: 'search' | 'guide' | 'toolbar' | null) => void;
+  /** Échantillonneur de couleurs : points (au plus 4). */
+  colorSamplers: readonly { x: number; y: number }[];
+  setColorSamplers: (points: readonly { x: number; y: number }[]) => void;
+  /** Mode Masque : masque de sélection en cours d'édition (tuiles, repère du document), ou null. */
+  quickMask: Readonly<Record<string, string>> | null;
+  setQuickMask: (tiles: Readonly<Record<string, string>> | null) => void;
+  /** Paramètres prédéfinis d'outils (réglages de peinture nommés). */
+  toolPresets: readonly { name: string; paint: PaintSettings }[];
+  setToolPresets: (presets: readonly { name: string; paint: PaintSettings }[]) => void;
+  /** Pinceau historique : état source (document), ou null = le plus ancien gardé. */
+  historySource: GraphicDocument | null;
+  setHistorySource: (doc: GraphicDocument | null) => void;
+  /** Familles d'outils masquées dans la barre. */
+  hiddenFamilies: readonly string[];
+  toggleFamilyHidden: (id: string) => void;
   /** Lasso polygonal en cours (points du document) et recadrage en attente de validation. */
   polygonPoints: readonly { x: number; y: number }[];
   setPolygonPoints: (points: readonly { x: number; y: number }[]) => void;
@@ -267,6 +286,12 @@ const initialState = {
   cloneOffset: null as { dx: number; dy: number } | null,
   maskEditing: false,
   adjustKind: null as string | null,
+  studioDialog: null as 'search' | 'guide' | 'toolbar' | null,
+  hiddenFamilies: [] as readonly string[],
+  historySource: null as GraphicDocument | null,
+  colorSamplers: [] as readonly { x: number; y: number }[],
+  quickMask: null as Readonly<Record<string, string>> | null,
+  toolPresets: [] as readonly { name: string; paint: PaintSettings }[],
   polygonPoints: [] as readonly { x: number; y: number }[],
   cropBox: null as { x: number; y: number; width: number; height: number } | null,
   documentDialog: null as DocumentDialog | null,
@@ -391,6 +416,12 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   setCloneState: (patch) => set(patch),
   setMaskEditing: (maskEditing) => set({ maskEditing }),
   setAdjustKind: (adjustKind) => set({ adjustKind }),
+  setStudioDialog: (studioDialog) => set({ studioDialog }),
+  setColorSamplers: (colorSamplers) => set({ colorSamplers }),
+  setHistorySource: (historySource) => set({ historySource }),
+  setQuickMask: (quickMask) => set({ quickMask }),
+  setToolPresets: (toolPresets) => set({ toolPresets }),
+  toggleFamilyHidden: (id) => set((st) => ({ hiddenFamilies: st.hiddenFamilies.includes(id) ? st.hiddenFamilies.filter((f) => f !== id) : [...st.hiddenFamilies, id] })),
   setPolygonPoints: (polygonPoints) => set({ polygonPoints }),
   setCropBox: (cropBox) => set({ cropBox }),
   setDocumentDialog: (documentDialog) => set({ documentDialog }),

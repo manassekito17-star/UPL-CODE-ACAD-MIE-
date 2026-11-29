@@ -23,6 +23,7 @@ import { ws, wsMetrics } from '@/theme';
 
 import { DocTabs, StatusBar, showDocument } from './DocChrome';
 import { Dock, PanelColumn } from './Dock';
+import { StudioDialogs } from './StudioDialogs';
 import { MenuBar } from './MenuBar';
 import { OptionsBar } from './OptionsBar';
 import { RulersFrame } from './Rulers';
@@ -139,6 +140,7 @@ export function DesktopWorkspace({ document }: { document: GraphicDocument }) {
       <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.root} testID="editor-screen">
         <View style={styles.root} testID={phone ? 'phone-studio' : 'desktop-workspace'}>
           <MenuBar />
+          <StudioDialogs />
           {panelsHidden ? null : <OptionsBar />}
           <View style={styles.row}>
             {panelsHidden ? null : <ToolRail />}

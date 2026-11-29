@@ -104,6 +104,9 @@ describe('catalogue d’outils', () => {
         'color-replace',
         'mixer-brush',
         'background-eraser',
+        'slice',
+        'color-sampler',
+        'history-brush',
       ].sort(),
     );
   });

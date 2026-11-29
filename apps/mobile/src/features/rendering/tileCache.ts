@@ -11,6 +11,9 @@ import { NO_RESOURCES, type RenderResources } from '@/engine/renderer';
  */
 export const producedImages = new Map<string, SkImage>();
 
+/** Images à garder même si aucun calque ne les utilise (masque du mode Masque). */
+export const pinnedImages = new Set<string>();
+
 /** Ressources de rendu de l'éditeur affiché (pour les commandes hors rendu : pipette, fusion…). */
 let current: RenderResources = NO_RESOURCES;
 export const currentResources = (): RenderResources => current;

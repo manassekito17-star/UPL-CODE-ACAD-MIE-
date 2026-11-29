@@ -10,7 +10,7 @@ import { ColorPanel, SwatchesPanel } from './panels/ColorPanels';
 import { LayersPanel } from './panels/LayersPanel';
 import { NavigatorPanel } from './panels/NavigatorPanel';
 import { HistoryPanel } from './panels/HistoryPanel';
-import { AdjustmentsPanel, ChannelsPanel, CharacterPanel, ParagraphPanel, PathsPanel } from './panels/PlannedPanels';
+import { AdjustmentsPanel, ChannelsPanel, CharacterPanel, ParagraphPanel, PathsPanel } from './panels/MorePanels';
 import { PropertiesPanel } from './panels/PropertiesPanel';
 import { MenuList, Popover, WIconButton, WText, type MenuEntry } from '@/components/workspace/ui';
 

@@ -33,6 +33,7 @@ export type CommandId =
   | 'view.lockGuides'
   | 'select.all'
   | 'select.feather'
+  | 'select.quickMask'
   | 'edit.cut'
   | 'edit.copy'
   | 'edit.copyMerged'
@@ -50,7 +51,8 @@ export type CommandId =
   | 'tool.cancel'
   | 'color.default'
   | 'color.swap'
-  | 'help.shortcuts';
+  | 'help.shortcuts'
+  | 'help.search';
 
 export interface ShortcutDef {
   chord: string;
@@ -82,6 +84,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { chord: 'mod+alt+g', command: 'layer.clip', label: 'Masque d’écrêtage', group: 'Calque' },
   { chord: 'mod+e', command: 'layer.mergeDown', label: 'Fusionner vers le bas', group: 'Calque' },
   { chord: 'mod+shift+e', command: 'layer.mergeVisible', label: 'Fusionner les calques visibles', group: 'Calque' },
+  { chord: 'q', command: 'select.quickMask', label: 'Mode Masque', group: 'Sélection' },
   { chord: 'shift+f6', command: 'select.feather', label: 'Contour progressif', group: 'Sélection' },
   { chord: 'mod+a', command: 'select.all', label: 'Tout sélectionner', group: 'Sélection' },
   { chord: 'mod+d', command: 'select.none', label: 'Désélectionner', group: 'Sélection' },
@@ -106,6 +109,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { chord: 'f', command: 'view.panels', label: 'Mode plein écran', group: 'Affichage' },
   { chord: 'd', command: 'color.default', label: 'Couleurs par défaut', group: 'Couleurs' },
   { chord: 'x', command: 'color.swap', label: 'Permuter les couleurs', group: 'Couleurs' },
+  { chord: 'mod+f', command: 'help.search', label: 'Rechercher une commande ou un outil', group: 'Aide' },
   { chord: 'mod+/', command: 'help.shortcuts', label: 'Raccourcis clavier', group: 'Aide' },
 ];
 

@@ -2,7 +2,9 @@ import type { ToolId, ToolStroke } from '@/engine/canvas';
 import type { GraphicDocument } from '@/engine/documents';
 import { LayerError, addLayer, createPixelLayer, findLayer, type LayerEffects } from '@/engine/layers';
 import { applyAdjustment, applyFilter, type AdjustKind, type AdjustParams, type FilterKind, type FilterParams } from '@/engine/adjust';
-import { colorMask, maskToSelection, rasterize, sampleColor, snapToEdges, type ImageLookup, type TileSink } from '@/engine/pixels';
+import { Skia, type SkImage } from '@shopify/react-native-skia';
+
+import { colorMask, maskToSelection, rasterize, renderLayersImage, sampleColor, snapToEdges, type BrushSettings, type ImageLookup, type TileSink } from '@/engine/pixels';
 import {
   bucketFill,
   clearSelection,
@@ -17,6 +19,10 @@ import {
   rasterizeLayer,
   strokeSelection,
   backgroundEraseStroke,
+  historyStroke,
+  maskTilesToSelection,
+  paintMaskTiles,
+  selectionToMaskTiles,
   addLayerMask,
   applyPixelFunction,
   deleteLayerMask,
@@ -30,7 +36,8 @@ import {
 } from '@/engine/pixels/operations';
 import type { RenderResources } from '@/engine/renderer';
 import { combineSelection, lassoPath, setSelection } from '@/engine/selection';
-import { producedImages } from '@/features/rendering/tileCache';
+import { pinnedImages, producedImages } from '@/features/rendering/tileCache';
+import { useDocumentStore } from '@/stores/documentStore';
 import { saveTileFile } from '@/services/pixels/tileFiles';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
@@ -126,6 +133,7 @@ const PIXEL_TOOLS: readonly ToolId[] = [
   'quick-select',
   'lasso-magnetic',
   'background-eraser',
+  'history-brush',
   ...RETOUCH,
 ];
 
@@ -143,6 +151,18 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
   const ctx = { images: lookup(resources), sink: tileSink };
   const points = stroke.type === 'path' ? stroke.points : stroke.type === 'tap' ? [{ x: stroke.x, y: stroke.y }] : [];
 
+  // Mode Masque : pinceau, crayon et gomme peignent la sélection (blanc ajoute, noir retire).
+  const quick = ws().quickMask;
+  if (quick && (tool === 'brush' || tool === 'pencil' || tool === 'eraser') && points.length > 0) {
+    const size = tool === 'pencil' ? p.pencilSize : tool === 'eraser' ? p.eraserSize : p.brushSize;
+    const hardness = tool === 'pencil' ? 1 : (tool === 'eraser' ? p.eraserHardness : p.brushHardness) / 100;
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(ws().foreground.slice(i, i + 2), 16) || 0) as [number, number, number];
+    const reveal = tool !== 'eraser' && 0.299 * r + 0.587 * g + 0.114 * b >= 128;
+    const tiles = paintMaskTiles(d, quick, points, { color: '#FFFFFF', size, hardness, opacity: 1 }, reveal, ctx);
+    for (const uri of Object.values(tiles)) pinnedImages.add(uri);
+    ws().setQuickMask(tiles);
+    return;
+  }
   // Masque de fusion en cours d'édition : pinceau, crayon et gomme peignent dans le masque.
   const maskId = selectedId();
   if (ws().maskEditing && maskId && (tool === 'brush' || tool === 'pencil' || tool === 'eraser') && points.length > 0) {
@@ -178,6 +198,11 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
     return;
   }
   switch (tool) {
+    case 'history-brush': {
+      if (points.length === 0) return;
+      void historyBrush(deps, points, { color: '#000000', size: p.brushSize, hardness: p.brushHardness / 100, opacity: p.brushOpacity / 100 }, resources);
+      return;
+    }
     case 'background-eraser': {
       if (points.length === 0) return;
       const id = selectedId() ?? '';
@@ -273,6 +298,60 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
   }
 }
 
+/**
+ * Pinceau historique : l'état d'origine est l'état le plus ancien gardé dans
+ * l'historique (à l'ouverture du document, tant que l'historique ne l'a pas
+ * retiré). Ses tuiles peuvent ne plus être décodées : on les relit d'abord.
+ */
+async function historyBrush(deps: PixelDeps, points: readonly { x: number; y: number }[], brush: BrushSettings, resources: RenderResources): Promise<void> {
+  const id = selectedId();
+  const history = useDocumentStore.getState().histories[deps.documentId];
+  // Source : l'état choisi dans le panneau Historique (s'il y est encore), sinon le plus ancien.
+  const chosen = ws().historySource;
+  const origin = chosen && history?.states.some((st) => st.doc === chosen) ? chosen : history?.states[0]?.doc;
+  const old = id && origin ? findLayer(origin, id) : undefined;
+  if (!id || !origin || !old) {
+    deps.setNotice('Pinceau historique : ce calque n’existait pas dans l’état d’origine.');
+    return;
+  }
+  const uris = [...new Set(origin.layers.flatMap((l) => [...(l.type === 'pixel' ? Object.values(l.tiles) : l.type === 'image' ? [l.asset.uri] : [])]))];
+  const images = new Map<string, SkImage>();
+  for (const uri of uris) {
+    const known = resources.images.get(uri) ?? producedImages.get(uri);
+    if (known) {
+      images.set(uri, known);
+      continue;
+    }
+    try {
+      const decoded = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(uri));
+      if (decoded) images.set(uri, decoded);
+    } catch {
+      // Tuile illisible : elle restera transparente dans la source.
+    }
+  }
+  const source = renderLayersImage(origin, [{ ...old, parentId: null, opacity: 1, blendMode: 'normal', visible: true } as typeof old], { ...resources, images });
+  deps.run((x) => historyStroke(x, id, points, brush, source, { images: lookup(deps.resources()), sink: tileSink }), 'Pinceau historique');
+}
+
+/** Mode Masque : entrer (la sélection devient un masque peint en rouge) ou sortir (le masque redevient la sélection). */
+export function toggleQuickMask(deps: PixelDeps): void {
+  const d = deps.doc();
+  if (!d) return;
+  const quick = ws().quickMask;
+  const ctx = { images: lookup(deps.resources()), sink: tileSink };
+  if (!quick) {
+    const tiles = selectionToMaskTiles(d, ctx);
+    for (const uri of Object.values(tiles)) pinnedImages.add(uri);
+    ws().setQuickMask(tiles);
+    deps.setNotice('Mode Masque : peignez en blanc pour sélectionner, en noir pour retirer.');
+    return;
+  }
+  const selection = maskTilesToSelection(d, quick, ctx.images);
+  ws().setQuickMask(null);
+  pinnedImages.clear();
+  deps.run((x) => setSelection(x, selection), 'Mode Masque');
+}
+
 /** Commandes des menus Édition et Calque qui touchent aux pixels. */
 /** Les actions sélectionnent le calque de pixels qu'elles ont dû créer. */
 function withSelection(deps: PixelDeps): PixelDeps {
@@ -350,6 +429,22 @@ export function pixelCommands(input: PixelDeps) {
     },
     setMaskEnabled: (id: string, enabled: boolean) => deps.run((x) => setLayerMaskEnabled(x, id, enabled), enabled ? 'Activer le masque de fusion' : 'Désactiver le masque de fusion'),
     setEffects: (id: string, effects: LayerEffects | null) => deps.run((x) => setLayerEffects(x, id, effects), 'Style de calque'),
+    /** Panneau Couches : pixels dont la couche (ou la luminosité) est claire. */
+    channelSelection: (channel: 'rgb' | 'r' | 'g' | 'b') => {
+      const d = deps.doc();
+      if (!d) return;
+      const raster = rasterize(d, 'all', deps.resources());
+      const mask = new Uint8Array(raster.width * raster.height);
+      for (let i = 0; i < mask.length; i += 1) {
+        const o = i * 4;
+        const v =
+          channel === 'r' ? raster.data[o]! : channel === 'g' ? raster.data[o + 1]! : channel === 'b' ? raster.data[o + 2]! : 0.299 * raster.data[o]! + 0.587 * raster.data[o + 1]! + 0.114 * raster.data[o + 2]!;
+        mask[i] = raster.data[o + 3]! > 0 && v >= 128 ? 1 : 0;
+      }
+      const shape = maskToSelection(mask, raster.width, raster.height, raster.scale, d);
+      if (!shape) deps.setNotice('Cette couche n’a aucun pixel clair.');
+      else deps.run((x) => setSelection(x, shape), 'Charger la couche');
+    },
     colorRange: (tolerance: number) => {
       const d = deps.doc();
       if (!d) return 'Aucun document.';

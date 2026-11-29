@@ -80,6 +80,7 @@ export {
   setLayerLocked,
   setLayerOpacity,
   setLayerVisibility,
+  toggleLinkBelow,
   translateLayer,
   updateLayerGeometry,
   updateLayerStyle,

@@ -73,6 +73,8 @@ export interface LayerBase {
   warp?: number[];
   /** Masque vectoriel : seul l'intérieur de ce contour (SVG, repère du document) est visible. */
   vectorMask?: string;
+  /** Calques liés : même identifiant de lien, ils se déplacent ensemble. */
+  linkId?: string;
   /** Masque d'écrêtage : visible seulement là où le calque juste dessous (même niveau) a de la matière. */
   clipped?: boolean;
   /** Masque de fusion : tuiles PNG dans le repère du document (alpha = visible). */

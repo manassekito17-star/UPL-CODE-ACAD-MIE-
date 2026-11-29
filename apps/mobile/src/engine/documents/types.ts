@@ -60,6 +60,8 @@ export interface GraphicDocument {
   lastSelection?: string | null;
   /** Contour progressif de la sélection (px) ; absent ou 0 : bord net. */
   selectionFeather?: number;
+  /** Tranches (outil Tranche) : zones exportées chacune dans un fichier. */
+  slices?: readonly { id: string; x: number; y: number; width: number; height: number }[];
   /** Sélections mémorisées (Sélection › Mémoriser la sélection). */
   savedSelections?: readonly { name: string; path: string }[];
   /** Horodatages en millisecondes depuis l'époque Unix. */

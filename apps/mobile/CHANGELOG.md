@@ -5,6 +5,16 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Mission « 100 % opérationnel », phase 7 — Menus, panneaux, outils restants
+
+- **Panneaux** jusque-là en attente, désormais actifs : Réglages (ajoute les 9 calques de réglage), Couches (charger une couche comme sélection), Tracés (liste des tracés, sélection depuis un tracé), Caractère (police, taille, gras, italique, souligné, interlignage, approche, couleur), Paragraphe (alignement, vertical).
+- **Calques liés** (bouton du panneau Calques : lier au calque dessous / délier) : ils se déplacent ensemble.
+- **Filtres du panneau Calques** : Nom (recherche), Effet, Mode de fusion, Attribut, Sélectionnés ; repères d'écrêtage, de lien, de style et de masque sur chaque ligne.
+- **Outils** : Tranche (zones à exporter), Échantillonneur de couleurs (4 points, valeurs dans la barre d'options), Pinceau historique (source choisie dans le panneau Historique) ; **mode Masque** (Q : la sélection devient un masque rouge que l'on peint, puis redevient une sélection).
+- **Recherche dans l'application** (Ctrl+F, loupe de la barre d'options) : toutes les commandes des menus et tous les outils ; **Guide des outils** (Aide) ; **Modifier la barre d'outils** (familles affichées) ; **paramètres prédéfinis d'outils** (réglages de peinture nommés, pour la session ; « Réinitialiser l'outil »).
+- Reste prévu : sélection automatique du groupe (outil Déplacement), étiquettes de couleur des calques, objets dynamiques (phase 9) ; sélection de sujet (bloquée).
+- Tests : 465 (461 avant) ; parcours navigateur `e2e/parcours-phase7.js` ; parcours précédents rejoués.
+
 ### Mission « 100 % opérationnel », phase 6 — Réglages, masques, styles, filtres, retouche
 
 - **Image › Réglages** (sur le calque de pixels actif, dans la sélection, contour progressif compris) : Luminosité/Contraste, Niveaux (gamma), Courbes (3 points, courbe monotone), Exposition, Vibrance, Teinte/Saturation, Balance des couleurs, Noir et blanc, Filtre photo, Mélangeur de couches, Négatif, Postériser, Seuil, Courbe de transfert de dégradé, Désaturation, Égaliser. Les réglages sans paramètre s'appliquent tout de suite.

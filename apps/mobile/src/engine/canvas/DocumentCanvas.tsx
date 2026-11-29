@@ -1,4 +1,4 @@
-import { BlendMode, Canvas, Circle, DashPathEffect, FillType, Group, Line, Path, Picture, Rect, Skia, vec } from '@shopify/react-native-skia';
+import { BlendMode, Canvas, Circle, DashPathEffect, FillType, Group, Line, Path, Picture, Rect, Skia, vec , type SkImage } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { PixelRatio, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
@@ -154,7 +154,14 @@ export interface DocumentCanvasProps {
   pendingPathSvg?: string | null;
   /** Nœuds affichés (plume, sélection directe), repère du document. */
   anchors?: readonly { x: number; y: number }[];
+  /** Tranches (outil Tranche), affichées en orange avec leur numéro d'ordre. */
+  slices?: readonly { x: number; y: number; width: number; height: number }[];
+  /** Mode Masque : tuiles du masque (blanc = sélectionné) ; l'extérieur est voilé de rouge. */
+  quickMask?: QuickMaskTiles | null;
 }
+
+/** Tuiles décodées du masque du mode Masque (colonne, ligne, image). */
+export type QuickMaskTiles = readonly { col: number; row: number; image: SkImage }[];
 
 export interface BrushPreview {
   color: string;
@@ -400,6 +407,8 @@ function ToolOverlay({
   brushPreview,
   pendingPathSvg,
   anchors,
+  slices,
+  quickMask,
   width,
   height,
 }: {
@@ -413,9 +422,25 @@ function ToolOverlay({
   brushPreview: BrushPreview | null;
   pendingPathSvg: string | null;
   anchors?: readonly { x: number; y: number }[];
+  slices?: readonly { x: number; y: number; width: number; height: number }[];
+  quickMask: QuickMaskTiles | null;
   width: number;
   height: number;
 }) {
+  const quickPicture = useMemo(() => {
+    if (!quickMask) return null;
+    const recorder = Skia.PictureRecorder();
+    const canvas = recorder.beginRecording(Skia.XYWHRect(0, 0, Math.max(1, width), Math.max(1, height)));
+    canvas.saveLayer();
+    const red = Skia.Paint();
+    red.setColor(Skia.Color('rgba(255, 0, 0, 0.5)'));
+    canvas.drawRect(Skia.XYWHRect(0, 0, width, height), red);
+    const cut = Skia.Paint();
+    cut.setBlendMode(BlendMode.DstOut);
+    for (const { col, row, image } of quickMask) canvas.drawImage(image, col * 256, row * 256, cut);
+    canvas.restore();
+    return recorder.finishRecordingAsPicture();
+  }, [quickMask, width, height]);
   const pendingVector = useMemo(() => (pendingPathSvg ? Skia.Path.MakeFromSVGString(pendingPathSvg) : null), [pendingPathSvg]);
   const anchorRadius = useDerivedValue(() => 4 / scale.get());
   const stroke = useDerivedValue(() => 1 / scale.get());
@@ -460,6 +485,10 @@ function ToolOverlay({
   }, [cropBox, width, height]);
   return (
     <>
+      {quickPicture ? <Picture picture={quickPicture} /> : null}
+      {slices?.map((sl, i) => (
+        <Rect key={`slice-${i}`} x={sl.x} y={sl.y} width={sl.width} height={sl.height} style="stroke" strokeWidth={stroke} color="#FF9A1F" />
+      ))}
       {cropShade ? <Path path={cropShade} color="rgba(0, 0, 0, 0.55)" /> : null}
       {cropBox ? <Rect x={cropBox.x} y={cropBox.y} width={cropBox.width} height={cropBox.height} style="stroke" strokeWidth={stroke} color="#FFFFFF" /> : null}
       {selectionPath ? (
@@ -702,6 +731,8 @@ export function DocumentCanvas({
   brushPreview = null,
   pendingPathSvg = null,
   anchors,
+  slices,
+  quickMask = null,
 }: DocumentCanvasProps) {
   const pixelRatio = PixelRatio.get();
   const [viewSize, setViewSize] = useState<Size | null>(null);
@@ -1220,6 +1251,8 @@ export function DocumentCanvas({
                 brushPreview={brushPreview}
                 pendingPathSvg={pendingPathSvg}
                 anchors={anchors}
+                slices={slices}
+                quickMask={quickMask}
                 width={width}
                 height={height}
               />

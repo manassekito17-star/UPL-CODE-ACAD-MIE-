@@ -45,6 +45,8 @@ type Pending = { kind: 'delete'; index: number; label: string } | { kind: 'clear
  * et les suivants ; « Effacer » ne garde que l'état affiché.
  */
 export function HistoryPanel() {
+  const source = useWorkspaceStore((s) => s.historySource);
+  const setSource = useWorkspaceStore((s) => s.setHistorySource);
   const { document } = useWorkspace();
   const h = useHistory(document.id);
   const [pending, setPending] = useState<Pending>(null);
@@ -73,6 +75,14 @@ export function HistoryPanel() {
               <WText numberOfLines={1} disabled={undone} style={[styles.label, undone && styles.undone]}>
                 {i === 0 ? `${document.name} — ${state.label}` : state.label}
               </WText>
+              <WIconButton
+                icon={(source ? source === state.doc : i === 0) ? 'brush' : 'brush-outline'}
+                label={`Source du pinceau historique : état ${i + 1}`}
+                active={source ? source === state.doc : i === 0}
+                size={14}
+                onPress={() => setSource(state.doc)}
+                testID={`history-source-${i}`}
+              />
             </Pressable>
           );
         })}

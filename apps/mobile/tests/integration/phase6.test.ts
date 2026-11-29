@@ -167,3 +167,49 @@ describe('pinceaux de retouche', () => {
     expect(px(img, 55, 25)).toEqual([255, 0, 0, 255]); // rouge gardé
   });
 });
+
+describe('phase 7 : liens, pinceau historique, mode Masque, tranches', () => {
+  it('calques liés : déplacer l’un déplace l’autre ; délier les sépare', () => {
+    let doc = docs.createDocument({ width: 200, height: 100, background: 'white', name: 'L' }, { id: 'd', now: 1 });
+    doc = layers.addLayer(doc, { ...layers.createShapeLayer(doc, 'rectangle', 'a', '#000000'), x: 0, y: 0 });
+    doc = layers.addLayer(doc, { ...layers.createShapeLayer(doc, 'rectangle', 'b', '#000000'), x: 50, y: 0 });
+    doc = layers.toggleLinkBelow(doc, 'b', 'lien');
+    doc = layers.updateLayerGeometry(doc, 'b', { x: 60, y: 10 });
+    expect(doc.layers.map((l) => [l.x, l.y])).toEqual([[10, 10], [60, 10]]);
+    doc = layers.toggleLinkBelow(doc, 'b', 'x');
+    expect(doc.layers.every((l) => !l.linkId)).toBe(true);
+    const back = project.parseProject(project.serializeDocument(layers.toggleLinkBelow(doc, 'b', 'k')));
+    expect(back.ok && back.document.layers[1]?.linkId).toBe('k');
+  });
+
+  it('pinceau historique : remplace les pixels par ceux de l’état d’origine', () => {
+    const { doc, m } = base();
+    const origin = renderer.renderDocumentToImage({ ...doc, background: 'transparent' }, { resources: m.res() });
+    const painted = ops.fillSelection(doc, 'p', '#00FF00', m.ctx);
+    const restored = ops.historyStroke(painted, 'p', [{ x: 80, y: 25 }], { color: '#000000', size: 20, hardness: 1, opacity: 1 }, origin, m.ctx);
+    const image = render(restored, m);
+    expect(px(image, 80, 25)).toEqual([255, 0, 0, 255]);
+    expect(px(image, 20, 25)).toEqual([0, 255, 0, 255]);
+  });
+
+  it('mode Masque : sélection → masque peint → sélection', () => {
+    const { doc, m } = base();
+    const withSel = { ...doc, selection: sel.marqueePath('rect', { x0: 0, y0: 0, x1: 40, y1: 50 }, doc) };
+    let tiles = ops.selectionToMaskTiles(withSel, m.ctx);
+    tiles = ops.paintMaskTiles(withSel, tiles, [{ x: 80, y: 25 }], { color: '#FFFFFF', size: 10, hardness: 1, opacity: 1 }, true, m.ctx);
+    tiles = ops.paintMaskTiles(withSel, tiles, [{ x: 10, y: 10 }], { color: '#FFFFFF', size: 8, hardness: 1, opacity: 1 }, false, m.ctx);
+    const back = ops.maskTilesToSelection(withSel, tiles, m.store);
+    const path = sel.selectionPath(back as string);
+    expect(path?.contains(30, 40)).toBe(true);
+    expect(path?.contains(80, 25)).toBe(true);
+    expect(path?.contains(10, 10)).toBe(false);
+    expect(path?.contains(60, 40)).toBe(false);
+  });
+
+  it('tranches : enregistrées avec le projet', () => {
+    const { doc } = base();
+    const withSlices = { ...doc, slices: [{ id: 's1', x: 0, y: 0, width: 50, height: 50 }] };
+    const back = project.parseProject(project.serializeDocument(withSlices));
+    expect(back.ok && back.document.slices).toEqual(withSlices.slices);
+  });
+});

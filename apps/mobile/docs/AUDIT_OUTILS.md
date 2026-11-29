@@ -265,3 +265,12 @@ de remplissage d'après le contenu), correcteur (luminosité de la source sur
 la couleur de la destination), doigt (décalage dans le sens du geste).
 Restent prévus : filtres dynamiques (phase 9), mode Masque de la barre
 d'outils, échantillonneur de couleurs et pinceau historique (phase 7).
+
+## Avancement — phase 7 (terminée)
+
+Fait et testé : panneaux Réglages, Couches, Tracés, Caractère, Paragraphe ;
+calques liés ; filtres du panneau Calques ; Tranche ; Échantillonneur de
+couleurs ; Pinceau historique ; mode Masque ; recherche ; guide des outils ;
+personnalisation de la barre d'outils ; paramètres prédéfinis d'outils.
+Tous les outils de la barre sont disponibles sauf la Sélection de sujet
+(bloquée : modèle de segmentation embarqué nécessaire).

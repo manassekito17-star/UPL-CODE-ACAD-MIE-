@@ -40,6 +40,7 @@ import {
   setLayerLocked,
   setLayerVisibility,
   translateLayer,
+  toggleLinkBelow,
   updateLayerGeometry,
   updateLayerStyle,
   type AlignEdge,
@@ -103,6 +104,8 @@ export interface LayerActions {
   /** « Fond », en pourcentage ; renvoie l'erreur à afficher ou null. */
   setFillOpacity: (id: string, percent: number) => string | null;
   setLocks: (id: string, patch: Partial<LayerLocks>) => void;
+  /** Lier au calque du dessous, ou délier. */
+  toggleLink: (id: string) => void;
   setGradient: (id: string, patch: Partial<GradientDef>) => string | null;
   setAdjustment: (id: string, patch: Parameters<typeof updateAdjustment>[2]) => string | null;
 }
@@ -303,6 +306,10 @@ export function useLayerActions(documentId: string): LayerActions {
       },
       setFillOpacity: (id, percent) =>
         percent < 0 || percent > 100 ? 'Entre 0 et 100 %.' : runForField((d) => setFillOpacity(d, id, percent / 100), 'Fond du calque'),
+      toggleLink: (id) => {
+        const layer = currentDoc() ? findLayer(currentDoc() as GraphicDocument, id) : undefined;
+        run((d) => toggleLinkBelow(d, id, createLocalId('link')), layer?.linkId ? 'Délier le calque' : 'Lier les calques');
+      },
       setLocks: (id, patch) => {
         run((d) => setLayerLocks(d, id, patch), 'Verrouiller');
       },

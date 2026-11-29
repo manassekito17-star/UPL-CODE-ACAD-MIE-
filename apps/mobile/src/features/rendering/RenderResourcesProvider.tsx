@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import type { Layer } from '@/engine/layers';
 import { NO_RESOURCES, TEXT_FONT_FAMILY, typefaceKey, type RenderResources } from '@/engine/renderer';
 
-import { producedImages, setCurrentResources } from './tileCache';
+import { pinnedImages, producedImages, setCurrentResources } from './tileCache';
 
 /**
  * Ressources de rendu de l'éditeur : la police embarquée (Inter, licence
@@ -96,7 +96,7 @@ function useDecodedImages(layers: readonly Layer[]): ReadonlyMap<string, SkImage
       if (!wantedSet.has(uri)) cache.current.delete(uri);
     }
     for (const uri of [...producedImages.keys()]) {
-      if (!wantedSet.has(uri)) producedImages.delete(uri);
+      if (!wantedSet.has(uri) && !pinnedImages.has(uri)) producedImages.delete(uri);
     }
     for (const uri of wanted) {
       const made = producedImages.get(uri);

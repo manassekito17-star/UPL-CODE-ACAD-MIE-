@@ -196,7 +196,42 @@ export function updateLayerGeometry(doc: GraphicDocument, id: string, patch: Lay
     rotation: normalizeRotation(patch.rotation ?? layer.rotation),
     opacity: Math.min(1, Math.max(0, patch.opacity ?? layer.opacity)),
   };
-  return withLayers(doc, replaceAt(doc.layers, index, next));
+  let layers = replaceAt(doc.layers, index, next);
+  // Calques liés : un déplacement (sans changement de taille ni d'angle) les emmène aussi.
+  const dx = next.x - layer.x;
+  const dy = next.y - layer.y;
+  const sizeSame = next.width === layer.width && next.height === layer.height && next.rotation === layer.rotation;
+  if (layer.linkId && (dx !== 0 || dy !== 0) && sizeSame) {
+    layers = layers.map((l) =>
+      l.id !== id && l.linkId === layer.linkId && !isDocumentWide(l) && !l.locked && !l.locks.position ? { ...l, x: l.x + dx, y: l.y + dy } : l,
+    );
+  }
+  return withLayers(doc, layers);
+}
+
+/** Lier le calque à celui du dessous (même niveau), ou le délier. */
+export function toggleLinkBelow(doc: GraphicDocument, id: string, newLinkId: string): GraphicDocument {
+  const layer = doc.layers[indexOrThrow(doc.layers, id)] as Layer;
+  if (layer.linkId) {
+    const peers = doc.layers.filter((l) => l.linkId === layer.linkId);
+    // Délier : retire ce calque du lien (un calque resté seul n'est plus lié).
+    return withLayers(
+      doc,
+      doc.layers.map((l) => {
+        if (l.id !== id && !(peers.length <= 2 && l.linkId === layer.linkId)) return l;
+        const { linkId: _gone, ...rest } = l;
+        return rest as Layer;
+      }),
+    );
+  }
+  const siblings = doc.layers.filter((l) => l.parentId === layer.parentId);
+  const below = siblings[siblings.indexOf(layer) - 1];
+  if (!below) throw new LayerError('Aucun calque en dessous à ce niveau pour le lier.', 'invalid');
+  const link = below.linkId ?? newLinkId;
+  return withLayers(
+    doc,
+    doc.layers.map((l) => (l.id === id || l.id === below.id ? ({ ...l, linkId: link } as Layer) : l)),
+  );
 }
 
 /** Déplace un calque ; un groupe déplace tous ses calques qui ont une position. */

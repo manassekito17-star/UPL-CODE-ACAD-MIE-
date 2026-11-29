@@ -449,7 +449,8 @@ export function useMenus(): MenuDef[] {
       entries: [
         { type: 'item', label: 'À propos de ZENORA DESIGN', onPress: () => router.push('/settings') },
         { type: 'item', label: 'Raccourcis clavier…', icon: 'keyboard-outline', right: k('help.shortcuts'), onPress: () => useShortcutHelp.getState().setOpen(true) },
-        planned('Guide des outils', 'M1 (suite)'),
+        { type: 'item', label: 'Guide des outils', icon: 'book-open-variant', onPress: () => ws.setStudioDialog('guide') },
+        { type: 'item', label: 'Rechercher…', icon: 'magnify', right: k('help.search'), onPress: () => ws.setStudioDialog('search') },
       ],
     },
   ];

@@ -710,3 +710,66 @@ export function backgroundEraseStroke(
   const next = paintPixels(layer, ctx.images, ctx.sink, brushBounds(points, brush.size), (c) => drawBrush(c, points, brush), { clip, erase: true });
   return replaceLayer(doc, next);
 }
+
+// ---------------------------------------------------------------------------
+// Mode Masque (phase 7) : la sélection devient un masque que l'on peint
+// ---------------------------------------------------------------------------
+
+/** Masque (tuiles, repère du document) d'après la sélection : blanc = sélectionné. */
+export function selectionToMaskTiles(doc: GraphicDocument, ctx: PixelContext): Record<string, string> {
+  if (!doc.selection) return {};
+  return { ...paintPixels(maskCanvas(doc, {}), ctx.images, ctx.sink, 'all', (c) => drawFill(c, '#FFFFFF', doc), clipOf(doc)).tiles };
+}
+
+/** Peint dans un masque (blanc : ajoute, noir : retire). */
+export function paintMaskTiles(
+  doc: GraphicDocument,
+  tiles: Readonly<Record<string, string>>,
+  points: readonly { x: number; y: number }[],
+  brush: BrushSettings,
+  reveal: boolean,
+  ctx: PixelContext,
+): Record<string, string> {
+  return { ...paintPixels(maskCanvas(doc, tiles), ctx.images, ctx.sink, brushBounds(points, brush.size), (c) => drawBrush(c, points, { ...brush, color: '#FFFFFF' }), { erase: !reveal }).tiles };
+}
+
+/** Masque → sélection (pixels du masque à 50 % ou plus). */
+export function maskTilesToSelection(doc: GraphicDocument, tiles: Readonly<Record<string, string>>, images: ImageLookup): string | null {
+  const data = layerPixels(maskCanvas(doc, tiles), images);
+  const mask = new Uint8Array(doc.width * doc.height);
+  for (let i = 0; i < mask.length; i += 1) mask[i] = (data[i * 4 + 3] ?? 0) >= 128 ? 1 : 0;
+  return maskToSelection(mask, doc.width, doc.height, 1, doc);
+}
+
+/** Pinceau historique : repeint, sous le pinceau, le calque tel qu'il était dans `source` (image rendue du calque d'origine). */
+export function historyStroke(
+  doc: GraphicDocument,
+  id: string,
+  points: readonly { x: number; y: number }[],
+  brush: BrushSettings,
+  source: SkImage,
+  ctx: PixelContext,
+): GraphicDocument {
+  const layer = paintTarget(doc, id);
+  // Remplace (et non recouvre) : on efface d'abord sous le pinceau, puis on repeint l'état d'origine.
+  const cleared = paintPixels(layer, ctx.images, ctx.sink, brushBounds(points, brush.size), (c) => drawBrush(c, points, { ...brush, color: '#000000' }), { ...clipOf(doc), erase: true });
+  // Les tuiles de la première passe sont connues du « sink » (et donc de ctx.images).
+  const next = paintPixels(
+    cleared,
+    ctx.images,
+    ctx.sink,
+    brushBounds(points, brush.size),
+    (c) => {
+      c.saveLayer();
+      c.drawImage(source, 0, 0);
+      const keep = Skia.Paint();
+      keep.setBlendMode(BlendMode.DstIn);
+      c.saveLayer(keep);
+      drawBrush(c, points, { ...brush, color: '#000000' });
+      c.restore();
+      c.restore();
+    },
+    { ...clipOf(doc), lockTransparency: !!layer.locks.transparency },
+  );
+  return replaceLayer(doc, next);
+}

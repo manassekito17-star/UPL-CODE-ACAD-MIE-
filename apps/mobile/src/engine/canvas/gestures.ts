@@ -57,7 +57,10 @@ export type ToolId =
   | 'pattern-stamp'
   | 'color-replace'
   | 'mixer-brush'
-  | 'background-eraser';
+  | 'background-eraser'
+  | 'slice'
+  | 'color-sampler'
+  | 'history-brush';
 
 /**
  * Geste à un doigt des outils de tracé :
@@ -75,6 +78,7 @@ export function drawGestureOf(tool: ToolId): DrawGesture {
     case 'marquee-ellipse':
     case 'shape-draw':
     case 'crop':
+    case 'slice':
     case 'gradient':
     case 'pen':
     case 'direct-select':
@@ -99,7 +103,9 @@ export function drawGestureOf(tool: ToolId): DrawGesture {
     case 'color-replace':
     case 'mixer-brush':
     case 'background-eraser':
+    case 'history-brush':
       return 'path';
+    case 'color-sampler':
     case 'curvature-pen':
     case 'type-horizontal':
     case 'type-vertical':

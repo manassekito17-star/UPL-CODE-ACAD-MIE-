@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { BackgroundSwatch, Icon, type IconName } from '@/components/ui';
 import { ADJUSTMENT_NAMES, findLayer, isEffectivelyLocked, type AdjustmentKind, type BlendMode, type Layer } from '@/engine/layers';
@@ -21,12 +21,21 @@ const ADJUSTMENT_KINDS: readonly AdjustmentKind[] = ['brightness-contrast', 'hue
 type FilterKind = 'pixels' | 'adjustments' | 'text' | 'shape';
 
 /** Filtres par type, dans l'ordre habituel : pixels, réglages, textes, formes, objets dynamiques. */
+type AttrFilter = 'name' | 'effect' | 'mode' | 'attribute' | 'selected';
+const ATTR_FILTERS: readonly { id: AttrFilter; label: string }[] = [
+  { id: 'name', label: 'Nom' },
+  { id: 'effect', label: 'Effet (styles, masques)' },
+  { id: 'mode', label: 'Mode de fusion' },
+  { id: 'attribute', label: 'Attribut (verrous, masqués, liés…)' },
+  { id: 'selected', label: 'Sélectionnés' },
+];
+
 const KIND_FILTERS: readonly { label: string; icon: IconName; kind: FilterKind | null; types?: readonly Layer['type'][]; module?: string }[] = [
   { label: 'calques de pixels et d’image', icon: 'image-outline', kind: 'pixels', types: ['pixel', 'image'] },
   { label: 'calques de réglage et de remplissage', icon: 'circle-half-full', kind: 'adjustments', types: ['adjustment', 'fill', 'gradient'] },
   { label: 'calques de texte', icon: 'format-text', kind: 'text', types: ['text'] },
   { label: 'calques de forme', icon: 'vector-square', kind: 'shape', types: ['shape'] },
-  { label: 'objets dynamiques', icon: 'file-image-outline', kind: null, module: 'phase 6' },
+  { label: 'objets dynamiques', icon: 'file-image-outline', kind: null, module: 'phase 9' },
 ];
 
 /** Noms des modes de fusion, groupés comme dans les logiciels de retouche. */
@@ -177,6 +186,10 @@ function LayerRow({ layer, selected, depth = 0 }: { layer: Layer; selected: bool
         <WText numberOfLines={1} style={styles.name} disabled={!layer.visible}>
           {layer.name}
         </WText>
+        {layer.clipped ? <Icon name="arrow-down-left" size={13} color={ws.textDim} /> : null}
+        {layer.linkId ? <Icon name="link-variant" size={13} color={ws.textDim} /> : null}
+        {layer.effects ? <Icon name="function-variant" size={13} color={ws.textDim} /> : null}
+        {layer.mask ? <Icon name="rectangle-outline" size={13} color={layer.mask.enabled ? ws.text : ws.textDisabled} /> : null}
         {layer.blendMode !== 'normal' && layer.blendMode !== 'pass-through' ? <WText dim style={styles.small}>{BLEND_LABELS[layer.blendMode]}</WText> : null}
         {layer.opacity < 1 ? <WText dim style={styles.small}>{Math.round(layer.opacity * 100)} %</WText> : null}
       </Pressable>
@@ -202,10 +215,24 @@ export function LayersPanel() {
   const [kinds, setKinds] = useState<readonly FilterKind[]>([]);
   const [filterOn, setFilterOn] = useState(true);
   const selected = selectedId ? findLayer(document, selectedId) : undefined;
-  const filtering = filterOn && kinds.length > 0;
+  const [attr, setAttrState] = useState<AttrFilter | null>(null);
+  const [query, setQuery] = useState('');
+  const setAttr = (a: AttrFilter | null) => {
+    setAttrState(a);
+    setFilterOn(true);
+  };
+  const filtering = filterOn && (kinds.length > 0 || attr !== null);
   const types = new Set(KIND_FILTERS.filter((f) => f.kind && kinds.includes(f.kind)).flatMap((f) => f.types ?? []));
+  const keep = (l: Layer) =>
+    (kinds.length === 0 || types.has(l.type)) &&
+    (attr === null ||
+      (attr === 'name' && l.name.toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr'))) ||
+      (attr === 'effect' && (!!l.effects || !!l.mask || !!l.vectorMask)) ||
+      (attr === 'mode' && l.blendMode !== 'normal' && l.blendMode !== 'pass-through') ||
+      (attr === 'attribute' && (l.locked || !l.visible || l.locks.pixels || l.locks.position || !!l.clipped || !!l.linkId)) ||
+      (attr === 'selected' && l.id === selectedId));
   // Sans filtre : l'arbre (groupes dépliés) ; avec filtre : la liste à plat des calques retenus.
-  const shown = filtering ? [...document.layers].reverse().filter((l) => types.has(l.type)).map((layer) => ({ layer, depth: 0 })) : treeRows(document.layers, null, 0);
+  const shown = filtering ? [...document.layers].reverse().filter(keep).map((layer) => ({ layer, depth: 0 })) : treeRows(document.layers, null, 0);
   const toggleKind = (kind: FilterKind) => {
     setFilterOn(true);
     setKinds((k) => (k.includes(kind) ? k.filter((x) => x !== kind) : [...k, kind]));
@@ -222,8 +249,9 @@ export function LayersPanel() {
           width={84}
           testID="layers-filter-kind"
           entries={[
-            { type: 'item', label: 'Type', checked: true, disabled: true },
-            ...['Nom', 'Effet', 'Mode', 'Attribut', 'Couleur', 'Sélectionnés'].map((label) => ({ type: 'item' as const, label, planned: true, right: 'M7' })),
+            { type: 'item', label: 'Type', checked: attr === null, onPress: () => setAttr(null) },
+            ...ATTR_FILTERS.map((f) => ({ type: 'item' as const, label: f.label, checked: attr === f.id, onPress: () => setAttr(f.id) })),
+            { type: 'item', label: 'Couleur', planned: true, right: 'phase 9' },
           ]}
         />
         {KIND_FILTERS.map((f) => (
@@ -244,7 +272,7 @@ export function LayersPanel() {
           accessibilityRole="switch"
           accessibilityLabel="Filtrage des calques"
           accessibilityState={{ checked: filtering }}
-          disabled={kinds.length === 0}
+          disabled={kinds.length === 0 && attr === null}
           onPress={() => setFilterOn((on) => !on)}
           style={[styles.switch, filtering && styles.switchOn]}
           testID="layers-filter-switch"
@@ -252,6 +280,19 @@ export function LayersPanel() {
           <View style={[styles.knob, filtering && styles.knobOn]} />
         </Pressable>
       </View>
+      {attr === 'name' ? (
+        <View style={styles.toolbar}>
+          <TextInput
+            accessibilityLabel="Rechercher un calque par son nom"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Nom du calque…"
+            placeholderTextColor={ws.textDisabled}
+            style={styles.search}
+            testID="layers-filter-name"
+          />
+        </View>
+      ) : null}
       <Divider />
       <View style={styles.toolbar}>
         <WSelect
@@ -370,7 +411,15 @@ export function LayersPanel() {
 
       <Divider />
       <View style={styles.footer} accessibilityRole="toolbar" accessibilityLabel="Actions sur les calques">
-        <WIconButton icon="link-variant" label="Lier les calques" hint="Prévu avec les transformations (phase 3)" size={16} disabled />
+        <WIconButton
+          icon={selected?.linkId ? 'link-variant-off' : 'link-variant'}
+          label={selected?.linkId ? 'Délier le calque' : 'Lier au calque dessous'}
+          hint="Les calques liés se déplacent ensemble"
+          size={16}
+          disabled={!selected}
+          onPress={() => selected && actions.toggleLink(selected.id)}
+          testID="layers-link"
+        />
         <WIconButton
           icon="function-variant"
           label="Style de calque"
@@ -472,6 +521,7 @@ const styles = StyleSheet.create({
   switchOn: { borderColor: ws.accent, backgroundColor: ws.accent },
   knob: { width: 8, height: 8, borderRadius: 4, backgroundColor: ws.textDim },
   knobOn: { alignSelf: 'flex-end', backgroundColor: '#FFFFFF' },
+  search: { flex: 1, height: 26, color: ws.text, backgroundColor: ws.input, borderRadius: 3, paddingHorizontal: 6, fontSize: wsMetrics.smallFontSize },
   lockButton: { minWidth: 24, paddingHorizontal: 1 },
   footer: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 4, height: 32 },
 });

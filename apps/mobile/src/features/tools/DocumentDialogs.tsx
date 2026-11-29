@@ -377,6 +377,25 @@ export function DocumentDialogs({ document }: { document: GraphicDocument }) {
       {modal('contract', <GrowBody document={document} contract onClose={close} />)}
       {modal('fill', <FillBody document={document} onClose={close} />)}
       {modal(
+        'toolPreset',
+        <SingleFieldBody
+          title="Paramètre prédéfini d’outil"
+          label="Nom"
+          numeric={false}
+          initial={`Réglages ${useWorkspaceStore.getState().toolPresets.length + 1}`}
+          hint="Garde la taille, la dureté, l’opacité des pinceaux, la tolérance et l’intensité (pour cette session)."
+          onSubmit={(v) => {
+            const name = v.trim();
+            if (!name) return 'Donnez un nom.';
+            const st = useWorkspaceStore.getState();
+            st.setToolPresets([...st.toolPresets.filter((p) => p.name !== name), { name, paint: st.paint }]);
+            return null;
+          }}
+          onClose={close}
+          testID="tool-preset-dialog"
+        />,
+      )}
+      {modal(
         'textMask',
         <SingleFieldBody
           title="Masque de texte"
