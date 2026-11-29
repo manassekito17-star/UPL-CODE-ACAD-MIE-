@@ -45,3 +45,14 @@ export async function saveExportToFolder(result: ExportResult): Promise<string |
   await file.write(result.bytes);
   return file.name;
 }
+
+const UTI: Record<string, string> = { 'image/png': 'public.png', 'application/zip': 'public.zip-archive', 'application/pdf': 'com.adobe.pdf' };
+
+/** Partage un fichier produit par un export par lot (tranches, calques, sélection, PDF). */
+export async function shareFile(result: { bytes: Uint8Array; fileName: string; mimeType: string }): Promise<void> {
+  if (!(await Sharing.isAvailableAsync())) throw new Error('Le partage n’est pas disponible sur cet appareil.');
+  const file = new File(exportsDirectory(), result.fileName);
+  if (file.exists) file.delete();
+  await file.write(result.bytes);
+  await Sharing.shareAsync(file.uri, { mimeType: result.mimeType, UTI: UTI[result.mimeType], dialogTitle: `Exporter ${result.fileName}` });
+}

@@ -5,6 +5,14 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Mission « 100 % opérationnel », phase 8 — Enregistrement et export
+
+- **Fichier › Exporter en PDF** : une page à la taille d'impression (d'après la résolution du document), image JPEG ; vérifié avec pypdf et pdfinfo.
+- **Exporter les tranches (ZIP)** : une image PNG par tranche ; **Exporter les calques en fichiers (ZIP)** : chaque calque visible de premier niveau seul, sur fond transparent ; **Exporter la sélection (PNG)** : transparente hors du contour.
+- Enregistrement : tous les éléments ajoutés depuis la phase 3 (sélections mémorisées, contour progressif, tracés, déformations, masques vectoriels et de fusion, écrêtage, styles, liens, tranches, verrous) sont relus à l'identique ; l'archive `.zdesign` emporte aussi les tuiles des masques.
+- Corrigé : sur le web, un nom de fichier accentué était enregistré sous le nom « download » ; les noms téléchargés sont désormais sans accents.
+- Tests : 469 (465 avant) ; parcours navigateur `e2e/parcours-phase8.js` + `e2e/verifier-phase8.py`.
+
 ### Mission « 100 % opérationnel », phase 7 — Menus, panneaux, outils restants
 
 - **Panneaux** jusque-là en attente, désormais actifs : Réglages (ajoute les 9 calques de réglage), Couches (charger une couche comme sélection), Tracés (liste des tracés, sélection depuis un tracé), Caractère (police, taille, gras, italique, souligné, interlignage, approche, couleur), Paragraphe (alignement, vertical).

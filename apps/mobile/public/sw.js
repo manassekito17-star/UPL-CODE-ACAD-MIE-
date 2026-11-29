@@ -5,7 +5,7 @@
  *   changent à chaque version ; servis depuis le cache une fois téléchargés.
  * Aucun projet n'est envoyé : les projets restent dans le stockage du navigateur.
  */
-const VERSION = 'zenora-v8';
+const VERSION = 'zenora-v9';
 const SHELL = ['/', '/installer/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {

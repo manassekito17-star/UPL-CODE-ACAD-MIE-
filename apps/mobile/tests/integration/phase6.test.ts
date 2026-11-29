@@ -213,3 +213,56 @@ describe('phase 7 : liens, pinceau historique, mode Masque, tranches', () => {
     expect(back.ok && back.document.slices).toEqual(withSlices.slices);
   });
 });
+
+describe('phase 8 : exports', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { unzipSync } = require('fflate') as typeof import('fflate');
+  const decode = (bytes: Uint8Array) => Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(bytes)) as SkImage;
+
+  it('tranches : un PNG par tranche, à la bonne taille, dans un ZIP', () => {
+    const { doc, m } = base();
+    const withSlices = { ...doc, slices: [{ id: 'a', x: 0, y: 0, width: 50, height: 50 }, { id: 'b', x: 60, y: 10, width: 30, height: 20 }] };
+    const out = renderer.exportSlices(withSlices, m.res());
+    expect(out.mimeType).toBe('application/zip');
+    const files = unzipSync(out.bytes);
+    expect(Object.keys(files)).toEqual(['P_01.png', 'P_02.png']);
+    const second = decode(files['P_02.png']!);
+    expect([second.width(), second.height()]).toEqual([30, 20]);
+    expect(px(second, 5, 5)).toEqual([255, 0, 0, 255]);
+    expect(() => renderer.exportSlices(doc, m.res())).toThrow(/Aucune tranche/);
+  });
+
+  it('calques en fichiers : chaque calque seul sur fond transparent', () => {
+    const { doc, m } = base();
+    const two = layers.addLayer(doc, { ...layers.createShapeLayer(doc, 'rectangle', 's', '#0000FF'), x: 0, y: 0, width: 10, height: 10 });
+    const files = unzipSync(renderer.exportLayers(two, m.res()).bytes);
+    const names = Object.keys(files);
+    expect(names).toHaveLength(2);
+    const shape = decode(files[names[1]!]!);
+    expect(px(shape, 5, 5)).toEqual([0, 0, 255, 255]);
+    expect(px(shape, 50, 30)[3]).toBe(0);
+  });
+
+  it('sélection : la zone, transparente hors du contour', () => {
+    const { doc, m } = base();
+    const withSel = { ...doc, selection: sel.marqueePath('ellipse', { x0: 40, y0: 0, x1: 80, y1: 40 }, doc) };
+    const img = decode(renderer.exportSelection(withSel, sel.selectionBounds(withSel.selection, withSel), m.res()).bytes);
+    expect([img.width(), img.height()]).toEqual([40, 40]);
+    expect(px(img, 20, 20)).toEqual([255, 0, 0, 255]);
+    expect(px(img, 1, 1)[3]).toBe(0);
+  });
+
+  it('PDF : en-tête, image JPEG à la taille d’impression, table des renvois cohérente', () => {
+    const { doc, m } = base();
+    const pdf = renderer.exportPdf({ ...doc, resolution: 144 }, m.res());
+    const text = Buffer.from(pdf.bytes).toString('latin1');
+    expect(text.startsWith('%PDF-1.4')).toBe(true);
+    expect(text).toContain('/MediaBox [0 0 50.00 25.00]'); // 100 × 50 px à 144 ppp
+    expect(text).toContain('/Filter /DCTDecode');
+    expect(text.trimEnd().endsWith('%%EOF')).toBe(true);
+    const xref = Number(/startxref\n(\d+)/.exec(text)?.[1]);
+    expect(text.slice(xref, xref + 4)).toBe('xref');
+    const objOffset = Number(/0000000000 65535 f \n(\d{10})/.exec(text)?.[1]);
+    expect(text.slice(objOffset, objOffset + 7)).toBe('1 0 obj');
+  });
+});

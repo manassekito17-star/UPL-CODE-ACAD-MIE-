@@ -1,7 +1,10 @@
 import { router } from 'expo-router';
 
 import { ADJUSTMENT_NAMES, TEXT_FONTS, findLayer, isEffectivelyLocked } from '@/engine/layers';
-import { DEFAULT_EXPORT } from '@/engine/renderer';
+import { DEFAULT_EXPORT, exportLayers, exportPdf, exportSelection, exportSlices, type FileResult } from '@/engine/renderer';
+import { selectionBounds } from '@/engine/selection';
+import { shareFile } from '@/services/export/exportFiles';
+import { useRenderResources } from '@/features/rendering/RenderResourcesProvider';
 import { useExport, useExportStore } from '@/features/export';
 import { guideActions } from '@/features/guides/guideActions';
 import { useHistory } from '@/features/history/useHistory';
@@ -58,6 +61,22 @@ export function useMenus(): MenuDef[] {
   const tools = useDocumentTools(document.id, controller);
   const hasSelection = !!document.selection;
   // Sans paramètre (Négatif, Désaturation, Égaliser…) : appliqué tout de suite, comme sur ordinateur.
+  // Exports par lot : calcul puis partage (téléchargement sur le web) ; un refus est affiché.
+  const resources = useRenderResources();
+  const batch = (make: () => FileResult) => {
+    setNotice('Export en cours…');
+    setTimeout(() => {
+      try {
+        const file = make();
+        void shareFile(file).then(
+          () => setNotice(`Exporté : ${file.fileName}`),
+          (e: unknown) => setNotice(`Export impossible : ${e instanceof Error ? e.message : String(e)}`),
+        );
+      } catch (e) {
+        setNotice(`Export impossible : ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }, 30);
+  };
   const openAdjust = (kind: AdjustKind) => {
     if (ADJUST_DEFS[kind].fields.length === 0) {
       tools.pixels.adjust(kind, toAdjustParams(kind, {}, ws.foreground, ws.background), ADJUST_DEFS[kind].label);
@@ -133,6 +152,10 @@ export function useMenus(): MenuDef[] {
             }),
         },
         { type: 'item', label: 'Exporter sous…', right: k('file.exportAs'), onPress: () => openExport(document.id) },
+        { type: 'item', label: 'Exporter en PDF', icon: 'file-pdf-box', onPress: () => batch(() => exportPdf(document, resources)) },
+        { type: 'item', label: 'Exporter les tranches (ZIP)', disabled: !document.slices?.length, onPress: () => batch(() => exportSlices(document, resources)) },
+        { type: 'item', label: 'Exporter les calques en fichiers (ZIP)', disabled: document.layers.length === 0, onPress: () => batch(() => exportLayers(document, resources)) },
+        { type: 'item', label: 'Exporter la sélection (PNG)', disabled: !hasSelection, onPress: () => batch(() => exportSelection(document, selectionBounds(document.selection, document), resources)) },
         { type: 'header', label: 'Importer' },
         { type: 'item', label: 'Image comme nouveau calque…', icon: 'image-plus', onPress: () => void insertMenu.insert('image') },
         { type: 'item', label: 'Image comme nouveau document…', onPress: () => void openImage() },

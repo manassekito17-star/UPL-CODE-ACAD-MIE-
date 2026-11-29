@@ -274,3 +274,10 @@ couleurs ; Pinceau historique ; mode Masque ; recherche ; guide des outils ;
 personnalisation de la barre d'outils ; paramètres prédéfinis d'outils.
 Tous les outils de la barre sont disponibles sauf la Sélection de sujet
 (bloquée : modèle de segmentation embarqué nécessaire).
+
+## Avancement — phase 8 (terminée)
+
+Exports PDF, tranches (ZIP), calques en fichiers (ZIP), sélection (PNG),
+en plus des exports PNG / JPEG / WebP et de l'archive `.zdesign`. Vérifiés
+dans le navigateur (téléchargements réels) et relus par pypdf, pdfinfo,
+zipfile et Pillow (`e2e/verifier-phase8.py`).
