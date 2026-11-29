@@ -85,6 +85,25 @@ const server = http.createServer((req, res) => {
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), (async () => { await btn('Menu Fichier').click(); await page.waitForTimeout(300); await item('Exporter en PDF').click(); })()]);
     return dl.suggestedFilename();
   });
+  await step('texte-au-clavier', async () => {
+    await page.getByTestId('tool-type').click(); await page.waitForTimeout(300);
+    await page.mouse.click(cx - 100, cy - 150); await page.waitForTimeout(900);
+    // Le champ de saisie a le focus : le clavier du téléphone s'ouvre.
+    const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName);
+    if (focused !== 'text-edit-input') throw new Error('focus sur : ' + focused);
+    await page.keyboard.press('Control+a'); await page.keyboard.type('Bonjour ZENORA');
+    await shot('m-text-edit.png');
+    await page.getByTestId('text-edit-dialog').getByRole('button', { name: 'OK', exact: true }).click(); await page.waitForTimeout(800);
+    const names = await page.getByRole('button', { name: /^Calque / }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+    await shot('m-text-done.png');
+    const u = await undoLabel(); if (!/Modifier le calque de texte/.test(u)) throw new Error('historique : ' + u);
+    // Toucher ce texte avec l'outil Texte le rouvre pour le modifier.
+    await page.mouse.click(cx - 95, cy - 140); await page.waitForTimeout(900);
+    const value = await page.getByTestId('text-edit-input').inputValue();
+    await page.getByTestId('text-edit-dialog').getByRole('button', { name: 'Annuler', exact: true }).click(); await page.waitForTimeout(300);
+    if (value !== 'Bonjour ZENORA') throw new Error('réouverture : ' + value);
+    return `focus clavier ok, ${u}, rouvert avec « ${value} »`;
+  });
   r.erreurs = errors;
   console.log(JSON.stringify(r, null, 2));
   await browser.close(); server.close();

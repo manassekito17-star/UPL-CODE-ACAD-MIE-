@@ -5,6 +5,11 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Texte : saisie au clavier du téléphone
+
+- Outil Texte : toucher la toile pose un texte et ouvre aussitôt une fenêtre de saisie dont le champ prend le focus, ce qui fait apparaître le clavier du téléphone ; toucher un texte existant avec l'outil Texte le rouvre pour le modifier ; aussi par Texte › Modifier le texte…. Auparavant, le texte ne se modifiait que dans le panneau Propriétés.
+- Tests : 471 ; parcours téléphone (390 × 844, tactile) : le champ reçoit bien le focus.
+
 ### Mission « 100 % opérationnel », phase 9 — Optimisation et appareils
 
 - **Performances** (document de 4000 × 3000 px, Chromium de bureau, `e2e/mesures-performance.js`) : flou gaussien 9,3 s → 5,0 s (calcul natif de Skia au lieu de JavaScript) ; coup de pinceau ≈ 0,7 s ; remplir ≈ 2,7 s (l'encodage PNG des 192 tuiles domine). Les tuiles ne sont plus relues pour rien quand une retouche ne peut pas les vider.

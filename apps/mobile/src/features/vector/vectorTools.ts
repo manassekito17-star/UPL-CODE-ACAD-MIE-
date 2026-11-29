@@ -1,6 +1,6 @@
 import type { ToolId, ToolStroke } from '@/engine/canvas';
 import type { GraphicDocument } from '@/engine/documents';
-import { LayerError, addLayer, createTextLayer, findLayer, type VectorNode } from '@/engine/layers';
+import { LayerError, addLayer, createTextLayer, findLayer, hitCandidates, hitTest, type VectorNode } from '@/engine/layers';
 import type { RenderResources } from '@/engine/renderer';
 import { setSelection } from '@/engine/selection';
 import {
@@ -135,6 +135,14 @@ export function vectorToolStroke(deps: VectorDeps, tool: ToolId, stroke: ToolStr
     case 'type-horizontal':
     case 'type-vertical': {
       if (stroke.type !== 'tap') return;
+      // Toucher un texte existant : on le modifie (le clavier s'ouvre).
+      const touched = hitTest(hitCandidates(d.layers), stroke.x, stroke.y);
+      const touchedLayer = touched ? findLayer(d, touched.id) : undefined;
+      if (touchedLayer?.type === 'text') {
+        ui().selectLayer(touchedLayer.id);
+        ws().setTextEditId(touchedLayer.id);
+        return;
+      }
       const id = createLocalId('layer');
       const vertical = tool === 'type-vertical';
       if (
@@ -145,7 +153,8 @@ export function vectorToolStroke(deps: VectorDeps, tool: ToolId, stroke: ToolStr
         }, vertical ? 'Texte vertical' : 'Texte')
       ) {
         ui().selectLayer(id);
-        deps.setNotice('Texte posé : modifiez-le dans le panneau Propriétés.');
+        // Saisie tout de suite : la fenêtre d'édition ouvre le clavier.
+        ws().setTextEditId(id);
       }
       return;
     }

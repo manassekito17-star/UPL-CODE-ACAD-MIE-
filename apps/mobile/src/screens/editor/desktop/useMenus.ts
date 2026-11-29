@@ -353,6 +353,8 @@ export function useMenus(): MenuDef[] {
     {
       title: 'Texte',
       entries: [
+        { type: 'item', label: 'Modifier le texte…', icon: 'keyboard-outline', disabled: !text || text.locked, onPress: () => text && ws.setTextEditId(text.id) },
+        sep,
         { type: 'header', label: 'Police' },
         ...TEXT_FONTS.map(
           (f): MenuEntry => ({ type: 'item', label: f, checked: text?.fontFamily === f, disabled: !text || text.locked, onPress: () => text && actions.setStyle(text.id, { fontFamily: f }) }),

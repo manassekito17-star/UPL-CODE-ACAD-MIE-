@@ -456,6 +456,28 @@ describe('espace studio : sélections, recadrage et menu Image (phase 3)', () =>
   });
 });
 
+describe('outil Texte : saisie au clavier', () => {
+  it('toucher la toile pose un texte et ouvre la saisie ; toucher un texte le modifie', async () => {
+    await openStudio();
+    await act(async () => useEditorUiStore.getState().setTool('type-horizontal'));
+    await toolStroke({ type: 'tap', x: 100, y: 100 });
+    const input = screen.getByTestId('text-edit-input');
+    await fireEvent.changeText(input, 'Bonjour');
+    await fireEvent.press(within(screen.getByTestId('text-edit-dialog')).getByRole('button', { name: 'OK' }));
+    const text = layers().find((l) => l.type === 'text');
+    expect(text).toMatchObject({ text: 'Bonjour', x: 100, y: 100 });
+    expect(screen.queryByTestId('text-edit-dialog')).toBeNull();
+
+    // Toucher ce texte avec l'outil Texte : il s'ouvre pour être modifié, sans nouveau calque.
+    await toolStroke({ type: 'tap', x: (text?.x ?? 0) + 5, y: (text?.y ?? 0) + 5 });
+    expect(screen.getByTestId('text-edit-input').props.value).toBe('Bonjour');
+    await fireEvent.changeText(screen.getByTestId('text-edit-input'), 'Salut');
+    await fireEvent.press(within(screen.getByTestId('text-edit-dialog')).getByRole('button', { name: 'OK' }));
+    expect(layers().filter((l) => l.type === 'text')).toHaveLength(1);
+    expect(layers().find((l) => l.type === 'text')).toMatchObject({ text: 'Salut' });
+  });
+});
+
 describe('espace studio : dock', () => {
   it('Couleur : le code hexadécimal fixe la couleur de premier plan, un code invalide est refusé', async () => {
     await openStudio();

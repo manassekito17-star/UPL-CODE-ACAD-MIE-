@@ -215,6 +215,9 @@ export interface WorkspaceState extends WorkspaceLayout {
   /** Pinceau historique : état source (document), ou null = le plus ancien gardé. */
   historySource: GraphicDocument | null;
   setHistorySource: (doc: GraphicDocument | null) => void;
+  /** Calque de texte en cours de saisie (fenêtre d'édition avec clavier), ou null. */
+  textEditId: string | null;
+  setTextEditId: (id: string | null) => void;
   /** Familles d'outils masquées dans la barre. */
   hiddenFamilies: readonly string[];
   toggleFamilyHidden: (id: string) => void;
@@ -288,6 +291,7 @@ const initialState = {
   adjustKind: null as string | null,
   studioDialog: null as 'search' | 'guide' | 'toolbar' | null,
   hiddenFamilies: [] as readonly string[],
+  textEditId: null as string | null,
   historySource: null as GraphicDocument | null,
   colorSamplers: [] as readonly { x: number; y: number }[],
   quickMask: null as Readonly<Record<string, string>> | null,
@@ -418,6 +422,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   setAdjustKind: (adjustKind) => set({ adjustKind }),
   setStudioDialog: (studioDialog) => set({ studioDialog }),
   setColorSamplers: (colorSamplers) => set({ colorSamplers }),
+  setTextEditId: (textEditId) => set({ textEditId }),
   setHistorySource: (historySource) => set({ historySource }),
   setQuickMask: (quickMask) => set({ quickMask }),
   setToolPresets: (toolPresets) => set({ toolPresets }),
