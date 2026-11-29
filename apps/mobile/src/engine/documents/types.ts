@@ -58,6 +58,10 @@ export interface GraphicDocument {
   selection?: string | null;
   /** Dernière sélection abandonnée (Sélection › Resélectionner). */
   lastSelection?: string | null;
+  /** Contour progressif de la sélection (px) ; absent ou 0 : bord net. */
+  selectionFeather?: number;
+  /** Sélections mémorisées (Sélection › Mémoriser la sélection). */
+  savedSelections?: readonly { name: string; path: string }[];
   /** Horodatages en millisecondes depuis l'époque Unix. */
   createdAt: number;
   updatedAt: number;

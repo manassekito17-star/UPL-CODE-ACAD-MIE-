@@ -43,6 +43,8 @@ export interface LayerLocks {
   position: boolean;
   /** Pixels / contenu : ni retouche, ni changement de style, ni fusion vers ce calque. */
   pixels: boolean;
+  /** Pixels transparents : on ne peint que là où il y a déjà de la matière. */
+  transparency?: boolean;
 }
 
 export interface LayerBase {

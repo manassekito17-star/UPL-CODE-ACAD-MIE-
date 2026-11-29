@@ -140,7 +140,9 @@ export function selectionBounds(current: string | null | undefined, doc: DocSize
 export function setSelection<D extends Pick<GraphicDocument, 'selection' | 'lastSelection'>>(doc: D, selection: string | null): D {
   const current = doc.selection ?? null;
   if (current === selection) return doc;
-  return { ...doc, selection, lastSelection: current ?? doc.lastSelection ?? null };
+  // Nouvelle sélection : plus de contour progressif.
+  const { selectionFeather: _feather, ...rest } = doc as D & { selectionFeather?: number };
+  return { ...(rest as D), selection, lastSelection: current ?? doc.lastSelection ?? null };
 }
 
 export function reselect<D extends Pick<GraphicDocument, 'selection' | 'lastSelection'>>(doc: D): D {
