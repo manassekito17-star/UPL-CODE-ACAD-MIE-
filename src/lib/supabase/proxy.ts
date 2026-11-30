@@ -27,6 +27,7 @@ const PUBLIC_PATHS = new Set([
   "/ide.webmanifest",
   "/editeur.webmanifest",
   "/reprendre",
+  "/bienvenue",
   "/sw.js",
 ]);
 const PUBLIC_PREFIXES = ["/.well-known/", "/auth/", "/api/", "/certificats/", "/workers/", "/icons/", "/opengraph-image", "/twitter-image"];

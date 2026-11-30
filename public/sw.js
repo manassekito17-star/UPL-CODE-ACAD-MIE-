@@ -67,7 +67,10 @@ const SITE_PAGES = [
   { path: "/formations", name: "Langages de programmation", info: "Python, HTML, CSS, C, Java, JavaScript, algorithmique…", icon: "📚" },
 ];
 // Au-delà de ce délai sans réponse du serveur, la page « connexion trop lente » propose où aller.
-const SLOW_MS = 12_000;
+const SLOW_MS = 8_000;
+// Éditeurs déjà gardés sur l'appareil : si le réseau ne répond pas vite, la copie s'ouvre tout de suite
+// (et se met à jour en arrière-plan) : pas d'attente ni de forfait consommé pour rien.
+const EDITOR_FAST_MS = 2_500;
 const CDN_PREFIXES = [
   "https://cdn.jsdelivr.net/npm/monaco-editor@",
   "https://cdn.jsdelivr.net/npm/pyodide@",
@@ -206,31 +209,42 @@ ${rows.map((r) => card(r, "⌨️")).join("")}${files}${later}
 </main></body></html>`;
 }
 
-async function page(request) {
+async function page(request, event) {
   const url = new URL(request.url);
   const key = url.pathname; // une copie par page, sans les paramètres
   const offlineOk = OFFLINE_PAGES.includes(url.pathname) || SITE_PAGES.some((p) => p.path === url.pathname);
+  const editor = OFFLINE_PAGES.includes(url.pathname) && !url.search;
   // Projet / programme précis : copie à son adresse complète (contenu du compte).
   const userKey = userPageKey(url);
   const saved = async () => (userKey ? await caches.match(userKey) : null) || (offlineOk ? await caches.match(key) : null);
   const choices = async (reason) => new Response(await offlineHtml(reason), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  const keep = async (res) => {
+    // Une page redirigée (vers la connexion) ou la page de bienvenue ne remplace jamais la page demandée.
+    if (!res.ok || res.redirected || res.headers.has("X-ZT-Portail")) return;
+    if (offlineOk && !url.search) await put(PAGES, key, res.clone());
+    if (userKey) await put(PAGES, userKey, res.clone());
+  };
+  const network = fetch(request).then(async (res) => {
+    await keep(res);
+    return res;
+  });
   // Serveur trop lent (forfait épuisé, réseau faible) : copie gardée ou page de choix, sans attendre indéfiniment.
+  const copy = editor ? await saved() : null;
   let timer;
   const TIMEOUT = Symbol("lent");
   const slow = new Promise((resolve) => {
-    timer = setTimeout(() => resolve(TIMEOUT), SLOW_MS);
+    timer = setTimeout(() => resolve(TIMEOUT), copy ? EDITOR_FAST_MS : SLOW_MS);
   });
   try {
-    const res = await Promise.race([fetch(request), slow]);
+    const res = await Promise.race([network, slow]);
     clearTimeout(timer);
-    if (res === TIMEOUT) return (await saved()) || (await choices("lent"));
-    // Une page redirigée (vers la connexion) n'est jamais gardée à la place de la page demandée.
-    if (offlineOk && res.ok && !res.redirected && !url.search) await put(PAGES, key, res.clone());
-    if (userKey && res.ok && !res.redirected) await put(PAGES, userKey, res.clone());
-    return res;
+    if (res !== TIMEOUT) return res;
+    // La réponse du réseau, si elle arrive, met la copie à jour pour la prochaine fois.
+    event?.waitUntil(network.catch(() => undefined));
+    return copy || (await saved()) || (await choices("lent"));
   } catch {
     clearTimeout(timer);
-    return (await saved()) || (await choices("hors_ligne"));
+    return copy || (await saved()) || (await choices("hors_ligne"));
   }
 }
 
@@ -249,7 +263,7 @@ self.addEventListener("fetch", (e) => {
   if (CDN_PREFIXES.some((p) => r.url.startsWith(p))) return e.respondWith(cacheFirst(CDN, r, e));
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/") || url.pathname.startsWith("/admin")) return;
-  if (r.mode === "navigate") return e.respondWith(page(r));
+  if (r.mode === "navigate") return e.respondWith(page(r, e));
   if (url.pathname.startsWith("/_next/static/")) return e.respondWith(cacheFirst(STATIC, r, e));
   // Données de navigation de Next.js (RSC) : réseau uniquement.
   if (url.searchParams.has("_rsc") || r.headers.get("RSC")) return;
