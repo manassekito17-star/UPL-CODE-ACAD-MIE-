@@ -4,7 +4,7 @@ import { shouldShowPortal, type EntryRequest } from "./portail";
 const CHROME = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 function req(over: Partial<EntryRequest> & { headers?: Record<string, string> } = {}): EntryRequest {
   const headers: Record<string, string> = { "sec-fetch-dest": "document", "user-agent": CHROME, ...over.headers };
-  return { method: "GET", pathname: "/", search: "", host: "zentech.app", hasCookie: false, header: (n) => headers[n] ?? null, ...over };
+  return { method: "GET", pathname: "/", search: "", host: "zentech.app", header: (n) => headers[n] ?? null, ...over };
 }
 
 describe("page « Où voulez-vous aller ? » à l'arrivée", () => {
@@ -12,8 +12,8 @@ describe("page « Où voulez-vous aller ? » à l'arrivée", () => {
     expect(shouldShowPortal(req())).toBe(true);
     expect(shouldShowPortal(req({ headers: { referer: "https://www.google.com/" } }))).toBe(true);
   });
-  it("une seule fois par visite, et jamais depuis le site lui-même", () => {
-    expect(shouldShowPortal(req({ hasCookie: true }))).toBe(false);
+  it("à chaque ouverture du lien, mais jamais depuis le site lui-même (logo, menu, « Page d'accueil »)", () => {
+    expect(shouldShowPortal(req())).toBe(true);
     expect(shouldShowPortal(req({ headers: { referer: "https://zentech.app/formations" } }))).toBe(false);
   });
   it("lien vers une page précise, navigation interne, préchargement : rien ne change", () => {

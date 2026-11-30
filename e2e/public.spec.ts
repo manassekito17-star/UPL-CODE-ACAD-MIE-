@@ -42,28 +42,30 @@ test("guide des éditeurs : instructions et lien d'ouverture pour chaque éditeu
 });
 
 test.describe("arrivée par un lien (WhatsApp, recherche…)", () => {
-  // Vrai navigateur de téléphone (les navigateurs automatisés reçoivent l'accueil directement).
-  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36" });
+  // Vrai navigateur de téléphone, sans page d'origine (lien ouvert depuis une autre application).
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36", extraHTTPHeaders: {} });
 
-  test.beforeEach(async ({ context }) => {
-    await context.clearCookies({ name: "zt_entree" });
-  });
-
-  test("la page « Où voulez-vous aller ? » propose l'accueil et les éditeurs, une fois par visite", async ({ page }) => {
+  test("« Où voulez-vous travailler ? » : éditeurs en haut, puis langages, puis le site — à chaque ouverture du lien", async ({ page }) => {
     await page.goto("/");
     const portail = page.getByTestId("portail");
     await expect(portail).toBeVisible();
-    await expect(portail).toContainText("Où voulez-vous aller ?");
-    for (const name of ["Page d'accueil", "Langages de programmation", "ZENTECH IDE", "ZENTECH Algo", "Interface LARP"]) {
-      await expect(portail.getByRole("link", { name: new RegExp(name) })).toBeVisible();
-    }
     await expect(page).toHaveURL(/\/$/);
+    // Ordre : éditeurs, langages, site.
+    const titres = await portail.getByRole("heading", { level: 2 }).allTextContents();
+    expect(titres).toEqual(["Dans quel éditeur ?", "Dans quel langage voulez-vous coder ?", "Le site"]);
+    for (const name of ["ZENTECH IDE", "ZENTECH Algo", "Interface LARP"]) await expect(page.getByTestId("portail-editeurs").getByRole("link", { name: new RegExp(name) })).toBeVisible();
+    for (const name of ["Python", "Java", "Algorithmique"]) await expect(page.getByTestId("portail-langages").getByRole("link", { name, exact: true })).toBeVisible();
     await portail.getByRole("link", { name: /Page d'accueil/ }).click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Apprendre à programmer");
-    // Même visite : l'accueil s'ouvre directement.
+    // Nouvelle ouverture du lien : la question revient (pas d'accès direct à l'accueil).
     await page.goto("/");
-    await expect(page.getByTestId("portail")).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Apprendre à programmer");
+    await expect(page.getByTestId("portail")).toBeVisible();
+  });
+
+  test("choisir un langage ouvre l'éditeur réglé sur ce langage", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("portail-langages").getByRole("link", { name: /Python/ }).click();
+    await expect(page.getByRole("tab", { name: /main\.py/ })).toBeVisible({ timeout: 60_000 });
   });
 
   test("un lien vers un éditeur précis l'ouvre directement", async ({ page }) => {

@@ -218,13 +218,22 @@ async function page(request, event) {
   const userKey = userPageKey(url);
   const saved = async () => (userKey ? await caches.match(userKey) : null) || (offlineOk ? await caches.match(key) : null);
   const choices = async (reason) => new Response(await offlineHtml(reason), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  // Lien ouvert depuis l'extérieur (WhatsApp, adresse tapée…) vers l'accueil : page « Où voulez-vous
+  // travailler ? ». (Le service worker relaie la demande : c'est lui qui sait d'où vient la personne.)
+  let fromOutside = true;
+  try {
+    fromOutside = !request.referrer || new URL(request.referrer).origin !== self.location.origin;
+  } catch {
+    /* adresse illisible : extérieure */
+  }
+  const portal = url.pathname === "/" && !url.search && fromOutside;
   const keep = async (res) => {
     // Une page redirigée (vers la connexion) ou la page de bienvenue ne remplace jamais la page demandée.
-    if (!res.ok || res.redirected || res.headers.has("X-ZT-Portail")) return;
+    if (portal || !res.ok || res.redirected || res.headers.has("X-ZT-Portail")) return;
     if (offlineOk && !url.search) await put(PAGES, key, res.clone());
     if (userKey) await put(PAGES, userKey, res.clone());
   };
-  const network = fetch(request).then(async (res) => {
+  const network = fetch(portal ? new Request("/bienvenue", { credentials: "include" }) : request).then(async (res) => {
     await keep(res);
     return res;
   });

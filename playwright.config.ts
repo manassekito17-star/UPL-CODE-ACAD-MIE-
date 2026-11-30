@@ -12,7 +12,9 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL: "http://localhost:3100", trace: "retain-on-failure" },
+  // Navigation « depuis le site » : les tests ouvrent l'accueil directement ; la page
+  // « Où voulez-vous travailler ? » (arrivée par un lien extérieur) a son propre test.
+  use: { baseURL: "http://localhost:3100", trace: "retain-on-failure", extraHTTPHeaders: { Referer: "http://localhost:3100/" } },
   projects: [
     // Connexion obligatoire sur la plateforme : session d'un étudiant de test partagée par les tests.
     { name: "connexion", testMatch: /auth\.setup\.ts/ },

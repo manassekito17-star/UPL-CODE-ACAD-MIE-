@@ -6,7 +6,20 @@ export const metadata: Metadata = {
   description: BRAND.description,
 };
 
-/** Choix proposés en arrivant par un lien (liens simples : rien n'est préchargé, la page reste légère). */
+// Choix proposés en arrivant par un lien (liens simples : rien n'est préchargé, la page reste légère).
+
+/** Langages : chacun ouvre l'éditeur qui lui convient, déjà réglé sur ce langage. */
+const LANGUAGES = [
+  { href: "/ide?langage=python", badge: "Py", color: "#3776ab", name: "Python" },
+  { href: "/ide?langage=web", badge: "</>", color: "#e44d26", name: "HTML / CSS (site web)" },
+  { href: "/ide?langage=javascript", badge: "JS", color: "#c9a800", name: "JavaScript" },
+  { href: "/ide?langage=c", badge: "C", color: "#5c6bc0", name: "Langage C" },
+  { href: "/ide?langage=java", badge: "J", color: "#b07219", name: "Java" },
+  { href: "/ide?langage=php", badge: "php", color: "#777bb4", name: "PHP" },
+  { href: "/ide?langage=sql", badge: "SQL", color: "#00758f", name: "SQL" },
+  { href: "/editeur?langage=pseudocode", badge: "Algo", color: "#2e7d32", name: "Algorithmique" },
+  { href: "/ide?langage=kplus", badge: "K+", color: "#8e24aa", name: "K+ (en français)" },
+];
 const SITE = [
   { href: "/", icon: "🏠", name: "Page d'accueil", info: "Présentation, parcours et connexion" },
   { href: "/formations", icon: "📚", name: "Langages de programmation", info: "Python, HTML, CSS, C, Java, JavaScript, algorithmique…" },
@@ -36,7 +49,7 @@ function Card({ href, icon, name, info }: { href: string; icon: string; name: st
 
 /**
  * Arrivée par un lien (WhatsApp, recherche…) : la personne choisit où aller avant de charger
- * une page lourde. Affichée une fois par visite (voir src/proxy.ts).
+ * une page lourde. Affichée à chaque ouverture du lien (voir src/proxy.ts).
  */
 export default function Bienvenue() {
   return (
@@ -46,16 +59,27 @@ export default function Bienvenue() {
       <main className="relative mx-auto max-w-xl px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
         <p className="font-extrabold tracking-[0.12em] text-sky-300">{BRAND.name}</p>
         <h1 className="mt-5 text-3xl font-bold tracking-tight">Bienvenue 👋</h1>
-        <p className="mt-1 text-lg text-sky-100/90">Où voulez-vous aller ?</p>
-        <h2 className="mt-6 text-sm font-semibold uppercase tracking-wide text-white/60">Le site</h2>
-        <ul className="mt-2 space-y-2">
-          {SITE.map((c) => (
+        <p className="mt-1 text-lg text-sky-100/90">Où voulez-vous travailler ?</p>
+        <h2 className="mt-6 text-sm font-semibold uppercase tracking-wide text-white/60">Dans quel éditeur ?</h2>
+        <ul className="mt-2 space-y-2" data-testid="portail-editeurs">
+          {EDITORS.map((c) => (
             <Card key={c.href} {...c} />
           ))}
         </ul>
-        <h2 className="mt-6 text-sm font-semibold uppercase tracking-wide text-white/60">Les éditeurs</h2>
+        <h2 className="mt-6 text-sm font-semibold uppercase tracking-wide text-white/60">Dans quel langage voulez-vous coder ?</h2>
+        <ul className="mt-2 grid grid-cols-2 gap-2" data-testid="portail-langages">
+          {LANGUAGES.map((l) => (
+            <li key={l.href}>
+              <a href={l.href} className="flex h-full items-center gap-2 rounded-2xl border border-white/10 bg-white/5 p-2.5 text-sm font-semibold text-white no-underline backdrop-blur transition hover:bg-white/10 active:scale-[0.99]">
+                <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg font-mono text-[11px] font-bold text-white" style={{ background: l.color }}>{l.badge}</span>
+                <span className="min-w-0">{l.name}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <h2 className="mt-6 text-sm font-semibold uppercase tracking-wide text-white/60">Le site</h2>
         <ul className="mt-2 space-y-2">
-          {EDITORS.map((c) => (
+          {SITE.map((c) => (
             <Card key={c.href} {...c} />
           ))}
         </ul>

@@ -10,8 +10,5 @@ export const AUTH_FILE = "e2e/.auth/etudiant.json";
 
 setup("compte étudiant de test", async ({ page }) => {
   await signUpStudent(page, "Étudiant E2E");
-  // Visite déjà commencée : les tests ouvrent l'accueil directement (la page « Où voulez-vous aller ? »
-  // de l'arrivée par un lien a son propre test, qui retire ce cookie).
-  await page.context().addCookies([{ name: "zt_entree", value: "1", url: "http://localhost:3100" }]);
   await page.context().storageState({ path: AUTH_FILE });
 });
