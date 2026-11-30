@@ -205,6 +205,9 @@ export function IdeShell({ initial, loggedIn, userName, openFirst, onChangeLangu
   const cursors = useRef<Record<string, { line: number; column: number }>>({});
   const [sessionReady, setSessionReady] = useState(false);
   const [runStatus, setRunStatus] = useState<string | null>(null);
+  /** Sortie reçue pendant l'exécution (affichée au fur et à mesure). */
+  const [liveOut, setLiveOut] = useState("");
+  const runAbort = useRef<AbortController | null>(null);
   const [result, setResult] = useState<ExecutionResult | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [consoleLines, setConsoleLines] = useState<PreviewConsoleLine[]>([]);
@@ -836,7 +839,17 @@ export function IdeShell({ initial, loggedIn, userName, openFirst, onChangeLangu
     setBottom("console");
     setBottomMin(false);
     const started = new Date();
-    const r = await runProgram(runnable.language, runnable.files, stdin, { onStatus: setRunStatus });
+    setLiveOut("");
+    const abort = new AbortController();
+    runAbort.current = abort;
+    const r = await runProgram(runnable.language, runnable.files, stdin, {
+      onStatus: setRunStatus,
+      // Sortie affichée au fur et à mesure (limitée pour ne pas alourdir la page).
+      onOutput: (text, stream) => setLiveOut((o) => (stream === "reset" ? "" : (o + text).slice(-200_000))),
+      signal: abort.signal,
+    });
+    runAbort.current = null;
+    setLiveOut("");
     setRunning(false);
     setRunStatus(null);
     setResult(r.result ?? null);
@@ -1468,6 +1481,12 @@ export function IdeShell({ initial, loggedIn, userName, openFirst, onChangeLangu
                       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
                       <pre className="min-h-16 flex-1 overflow-auto whitespace-pre-wrap break-words rounded bg-black/40 p-2 text-gray-100" aria-live="polite" data-testid="ide-console">
                         {running && <span className="text-cyan-accent">{runStatus ?? "Exécution en cours…"}{"\n"}</span>}
+                        {running && liveOut && <span data-testid="sortie-en-direct">{liveOut}</span>}
+                        {running && (
+                          <button type="button" onClick={() => runAbort.current?.abort()} className="my-1 block rounded border border-red-500/60 bg-red-600/20 px-3 py-1 font-sans text-xs font-semibold text-red-200 hover:bg-red-600/40" data-testid="arreter-execution">
+                            ■ Arrêter
+                          </button>
+                        )}
                         {!running && !result && !runError && !consoleLines.length && <span className="text-gray-500">Ctrl + Entrée pour exécuter le fichier actif. Les messages console.log() de l&apos;aperçu web s&apos;affichent aussi ici.</span>}
                         {programOutput}
                         {!running && (result || runError) && <EndOfProgram className="text-gray-300" />}
@@ -1626,13 +1645,20 @@ export function IdeShell({ initial, loggedIn, userName, openFirst, onChangeLangu
               }}
             >
               <textarea value={stdin} onChange={(e) => setStdin(e.target.value)} rows={2} placeholder="Entrées du programme (input…), une par ligne" aria-label="Entrées du programme (console)" className="min-h-10 flex-1 resize-none rounded border border-white/15 bg-black/30 p-2 font-mono text-base text-white outline-none" />
-              <button type="submit" disabled={running} className="shrink-0 rounded bg-[#0e7490] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" data-testid="console-relancer">
-                ▶ Relancer
-              </button>
+              {running ? (
+                <button type="button" onClick={() => runAbort.current?.abort()} className="shrink-0 rounded bg-red-700 px-3 py-2 text-sm font-semibold text-white" data-testid="console-arreter">
+                  ■ Arrêter
+                </button>
+              ) : (
+                <button type="submit" className="shrink-0 rounded bg-[#0e7490] px-3 py-2 text-sm font-semibold text-white" data-testid="console-relancer">
+                  ▶ Relancer
+                </button>
+              )}
             </form>
           }
         >
           {running && runStatus && <div className="text-cyan-accent">{runStatus}</div>}
+          {running && liveOut}
           {programOutput}
         </ConsoleScreen>
       )}

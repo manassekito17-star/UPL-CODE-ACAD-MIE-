@@ -264,6 +264,9 @@ export function AlgoStudio({
   const [result, setResult] = useState<ExecutionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  /** Sortie reçue pendant l'exécution (Python : au fur et à mesure). */
+  const [liveOut, setLiveOut] = useState("");
+  const runAbort = useRef<AbortController | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [markers, setMarkers] = useState<Array<{ line: number; message: string }>>([]);
   const [programId, setProgramId] = useState(initialProgramId);
@@ -511,7 +514,18 @@ export function AlgoStudio({
     setStatus(null);
     setFixProposal(null);
     keepVersion("Exécution");
-    const { result: r, error: e } = await runProgram(language, files, input, { programId, onStatus: setStatus, seed: seedRef.current });
+    setLiveOut("");
+    const abort = new AbortController();
+    runAbort.current = abort;
+    const { result: r, error: e } = await runProgram(language, files, input, {
+      programId,
+      onStatus: setStatus,
+      seed: seedRef.current,
+      onOutput: (text, stream) => setLiveOut((o) => (stream === "reset" ? "" : (o + text).slice(-200_000))),
+      signal: abort.signal,
+    });
+    runAbort.current = null;
+    setLiveOut("");
     setRunning(false);
     setStatus(null);
     if (e) setError(e);
@@ -1045,6 +1059,12 @@ export function AlgoStudio({
         {consoleScreen && !isWeb && (
           <ConsoleScreen onBack={() => setConsoleScreen(false)} running={running} finished={finished} footer={missingInput ? inputForm("saisie-ecran-console") : undefined}>
             {running && status && <div className="text-[#f28c28]">{status}</div>}
+            {running && liveOut}
+            {running && (
+              <button type="button" onClick={() => runAbort.current?.abort()} className="my-1 block rounded border border-red-500/60 bg-red-600/20 px-3 py-1 font-sans text-xs font-semibold text-red-200" data-testid="arreter-execution">
+                ■ Arrêter
+              </button>
+            )}
             {programOutput}
           </ConsoleScreen>
         )}
@@ -1134,6 +1154,12 @@ export function AlgoStudio({
               </label>
               <pre className="min-h-16 flex-1 overflow-auto whitespace-pre-wrap break-words rounded bg-black/50 p-2 font-mono text-[13px] leading-relaxed text-gray-100" aria-live="polite">
                 {running && <span className="text-[#f28c28]">{status ?? "Exécution en cours…"}</span>}
+                {running && liveOut && <span className="block" data-testid="sortie-en-direct">{liveOut}</span>}
+                {running && (
+              <button type="button" onClick={() => runAbort.current?.abort()} className="my-1 block rounded border border-red-500/60 bg-red-600/20 px-3 py-1 font-sans text-xs font-semibold text-red-200" data-testid="arreter-execution">
+                ■ Arrêter
+              </button>
+            )}
                 {!running && !result && !error && <span className="text-gray-500">Appuyez sur ▶ pour exécuter votre algorithme.</span>}
                 {programOutput}
                 {finished && <EndOfProgram className="text-gray-300" />}
