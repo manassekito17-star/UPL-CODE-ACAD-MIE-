@@ -228,3 +228,17 @@ describe('commandes de pixels', () => {
     expect(() => ops.paintStroke(locked, 'p', [{ x: 1, y: 1 }], { color: '#000000', size: 5, hardness: 1, opacity: 1 }, false, { images: m.store, sink: m.sink })).toThrow(/verrouillé/);
   });
 });
+
+describe('mode de fusion du pinceau', () => {
+  it('Produit : rouge sur gris donne un rouge assombri', () => {
+    const m = memorySink();
+    const doc = setup(100, 100);
+    const gray = px.paintPixels(pixelLayer(doc), m.store, m.sink, 'all', (c) => ops.drawFill(c, '#808080', doc));
+    const d = { ...doc, layers: doc.layers.map((l) => (l.id === 'p' ? gray : l)) };
+    const out = ops.paintStroke(d, 'p', [{ x: 50, y: 50 }], { color: '#FF0000', size: 20, hardness: 1, opacity: 1, mode: 'multiply' }, false, { images: m.store, sink: m.sink });
+    const c = pixelAt(pixelLayer(out), m.store, 50, 50);
+    expect(c[0]).toBeGreaterThan(120);
+    expect(c[0]).toBeLessThan(136);
+    expect(c[1]).toBe(0);
+  });
+});

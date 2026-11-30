@@ -1,14 +1,15 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/ui';
-import { TEXT_FONTS, findLayer, isDocumentWide, type AlignEdge, type Layer, type ShapeKind } from '@/engine/layers';
+import { TEXT_FONTS, findLayer, isDocumentWide, type AlignEdge, type BlendMode, type Layer, type ShapeKind } from '@/engine/layers';
+import { BLEND_LABELS } from './panels/LayersPanel';
 import { useExportStore } from '@/features/export';
 import { useLayerActions } from '@/features/layers/useLayerActions';
 import { useDocumentTools } from '@/features/tools/useDocumentTools';
 import type { ToolId } from '@/engine/canvas';
 import type { SelectionMode } from '@/engine/selection';
 import { useEditorUiStore } from '@/stores/editorUiStore';
-import { DEFAULT_PAINT, DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
+import { BUILTIN_WORKSPACES, DEFAULT_PAINT, DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
 import { sampleColor } from '@/engine/pixels';
 import { currentResources } from '@/features/rendering/tileCache';
 import { ws, wsMetrics } from '@/theme';
@@ -80,6 +81,9 @@ const RETOUCH_KEYS: readonly string[] = [
   'background-eraser',
   'history-brush',
 ];
+
+/** Modes de fusion proposés au pinceau. */
+const BRUSH_MODES: readonly BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-burn', 'color-dodge', 'soft-light', 'hard-light', 'difference', 'hue', 'saturation', 'color', 'luminosity'];
 
 const SELECTION_TOOLS: readonly ToolId[] = ['marquee-rect', 'marquee-ellipse', 'marquee-row', 'marquee-column', 'lasso', 'lasso-polygon'];
 
@@ -182,6 +186,8 @@ export function OptionsBar() {
           <WIconButton key={m.mode} icon={m.icon} label={m.label} active={selectionMode === m.mode} onPress={() => setSelectionMode(m.mode)} testID={`opt-selection-${m.mode}`} />
         ))}
         <Divider vertical />
+        <PaintField label="Contour progressif" value={paint.selectionFeather} suffix="px" min={0} max={250} onCommit={(v) => setPaint({ selectionFeather: v })} testID="opt-selection-feather" />
+        <Divider vertical />
         {key === 'lasso-polygon' ? (
           <>
             <WText dim>{polygonPoints.length} point{polygonPoints.length > 1 ? 's' : ''}</WText>
@@ -221,6 +227,15 @@ export function OptionsBar() {
               testID="opt-brush-opacity"
             />
           </>
+        ) : null}
+        {key !== 'eraser' ? (
+          <WSelect
+            label="Mode"
+            value={BRUSH_MODES.find((m) => m === paint.brushMode) ? BLEND_LABELS[paint.brushMode] : 'Normal'}
+            width={120}
+            testID="opt-brush-mode"
+            entries={BRUSH_MODES.map((m) => ({ type: 'item', label: BLEND_LABELS[m], checked: paint.brushMode === m, onPress: () => setPaint({ brushMode: m }) }))}
+          />
         ) : null}
         <Divider vertical />
         <WText dim>{key === 'eraser' ? 'Efface le calque de pixels actif' : 'Peint sur le calque de pixels actif (créé au besoin)'}</WText>
@@ -520,6 +535,8 @@ export function OptionsBar() {
           testID="opt-workspace"
           entries={[
             { type: 'item', label: `${DEFAULT_WORKSPACE} (par défaut)`, checked: workspaceName === DEFAULT_WORKSPACE, onPress: () => applyWorkspace(DEFAULT_WORKSPACE) },
+            ...Object.keys(BUILTIN_WORKSPACES).map((name): MenuEntry => ({ type: 'item', label: name, checked: workspaceName === name, onPress: () => applyWorkspace(name) })),
+            ...(savedWorkspaces.length ? [{ type: 'separator' } as MenuEntry] : []),
             ...savedWorkspaces.map((w): MenuEntry => ({ type: 'item', label: w.name, checked: workspaceName === w.name, onPress: () => applyWorkspace(w.name) })),
             { type: 'separator' },
             { type: 'item', label: `Réinitialiser ${workspaceName}`, onPress: resetWorkspace },

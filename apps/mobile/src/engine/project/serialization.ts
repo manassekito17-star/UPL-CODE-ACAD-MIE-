@@ -353,7 +353,12 @@ function parsePathFields(raw: Record<string, unknown>, where: string) {
 
 /** Sélection et dernière sélection (facultatives) : contours SVG. */
 function optionalTextFields(raw: Record<string, unknown>, where: string) {
-  const out: { italic?: boolean; underline?: boolean; vertical?: boolean; lineHeight?: number; letterSpacing?: number } = {};
+  const out: { italic?: boolean; underline?: boolean; vertical?: boolean; lineHeight?: number; letterSpacing?: number; kerning?: boolean; wordSpacing?: number } = {};
+  if (raw.kerning === false) out.kerning = false;
+  if (raw.wordSpacing !== undefined) {
+    if (typeof raw.wordSpacing !== 'number' || !(raw.wordSpacing >= -50 && raw.wordSpacing <= 500)) throw new InvalidProject(`${where} : espacement des mots invalide.`);
+    out.wordSpacing = raw.wordSpacing;
+  }
   for (const k of ['italic', 'underline', 'vertical'] as const) {
     if (raw[k] === undefined) continue;
     if (typeof raw[k] !== 'boolean') throw new InvalidProject(`${where} : « ${k} » invalide.`);

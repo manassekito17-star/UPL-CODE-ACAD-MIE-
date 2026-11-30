@@ -1,6 +1,6 @@
 import { parseStoredWorkspaces, serializeWorkspaces } from '@/features/workspace/workspacePersistence';
 import { ALL_PANELS, DEFAULT_LAYOUT, groupOf, moveGroup, movePanel, normalizeLayout, type WorkspaceLayout } from '@/stores/workspaceLayout';
-import { DEFAULT_WORKSPACE, resetWorkspaceStore, useWorkspaceStore } from '@/stores/workspaceStore';
+import { BUILTIN_WORKSPACES, DEFAULT_PAINT, DEFAULT_WORKSPACE, resetWorkspaceStore, useWorkspaceStore } from '@/stores/workspaceStore';
 
 const ids = (l: WorkspaceLayout) => l.groups.map((g) => `${g.id}:${g.panels.join('+')}`);
 /** Chaque panneau figure une seule fois, dans un groupe ou dans la colonne. */
@@ -81,15 +81,34 @@ describe('disposition : relecture', () => {
 
   it('espaces enregistrés : lecture prudente', () => {
     const live = movePanel(DEFAULT_LAYOUT, 'color', { strip: true });
-    const json = serializeWorkspaces({ current: 'Retouche', live, saved: [{ name: 'Retouche', layout: live }] });
-    expect(parseStoredWorkspaces(json)).toEqual({ current: 'Retouche', live, saved: [{ name: 'Retouche', layout: live }], phoneInterface: 'studio' });
+    const json = serializeWorkspaces({ current: 'Atelier', live, saved: [{ name: 'Atelier', layout: live }] });
+    expect(parseStoredWorkspaces(json)).toEqual({ current: 'Atelier', live, saved: [{ name: 'Atelier', layout: live }], phoneInterface: 'studio', palette: [], toolPresets: [] });
     const data = JSON.parse(json);
-    data.saved.push({ name: DEFAULT_WORKSPACE, layout: live }, { name: 'Retouche', layout: live }, { name: '', layout: live }, { name: 'Sans disposition' });
+    data.saved.push({ name: DEFAULT_WORKSPACE, layout: live }, { name: 'Atelier', layout: live }, { name: '', layout: live }, { name: 'Sans disposition' });
     data.current = 'Inconnu';
-    expect(parseStoredWorkspaces(JSON.stringify(data))).toMatchObject({ current: DEFAULT_WORKSPACE, saved: [{ name: 'Retouche' }] });
+    expect(parseStoredWorkspaces(JSON.stringify(data))).toMatchObject({ current: DEFAULT_WORKSPACE, saved: [{ name: 'Atelier' }] });
     expect(parseStoredWorkspaces('{oups')).toBeNull();
     expect(parseStoredWorkspaces(JSON.stringify({ format: 99, live }))).toBeNull();
     expect(parseStoredWorkspaces(null)).toBeNull();
+  });
+});
+
+describe('espaces fournis, nuancier, paramètres prédéfinis', () => {
+  it('six espaces fournis, applicables et réinitialisables ; nom réservé', () => {
+    const st = () => useWorkspaceStore.getState();
+    expect(Object.keys(BUILTIN_WORKSPACES)).toEqual(['Photographie', 'Peinture', 'Illustration', 'Typographie', 'Retouche', 'Composition graphique']);
+    st().applyWorkspace('Typographie');
+    expect(st().workspaceName).toBe('Typographie');
+    expect(st().groups[0]?.panels).toEqual(['character', 'paragraph']);
+    expect(st().saveWorkspace('peinture')).toMatch(/espace fourni/);
+  });
+
+  it('palette et paramètres prédéfinis relus ; couleurs invalides écartées', () => {
+    const live = normalizeLayout(JSON.parse(JSON.stringify(DEFAULT_LAYOUT))) as NonNullable<ReturnType<typeof normalizeLayout>>;
+    const json = serializeWorkspaces({ current: 'Peinture', live, saved: [], palette: ['#112233'], toolPresets: [{ name: 'Fin', paint: { ...DEFAULT_PAINT, brushSize: 3 } }] });
+    const data = JSON.parse(json);
+    data.palette.push('rouge');
+    expect(parseStoredWorkspaces(JSON.stringify(data))).toMatchObject({ current: 'Peinture', palette: ['#112233'], toolPresets: [{ name: 'Fin', paint: { brushSize: 3 } }] });
   });
 });
 
@@ -101,14 +120,14 @@ describe('espaces de travail (magasin)', () => {
     expect(st().workspaceName).toBe(DEFAULT_WORKSPACE);
     st().movePanel('layers', { strip: true });
     st().toggleToolRailDouble();
-    expect(st().saveWorkspace('  Retouche  ')).toBeNull();
-    expect(st()).toMatchObject({ workspaceName: 'Retouche', savedWorkspaces: [{ name: 'Retouche' }] });
+    expect(st().saveWorkspace('  Atelier  ')).toBeNull();
+    expect(st()).toMatchObject({ workspaceName: 'Atelier', savedWorkspaces: [{ name: 'Atelier' }] });
 
     st().applyWorkspace(DEFAULT_WORKSPACE);
     expect(groupOf(st(), 'layers')).toBe('layers');
     expect(st().toolRailDouble).toBe(false);
 
-    st().applyWorkspace('Retouche');
+    st().applyWorkspace('Atelier');
     expect(groupOf(st(), 'layers')).toBeNull();
     expect(st().toolRailDouble).toBe(true);
 
@@ -121,7 +140,7 @@ describe('espaces de travail (magasin)', () => {
     expect(st().strip).toContain('layers');
     expect(st().rulersVisible).toBe(true);
 
-    st().deleteWorkspace('Retouche');
+    st().deleteWorkspace('Atelier');
     expect(st()).toMatchObject({ workspaceName: DEFAULT_WORKSPACE, savedWorkspaces: [] });
     st().applyWorkspace('Inconnu');
     expect(st().workspaceName).toBe(DEFAULT_WORKSPACE);

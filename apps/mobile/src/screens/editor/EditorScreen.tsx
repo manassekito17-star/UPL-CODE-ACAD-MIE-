@@ -24,6 +24,7 @@ import { ViewDialogs } from '@/features/guides/ViewDialogs';
 import { DocumentDialogs } from '@/features/tools/DocumentDialogs';
 import { EffectDialogs } from '@/features/tools/EffectDialogs';
 import { TextEditDialog } from '@/features/tools/TextEditDialog';
+import { BusyOverlay } from '@/features/tools/BusyOverlay';
 
 import { loadWorkspaces } from '@/features/workspace/workspacePersistence';
 
@@ -69,6 +70,7 @@ export function EditorScreen({ projectId }: EditorScreenProps) {
       <DocumentDialogs document={document} />
       <EffectDialogs document={document} />
       <TextEditDialog document={document} />
+      <BusyOverlay />
       <EditorShortcuts documentId={document.id} studio={studio} />
       <ThumbnailWriter document={document} />
     </RenderResourcesProvider>

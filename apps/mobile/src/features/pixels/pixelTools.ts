@@ -217,8 +217,8 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
       if (points.length === 0) return;
       const brush =
         tool === 'pencil'
-          ? { color: ws().foreground, size: p.pencilSize, hardness: 1, opacity: 1, aliased: true }
-          : { color: ws().foreground, size: p.brushSize, hardness: p.brushHardness / 100, opacity: p.brushOpacity / 100 };
+          ? { color: ws().foreground, size: p.pencilSize, hardness: 1, opacity: 1, aliased: true, mode: p.brushMode }
+          : { color: ws().foreground, size: p.brushSize, hardness: p.brushHardness / 100, opacity: p.brushOpacity / 100, mode: p.brushMode };
       deps.run((x) => withPaintLayer(x, (y, id) => paintStroke(y, id, points, brush, false, ctx)), tool === 'pencil' ? 'Crayon' : 'Pinceau');
       return;
     }
@@ -367,6 +367,22 @@ function withSelection(deps: PixelDeps): PixelDeps {
   };
 }
 
+/**
+ * Traitement lourd : l'indicateur s'affiche d'abord (deux images d'écran),
+ * puis le calcul s'exécute. Le calcul reste sur le fil JavaScript : l'écran
+ * ne répond pas pendant ce temps, mais l'utilisateur sait pourquoi.
+ */
+export function heavy(label: string, work: () => void): void {
+  ws().setBusyLabel(label);
+  setTimeout(() => {
+    try {
+      work();
+    } finally {
+      ws().setBusyLabel(null);
+    }
+  }, 60);
+}
+
 export function pixelCommands(input: PixelDeps) {
   const deps = withSelection(input);
   const ctx = () => ({ images: lookup(deps.resources()), sink: tileSink });
@@ -417,10 +433,10 @@ export function pixelCommands(input: PixelDeps) {
     },
     /** Image › Réglages (sur les pixels du calque actif, dans la sélection). */
     adjust: (kind: AdjustKind, params: AdjustParams, label: string) =>
-      deps.run((x) => applyPixelFunction(x, selectedId() ?? '', (data) => applyAdjustment(data, kind, params), ctx()), label),
+      heavy(label, () => deps.run((x) => applyPixelFunction(x, selectedId() ?? '', (data) => applyAdjustment(data, kind, params), ctx()), label)),
     /** Filtre (sur les pixels du calque actif, dans la sélection). */
     filter: (kind: FilterKind, params: FilterParams, label: string) =>
-      deps.run((x) => applyPixelFunction(x, selectedId() ?? '', (data, w, h) => applyFilter(data, w, h, kind, params), ctx()), label),
+      heavy(label, () => deps.run((x) => applyPixelFunction(x, selectedId() ?? '', (data, w, h) => applyFilter(data, w, h, kind, params), ctx()), label)),
     setClipped: (id: string, clipped: boolean) => deps.run((x) => setClipped(x, id, clipped), clipped ? 'Créer un masque d’écrêtage' : 'Libérer le masque d’écrêtage'),
     addMask: (id: string, mode: 'reveal' | 'hide' | 'selection') => deps.run((x) => addLayerMask(x, id, mode, ctx()), 'Ajouter un masque de fusion'),
     deleteMask: (id: string) => {

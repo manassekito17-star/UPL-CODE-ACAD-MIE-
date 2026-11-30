@@ -89,6 +89,8 @@ const server = http.createServer((req, res) => {
     await setColor('#2040C0');
     await page.keyboard.press('t'); await page.waitForTimeout(200);
     await page.mouse.click(cx + 20, cy - 180); await page.waitForTimeout(800);
+    // La fenêtre de saisie s'ouvre (clavier) : on garde le texte proposé.
+    await page.getByTestId('text-edit-dialog').getByRole('button', { name: 'OK', exact: true }).click(); await page.waitForTimeout(400);
     const u = await undoLabel(); if (u !== 'Annuler : Texte') throw new Error('historique : ' + u);
     await page.getByTestId('prop-font').click(); await page.waitForTimeout(300);
     await item('Pacifico').click(); await page.waitForTimeout(800);

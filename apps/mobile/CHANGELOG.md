@@ -5,6 +5,18 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Studio professionnel — lot 1 (voir docs/STUDIO_PRO.md)
+
+- Audit, maquette, composants, architecture, plan par lots et risques : `docs/STUDIO_PRO.md`.
+- **Six espaces de travail fournis** : Photographie, Peinture, Illustration, Typographie, Retouche, Composition graphique (Fenêtre › Espace de travail, et liste de la barre d'options) ; modifiables, réinitialisables ; noms réservés.
+- **Couleur** : R, V, B et T, S, L saisissables. **Nuancier** : « Ma palette » (ajouter la couleur de premier plan, retirer par appui long, vider), gardée sur l'appareil ; les paramètres prédéfinis d'outils le sont aussi désormais.
+- **Pinceau et crayon** : mode de fusion (Normal, Produit, Écran, Incrustation, Obscurcir, Éclaircir, Densité couleur ±, Lumière tamisée / crue, Différence, Teinte, Saturation, Couleur, Luminosité).
+- **Sélections** : contour progressif dans la barre d'options, appliqué aux nouvelles sélections.
+- **Couches alpha** (panneau Couches) : créer depuis la sélection, charger, supprimer ; enregistrées avec le projet.
+- **Caractère** : crénage (métrique ou désactivé), espacement des mots.
+- **Traitements lourds** (réglages, filtres) : indicateur « Traitement… » affiché avant le calcul.
+- Tests : 475 ; parcours navigateur `e2e/parcours-studio-lot1.js` ; tous les parcours précédents rejoués.
+
 ### Texte : saisie au clavier du téléphone
 
 - Outil Texte : toucher la toile pose un texte et ouvre aussitôt une fenêtre de saisie dont le champ prend le focus, ce qui fait apparaître le clavier du téléphone ; toucher un texte existant avec l'outil Texte le rouvre pour le modifier ; aussi par Texte › Modifier le texte…. Auparavant, le texte ne se modifiait que dans le panneau Propriétés.

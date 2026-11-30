@@ -72,6 +72,31 @@ export function ChannelsPanel() {
       <WText dim style={styles.small}>
         Sélection : pixels dont la couche est claire (50 % ou plus), sur l’image visible.
       </WText>
+      <Divider />
+      <View style={styles.row}>
+        <WText style={styles.flex}>Couches alpha</WText>
+        <WIconButton
+          icon="plus-box-outline"
+          label="Nouvelle couche alpha depuis la sélection"
+          size={16}
+          disabled={!document.selection}
+          onPress={() => tools.saveSelection(`Alpha ${(document.savedSelections?.length ?? 0) + 1}`)}
+          testID="alpha-new"
+        />
+      </View>
+      {(document.savedSelections ?? []).map((a) => (
+        <View key={a.name} style={styles.row}>
+          <View style={[styles.dot, { backgroundColor: '#FFFFFF' }]} />
+          <WText style={styles.flex}>{a.name}</WText>
+          <WIconButton icon="selection-ellipse-arrow-inside" label={`Charger ${a.name} comme sélection`} size={16} onPress={() => tools.loadSelection(a.name)} testID={`alpha-load-${a.name}`} />
+          <WIconButton icon="delete-outline" label={`Supprimer ${a.name}`} size={16} onPress={() => tools.deleteSavedSelection(a.name)} testID={`alpha-delete-${a.name}`} />
+        </View>
+      ))}
+      {(document.savedSelections?.length ?? 0) === 0 ? (
+        <WText dim style={styles.small}>
+          Aucune couche alpha : faites une sélection puis « + ». Elles sont enregistrées avec le projet.
+        </WText>
+      ) : null}
     </View>
   );
 }
@@ -143,6 +168,19 @@ export function CharacterPanel() {
       <View style={styles.row}>
         <WNumberField label="Interlignage" value={Math.round((text.lineHeight ?? 1.2) * 100)} suffix="%" editable={!off} onCommit={(v) => set({ lineHeight: v / 100 })} testID="char-leading" />
         <WNumberField label="Approche" value={text.letterSpacing ?? 0} suffix="px" editable={!off} onCommit={(letterSpacing) => set({ letterSpacing })} testID="char-tracking" />
+      </View>
+      <View style={styles.row}>
+        <WSelect
+          label="Crénage"
+          value={text.kerning === false ? 'Crénage : désactivé' : 'Crénage : métrique'}
+          width={170}
+          testID="char-kerning"
+          entries={[
+            { type: 'item', label: 'Crénage : métrique (police)', checked: text.kerning !== false, disabled: off, onPress: () => set({ kerning: true }) },
+            { type: 'item', label: 'Crénage : désactivé', checked: text.kerning === false, disabled: off, onPress: () => set({ kerning: false }) },
+          ]}
+        />
+        <WNumberField label="Mots" value={text.wordSpacing ?? 0} suffix="px" editable={!off} onCommit={(wordSpacing) => set({ wordSpacing })} testID="char-word-spacing" />
       </View>
       <Divider />
       <Pressable

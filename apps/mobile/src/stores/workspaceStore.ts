@@ -1,5 +1,5 @@
 import type { GraphicDocument } from '@/engine/documents';
-import type { VectorNode } from '@/engine/layers';
+import type { BlendMode, VectorNode } from '@/engine/layers';
 import { create } from 'zustand';
 
 import { DEFAULT_GRID, type GridSettings } from '@/engine/guides';
@@ -7,6 +7,7 @@ import type { ShapeKind } from '@/engine/layers/types';
 import type { SelectionMode } from '@/engine/selection';
 
 import {
+  BUILTIN_WORKSPACES,
   DEFAULT_LAYOUT,
   groupOf as groupIn,
   layoutOf,
@@ -28,6 +29,7 @@ import {
 
 export {
   ALL_PANELS,
+  BUILTIN_WORKSPACES,
   DEFAULT_LAYOUT,
   PANEL_GROUPS,
   STRIP_PANELS,
@@ -60,6 +62,10 @@ export interface PaintSettings {
   edgeRadius: number;
   /** Outils de retouche : intensité (1 à 100 %). */
   strength: number;
+  /** Mode de fusion du pinceau et du crayon. */
+  brushMode: BlendMode;
+  /** Contour progressif appliqué aux nouvelles sélections (px). */
+  selectionFeather: number;
 }
 
 export const DEFAULT_PAINT: PaintSettings = {
@@ -76,6 +82,8 @@ export const DEFAULT_PAINT: PaintSettings = {
   gradientKind: 'linear',
   edgeRadius: 10,
   strength: 50,
+  brushMode: 'normal',
+  selectionFeather: 0,
 };
 
 export const DEFAULT_WORKSPACE = 'Essentiels';
@@ -218,6 +226,12 @@ export interface WorkspaceState extends WorkspaceLayout {
   /** Calque de texte en cours de saisie (fenêtre d'édition avec clavier), ou null. */
   textEditId: string | null;
   setTextEditId: (id: string | null) => void;
+  /** Traitement lourd en cours (réglage, filtre, fusion…) : libellé affiché, ou null. */
+  busyLabel: string | null;
+  setBusyLabel: (label: string | null) => void;
+  /** Nuancier : couleurs ajoutées par l'utilisateur (conservées sur l'appareil). */
+  palette: readonly string[];
+  setPalette: (colors: readonly string[]) => void;
   /** Familles d'outils masquées dans la barre. */
   hiddenFamilies: readonly string[];
   toggleFamilyHidden: (id: string) => void;
@@ -291,6 +305,8 @@ const initialState = {
   adjustKind: null as string | null,
   studioDialog: null as 'search' | 'guide' | 'toolbar' | null,
   hiddenFamilies: [] as readonly string[],
+  palette: [] as readonly string[],
+  busyLabel: null as string | null,
   textEditId: null as string | null,
   historySource: null as GraphicDocument | null,
   colorSamplers: [] as readonly { x: number; y: number }[],
@@ -370,13 +386,15 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   movePanel: (panel, target) => set((s) => ({ ...movePanel(layoutOf(s), panel, target), openStripPanel: s.openStripPanel === panel ? null : s.openStripPanel })),
   moveGroup: (group, direction) => set((s) => moveGroup(layoutOf(s), group, direction)),
   resetWorkspace: () =>
-    set((s) => ({ ...(s.savedWorkspaces.find((w) => w.name === s.workspaceName)?.layout ?? DEFAULT_LAYOUT), ...resetView })),
+    set((s) => ({ ...(s.savedWorkspaces.find((w) => w.name === s.workspaceName)?.layout ?? BUILTIN_WORKSPACES[s.workspaceName] ?? DEFAULT_LAYOUT), ...resetView })),
 
   saveWorkspace: (raw) => {
     const name = raw.trim();
     if (name === '') return 'Donnez un nom à l’espace de travail.';
     if (name.length > WORKSPACE_NAME_MAX) return `Le nom ne doit pas dépasser ${WORKSPACE_NAME_MAX} caractères.`;
-    if (name.toLocaleLowerCase('fr') === DEFAULT_WORKSPACE.toLocaleLowerCase('fr')) return `« ${DEFAULT_WORKSPACE} » est l’espace fourni par l’application : choisissez un autre nom.`;
+    if ([DEFAULT_WORKSPACE, ...Object.keys(BUILTIN_WORKSPACES)].some((n) => n.toLocaleLowerCase('fr') === name.toLocaleLowerCase('fr'))) {
+      return `« ${name} » est un espace fourni par l’application : choisissez un autre nom.`;
+    }
     set((s) => {
       const entry = { name, layout: layoutOf(s) };
       const exists = s.savedWorkspaces.some((w) => w.name === name);
@@ -390,8 +408,9 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   applyWorkspace: (name) =>
     set((s) => {
       const saved = s.savedWorkspaces.find((w) => w.name === name);
-      if (!saved && name !== DEFAULT_WORKSPACE) return s;
-      return { ...(saved?.layout ?? DEFAULT_LAYOUT), openStripPanel: null, workspaceName: name };
+      const builtin = BUILTIN_WORKSPACES[name];
+      if (!saved && !builtin && name !== DEFAULT_WORKSPACE) return s;
+      return { ...(saved?.layout ?? builtin ?? DEFAULT_LAYOUT), openStripPanel: null, workspaceName: name };
     }),
   deleteWorkspace: (name) =>
     set((s) => ({
@@ -422,6 +441,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   setAdjustKind: (adjustKind) => set({ adjustKind }),
   setStudioDialog: (studioDialog) => set({ studioDialog }),
   setColorSamplers: (colorSamplers) => set({ colorSamplers }),
+  setPalette: (palette) => set({ palette }),
+  setBusyLabel: (busyLabel) => set({ busyLabel }),
   setTextEditId: (textEditId) => set({ textEditId }),
   setHistorySource: (historySource) => set({ historySource }),
   setQuickMask: (quickMask) => set({ quickMask }),

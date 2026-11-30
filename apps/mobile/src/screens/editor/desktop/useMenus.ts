@@ -16,7 +16,7 @@ import { ADJUST_DEFS, FILTER_DEFS, toAdjustParams } from '@/features/tools/Effec
 import type { AdjustKind, FilterKind } from '@/engine/adjust';
 import { usePhoneLayout } from '@/hooks/usePhoneLayout';
 import { useEditorUiStore } from '@/stores/editorUiStore';
-import { ALL_PANELS, DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
+import { ALL_PANELS, BUILTIN_WORKSPACES, DEFAULT_WORKSPACE, useWorkspaceStore } from '@/stores/workspaceStore';
 
 import { commandClose, commandInfo, commandOpenFile, commandSave, commandSaveAs, commandSaveCopy } from '@/features/files/fileCommands';
 import { chordFor, type CommandId } from '@/features/shortcuts/catalog';
@@ -476,6 +476,7 @@ export function useMenus(): MenuDef[] {
           checked: ws.workspaceName === DEFAULT_WORKSPACE,
           onPress: () => ws.applyWorkspace(DEFAULT_WORKSPACE),
         },
+        ...Object.keys(BUILTIN_WORKSPACES).map((name): MenuEntry => ({ type: 'item', label: name, checked: ws.workspaceName === name, onPress: () => ws.applyWorkspace(name) })),
         ...ws.savedWorkspaces.map(
           (w): MenuEntry => ({ type: 'item', label: w.name, checked: ws.workspaceName === w.name, onPress: () => ws.applyWorkspace(w.name) }),
         ),

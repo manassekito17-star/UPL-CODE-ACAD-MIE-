@@ -88,6 +88,7 @@ export function paintStroke(
     ...clipOf(doc),
     erase,
     lockTransparency: !erase && !!layer.locks.transparency,
+    blendMode: erase ? undefined : brush.mode,
   });
   return next === layer ? doc : replaceLayer(doc, next);
 }

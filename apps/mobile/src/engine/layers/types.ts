@@ -170,6 +170,10 @@ export interface TextLayer extends LayerBase {
   letterSpacing?: number;
   /** Texte vertical : une lettre par ligne. */
   vertical?: boolean;
+  /** Crénage de la police (paires de lettres) ; faux : désactivé. Absent : activé. */
+  kerning?: boolean;
+  /** Espace ajouté entre les mots, en pixels du document. */
+  wordSpacing?: number;
 }
 
 /** Polices embarquées (licence OFL) : Inter, Playfair Display, Roboto Mono, Pacifico. */

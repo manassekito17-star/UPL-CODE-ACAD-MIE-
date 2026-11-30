@@ -383,7 +383,7 @@ export function DocumentDialogs({ document }: { document: GraphicDocument }) {
           label="Nom"
           numeric={false}
           initial={`Réglages ${useWorkspaceStore.getState().toolPresets.length + 1}`}
-          hint="Garde la taille, la dureté, l’opacité des pinceaux, la tolérance et l’intensité (pour cette session)."
+          hint="Garde la taille, la dureté, l’opacité des pinceaux, la tolérance et l’intensité (gardés sur l’appareil)."
           onSubmit={(v) => {
             const name = v.trim();
             if (!name) return 'Donnez un nom.';

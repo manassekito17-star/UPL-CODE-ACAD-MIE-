@@ -84,7 +84,7 @@ const TEXT_ALIGN: Record<TextLayer['align'], TextAlign> = {
 
 /** Champs du texte utiles à la mise en page. */
 export type TextLayout = Pick<TextLayer, 'text' | 'fontSize' | 'color' | 'align' | 'bold' | 'width'> &
-  Partial<Pick<TextLayer, 'fontFamily' | 'italic' | 'underline' | 'lineHeight' | 'letterSpacing' | 'vertical'>>;
+  Partial<Pick<TextLayer, 'fontFamily' | 'italic' | 'underline' | 'lineHeight' | 'letterSpacing' | 'vertical' | 'kerning' | 'wordSpacing'>>;
 
 /** Texte vertical : une lettre par ligne (les retours à la ligne séparent les colonnes par une ligne vide). */
 export function verticalText(text: string): string {
@@ -106,6 +106,8 @@ export function layoutText(layer: TextLayout, fonts: SkTypefaceFontProvider | nu
       ...(layer.underline ? { decoration: TextDecoration.Underline, decorationColor: Skia.Color(layer.color), decorationThickness: 1 } : {}),
       ...(layer.lineHeight ? { heightMultiplier: layer.lineHeight } : {}),
       ...(layer.letterSpacing ? { letterSpacing: layer.letterSpacing } : {}),
+      ...(layer.wordSpacing ? { wordSpacing: layer.wordSpacing } : {}),
+      ...(layer.kerning === false ? { fontFeatures: [{ name: 'kern', value: 0 }] } : {}),
     })
     .addText(layer.vertical ? verticalText(layer.text) : layer.text)
     .pop()

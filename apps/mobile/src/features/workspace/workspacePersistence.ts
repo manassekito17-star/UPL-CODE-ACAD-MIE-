@@ -1,6 +1,6 @@
 import { getSettingsRepository } from '@/services/projects';
 import { layoutOf, normalizeLayout } from '@/stores/workspaceLayout';
-import { DEFAULT_WORKSPACE, WORKSPACE_NAME_MAX, useWorkspaceStore, type SavedWorkspace, type WorkspaceLayout } from '@/stores/workspaceStore';
+import { BUILTIN_WORKSPACES, DEFAULT_PAINT, DEFAULT_WORKSPACE, WORKSPACE_NAME_MAX, useWorkspaceStore, type PaintSettings, type SavedWorkspace, type WorkspaceLayout } from '@/stores/workspaceStore';
 
 /**
  * Espaces de travail conservés sur l'appareil (table des réglages) : la
@@ -18,6 +18,10 @@ export interface StoredWorkspaces {
   phoneInterface?: 'studio' | 'simple';
   live: WorkspaceLayout;
   saved: SavedWorkspace[];
+  /** Nuancier de l'utilisateur. */
+  palette?: string[];
+  /** Paramètres prédéfinis d'outils. */
+  toolPresets?: { name: string; paint: PaintSettings }[];
 }
 
 /** Lecture prudente : un espace mal formé est ignoré ; rien de lisible → null. */
@@ -43,12 +47,23 @@ export function parseStoredWorkspaces(json: string | null): StoredWorkspaces | n
     if (saved.some((s) => s.name === name)) continue;
     saved.push({ name, layout });
   }
-  const current = typeof o.current === 'string' && saved.some((s) => s.name === o.current) ? o.current : DEFAULT_WORKSPACE;
-  return { current, live, saved, phoneInterface: o.phoneInterface === 'simple' ? 'simple' : 'studio' };
+  const current = typeof o.current === 'string' && (saved.some((s) => s.name === o.current) || o.current in BUILTIN_WORKSPACES) ? o.current : DEFAULT_WORKSPACE;
+  const palette = (Array.isArray(o.palette) ? o.palette : []).filter((c): c is string => typeof c === 'string' && /^#[0-9A-F]{6}$/.test(c)).slice(0, 200);
+  const toolPresets: { name: string; paint: PaintSettings }[] = [];
+  for (const p of Array.isArray(o.toolPresets) ? o.toolPresets : []) {
+    if (typeof p !== 'object' || p === null) continue;
+    const { name, paint } = p as { name?: unknown; paint?: unknown };
+    if (typeof name !== 'string' || !name.trim() || name.length > 60 || typeof paint !== 'object' || paint === null) continue;
+    // Réglages incomplets (version précédente) : complétés par les valeurs par défaut.
+    const merged = { ...DEFAULT_PAINT } as Record<string, unknown>;
+    for (const [k, v] of Object.entries(paint)) if (k in DEFAULT_PAINT && typeof v === typeof (DEFAULT_PAINT as unknown as Record<string, unknown>)[k]) merged[k] = v;
+    toolPresets.push({ name, paint: merged as unknown as PaintSettings });
+  }
+  return { current, live, saved, phoneInterface: o.phoneInterface === 'simple' ? 'simple' : 'studio', palette, toolPresets };
 }
 
 export function serializeWorkspaces(s: StoredWorkspaces): string {
-  return JSON.stringify({ format: FORMAT, current: s.current, live: s.live, saved: s.saved, phoneInterface: s.phoneInterface ?? 'studio' });
+  return JSON.stringify({ format: FORMAT, current: s.current, live: s.live, saved: s.saved, phoneInterface: s.phoneInterface ?? 'studio', palette: s.palette ?? [], toolPresets: s.toolPresets ?? [] });
 }
 
 let loading: Promise<void> | null = null;
@@ -60,14 +75,28 @@ export function loadWorkspaces(): Promise<void> {
     try {
       const stored = parseStoredWorkspaces(await getSettingsRepository().get(KEY));
       if (stored)
-        useWorkspaceStore.setState({ ...stored.live, savedWorkspaces: stored.saved, workspaceName: stored.current, phoneInterface: stored.phoneInterface ?? 'studio' });
+        useWorkspaceStore.setState({
+          ...stored.live,
+          savedWorkspaces: stored.saved,
+          workspaceName: stored.current,
+          phoneInterface: stored.phoneInterface ?? 'studio',
+          palette: stored.palette ?? [],
+          toolPresets: stored.toolPresets ?? [],
+        });
     } catch {
       // Réglages illisibles : on garde la disposition par défaut.
     }
     let timer: ReturnType<typeof setTimeout> | null = null;
     let last = '';
     unsubscribe = useWorkspaceStore.subscribe((s) => {
-      const json = serializeWorkspaces({ current: s.workspaceName, live: layoutOf(s), saved: [...s.savedWorkspaces], phoneInterface: s.phoneInterface });
+      const json = serializeWorkspaces({
+        current: s.workspaceName,
+        live: layoutOf(s),
+        saved: [...s.savedWorkspaces],
+        phoneInterface: s.phoneInterface,
+        palette: [...s.palette],
+        toolPresets: [...s.toolPresets],
+      });
       if (json === last) return;
       last = json;
       if (timer) clearTimeout(timer);

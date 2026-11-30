@@ -75,6 +75,7 @@ export interface DocumentTools {
   feather: (radius: number) => string | null;
   saveSelection: (name: string) => string | null;
   loadSelection: (name: string) => void;
+  deleteSavedSelection: (name: string) => void;
   /** Pixels : couper, copier, coller, remplir, contour, pixelliser, fusionner, aplatir, plage de couleurs. */
   pixels: ReturnType<typeof pixelCommands>;
   /** Vectoriel et texte : convertir, masques vectoriels, déformations, plume. */
@@ -121,8 +122,13 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
       const result = mutate(documentId, operation, label);
       return result.ok ? null : result.message;
     };
+    // Contour progressif de la barre d'options : appliqué à la sélection obtenue.
     const select = (shape: string | null, label: string) =>
-      run((d) => setSelection(d, combineSelection(d.selection, shape, ws().selectionMode)), label);
+      run((d) => {
+        const next = setSelection(d, combineSelection(d.selection, shape, ws().selectionMode));
+        const feather = ws().paint.selectionFeather;
+        return feather > 0 && next.selection ? { ...next, selectionFeather: feather } : next;
+      }, label);
     const scale = () => controller?.current?.getScale() ?? 1;
     const pixelDeps = { documentId, run, select, resources, setNotice, doc };
     const vectorDeps = { run, select, resources, setNotice, doc, scale };
@@ -279,6 +285,9 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
           const others = (x.savedSelections ?? []).filter((s) => s.name !== name);
           return { ...x, savedSelections: [...others, { name, path: x.selection }] };
         }, 'Mémoriser la sélection');
+      },
+      deleteSavedSelection: (name) => {
+        run((x) => ({ ...x, savedSelections: (x.savedSelections ?? []).filter((s) => s.name !== name) }), 'Supprimer le canal alpha');
       },
       loadSelection: (name) => {
         const saved = doc()?.savedSelections?.find((s) => s.name === name);

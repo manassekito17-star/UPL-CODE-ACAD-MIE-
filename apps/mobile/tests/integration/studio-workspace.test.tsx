@@ -781,19 +781,19 @@ describe('espace studio : réarrangement des panneaux et espaces de travail', ()
     await fireEvent.press(menuItem('Nouvel espace de travail…'));
     await fireEvent.changeText(screen.getByTestId('prompt-input'), 'Essentiels');
     await fireEvent.press(within(screen.getByTestId('prompt-dialog')).getByRole('button', { name: 'Enregistrer' }));
-    expect(screen.getByText('« Essentiels » est l’espace fourni par l’application : choisissez un autre nom.')).toBeTruthy();
-    await fireEvent.changeText(screen.getByTestId('prompt-input'), 'Retouche');
+    expect(screen.getByText('« Essentiels » est un espace fourni par l’application : choisissez un autre nom.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('prompt-input'), 'Atelier');
     await fireEvent.press(within(screen.getByTestId('prompt-dialog')).getByRole('button', { name: 'Enregistrer' }));
     expect(screen.queryByTestId('prompt-dialog')).toBeNull();
 
     await openMenu('Fenêtre');
-    expect(menuItem('Retouche').props.accessibilityState?.checked).toBe(true);
+    expect(menuItem('Atelier').props.accessibilityState?.checked).toBe(true);
     await fireEvent.press(menuItem('Essentiels (par défaut)'));
     expect(screen.getByRole('tab', { name: 'Calques' })).toBeTruthy();
     expect(screen.queryByTestId('strip-layers')).toBeNull();
 
     await openMenu('Fenêtre');
-    await fireEvent.press(menuItem('Retouche'));
+    await fireEvent.press(menuItem('Atelier'));
     expect(screen.queryByRole('tab', { name: 'Calques' })).toBeNull();
     expect(screen.getByTestId('strip-layers')).toBeTruthy();
 
@@ -801,7 +801,7 @@ describe('espace studio : réarrangement des panneaux et espaces de travail', ()
     await fireEvent.press(screen.getByTestId('panel-menu-color'));
     await fireEvent.press(panelMenuItem('Descendre le groupe'));
     await openMenu('Fenêtre');
-    await fireEvent.press(menuItem('Réinitialiser Retouche'));
+    await fireEvent.press(menuItem('Réinitialiser Atelier'));
     expect(useWorkspaceStore.getState().groups.map((g) => g.id)).toEqual(['color', 'properties', 'layers']);
     expect(screen.getByTestId('strip-layers')).toBeTruthy();
 
@@ -817,12 +817,12 @@ describe('espace studio : réarrangement des panneaux et espaces de travail', ()
     await openStudio();
     await act(async () => {
       useWorkspaceStore.getState().movePanel('history', { group: 'color' });
-      useWorkspaceStore.getState().saveWorkspace('Retouche');
+      useWorkspaceStore.getState().saveWorkspace('Atelier');
       useWorkspaceStore.getState().moveGroup('layers', -1);
       jest.advanceTimersByTime(400);
     });
     const stored = JSON.parse((await getSettingsRepository().get('workspaces')) as string);
-    expect(stored).toMatchObject({ format: 1, current: 'Retouche', saved: [{ name: 'Retouche' }] });
+    expect(stored).toMatchObject({ format: 1, current: 'Atelier', saved: [{ name: 'Atelier' }] });
     expect(stored.live.groups.map((g: { id: string }) => g.id)).toEqual(['color', 'layers', 'properties']);
 
     // Nouveau lancement : magasin remis à zéro, puis relu depuis les réglages.
@@ -834,7 +834,7 @@ describe('espace studio : réarrangement des panneaux et espaces de travail', ()
     await act(async () => {
       await jest.requireActual('@/features/workspace/workspacePersistence').loadWorkspaces();
     });
-    expect(useWorkspaceStore.getState()).toMatchObject({ workspaceName: 'Retouche', savedWorkspaces: [{ name: 'Retouche' }] });
+    expect(useWorkspaceStore.getState()).toMatchObject({ workspaceName: 'Atelier', savedWorkspaces: [{ name: 'Atelier' }] });
     expect(useWorkspaceStore.getState().groups.map((g) => g.id)).toEqual(['color', 'layers', 'properties']);
     expect(tabsOf('color')).toEqual(['Couleur', 'Nuancier', 'Historique']);
   });

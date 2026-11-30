@@ -307,6 +307,8 @@ export interface LayerStylePatch {
   lineHeight?: number;
   letterSpacing?: number;
   vertical?: boolean;
+  kerning?: boolean;
+  wordSpacing?: number;
   /** Formes : remplissage visible ou non. */
   filled?: boolean;
   /** Formes : contour (épaisseur 0 = aucun contour). */
@@ -318,7 +320,7 @@ export interface LayerStylePatch {
 }
 
 const SHAPE_ONLY: readonly (keyof LayerStylePatch)[] = ['filled', 'stroke', 'cornerRadius', 'sides'];
-const TEXT_ONLY: readonly (keyof LayerStylePatch)[] = ['text', 'fontSize', 'align', 'bold', 'fontFamily', 'italic', 'underline', 'lineHeight', 'letterSpacing', 'vertical'];
+const TEXT_ONLY: readonly (keyof LayerStylePatch)[] = ['text', 'fontSize', 'align', 'bold', 'fontFamily', 'italic', 'underline', 'lineHeight', 'letterSpacing', 'vertical', 'kerning', 'wordSpacing'];
 
 /**
  * Modifie le style d'un calque (couleur, texte, taille, alignement, gras).
@@ -377,6 +379,7 @@ export function updateLayerStyle(doc: GraphicDocument, id: string, patch: LayerS
     if (patch.fontFamily !== undefined && !TEXT_FONTS.includes(patch.fontFamily)) throw new LayerError('Police inconnue.', 'invalid');
     if (patch.lineHeight !== undefined && !(patch.lineHeight >= 0.5 && patch.lineHeight <= 5)) throw new LayerError('Interlignage : entre 0,5 et 5 fois la taille.', 'invalid');
     if (patch.letterSpacing !== undefined && !(patch.letterSpacing >= -50 && patch.letterSpacing <= 500)) throw new LayerError('Approche : entre −50 et 500 px.', 'invalid');
+    if (patch.wordSpacing !== undefined && !(patch.wordSpacing >= -50 && patch.wordSpacing <= 500)) throw new LayerError('Espacement des mots : entre −50 et 500 px.', 'invalid');
     if (
       patch.fontSize !== undefined &&
       (!Number.isFinite(patch.fontSize) || patch.fontSize < MIN_FONT_SIZE || patch.fontSize > MAX_FONT_SIZE)
@@ -398,6 +401,8 @@ export function updateLayerStyle(doc: GraphicDocument, id: string, patch: LayerS
         ...(patch.lineHeight !== undefined ? { lineHeight: patch.lineHeight } : {}),
         ...(patch.letterSpacing !== undefined ? { letterSpacing: patch.letterSpacing } : {}),
         ...(patch.vertical !== undefined ? { vertical: patch.vertical } : {}),
+        ...(patch.kerning !== undefined ? { kerning: patch.kerning } : {}),
+        ...(patch.wordSpacing !== undefined ? { wordSpacing: patch.wordSpacing } : {}),
       }),
     );
   }

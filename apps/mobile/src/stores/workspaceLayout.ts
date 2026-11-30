@@ -72,6 +72,34 @@ export const DEFAULT_LAYOUT: WorkspaceLayout = {
   toolRailDouble: false,
 };
 
+function preset(groups: readonly (readonly PanelId[])[], strip: readonly PanelId[], extra: Partial<WorkspaceLayout> = {}): WorkspaceLayout {
+  const g = groups.map((panels, i) => ({ id: `group-${i + 1}`, panels }));
+  return {
+    groups: g,
+    strip,
+    activeTab: Object.fromEntries(g.map((x) => [x.id, x.panels[0] as PanelId])),
+    hiddenPanels: [],
+    collapsedGroups: [],
+    dockCollapsed: false,
+    toolRailDouble: false,
+    ...extra,
+  };
+}
+
+/**
+ * Espaces de travail fournis, chacun orienté vers un usage (panneaux mis en
+ * avant dans le dock, les autres dans la colonne d'icônes). Ils se modifient
+ * comme les autres ; « Réinitialiser » revient à leur disposition d'origine.
+ */
+export const BUILTIN_WORKSPACES: Readonly<Record<string, WorkspaceLayout>> = {
+  Photographie: preset([['navigator', 'history'], ['adjustments', 'properties'], ['layers', 'channels']], ['color', 'swatches', 'paths', 'character', 'paragraph']),
+  Peinture: preset([['color', 'swatches'], ['layers'], ['history', 'navigator']], ['properties', 'adjustments', 'channels', 'paths', 'character', 'paragraph'], { toolRailDouble: true }),
+  Illustration: preset([['color', 'swatches'], ['properties', 'paths'], ['layers']], ['adjustments', 'channels', 'history', 'navigator', 'character', 'paragraph']),
+  Typographie: preset([['character', 'paragraph'], ['properties', 'color'], ['layers']], ['swatches', 'adjustments', 'channels', 'paths', 'history', 'navigator']),
+  Retouche: preset([['history', 'navigator'], ['properties', 'adjustments'], ['layers', 'channels']], ['color', 'swatches', 'paths', 'character', 'paragraph']),
+  'Composition graphique': preset([['properties', 'character'], ['layers', 'paths'], ['color', 'swatches']], ['adjustments', 'channels', 'history', 'navigator', 'paragraph']),
+};
+
 /** Groupe du dock d'un panneau, ou null pour un panneau de la colonne d'icônes. */
 export function groupOf(layout: Pick<WorkspaceLayout, 'groups'>, panel: PanelId): PanelGroupId | null {
   return layout.groups.find((g) => g.panels.includes(panel))?.id ?? null;

@@ -160,3 +160,12 @@ describe('texte', () => {
     expect(b?.height).toBeGreaterThan(50);
   });
 });
+
+describe('caractère : crénage et espacement des mots', () => {
+  it('désactiver le crénage et espacer les mots changent la mise en page', () => {
+    const t = { ...layers.createTextLayer(newDoc(800, 200), 'k'), text: 'AVA WAVE', fontSize: 60, width: 790 };
+    const w = (p: Partial<import('@/engine/layers').TextLayer>) => renderer.layoutText({ ...t, ...p }, fonts)?.getLongestLine() as number;
+    expect(w({ kerning: false })).toBeGreaterThan(w({}) + 1); // AV / VA se rapprochent avec le crénage
+    expect(w({ wordSpacing: 40 })).toBeGreaterThan(w({}) + 30);
+  });
+});

@@ -1,8 +1,8 @@
 import { AlphaType, BlendMode, BlurStyle, ClipOp, ColorType, PaintStyle, PathOp, Skia, StrokeCap, StrokeJoin, type SkCanvas, type SkImage, type SkPath } from '@shopify/react-native-skia';
 
 import { DOCUMENT_LIMITS, type GraphicDocument } from '@/engine/documents';
-import { PIXEL_TILE_SIZE, layerMatrix, type Layer, type PixelLayer } from '@/engine/layers';
-import { NO_RESOURCES, drawDocument, type RenderResources } from '@/engine/renderer';
+import { PIXEL_TILE_SIZE, layerMatrix, type BlendMode as LayerBlendMode, type Layer, type PixelLayer } from '@/engine/layers';
+import { NO_RESOURCES, drawDocument, skiaBlendMode, type RenderResources } from '@/engine/renderer';
 
 /**
  * Moteur de pixels (phase 4). Un calque de pixels est découpé en tuiles de
@@ -110,6 +110,8 @@ export interface PaintOptions {
   erase?: boolean;
   /** Verrou de transparence : on ne peint que sur les pixels déjà opaques. */
   lockTransparency?: boolean;
+  /** Mode de fusion de la peinture (pinceau : Produit, Superposition…). */
+  blendMode?: LayerBlendMode;
 }
 
 /**
@@ -166,7 +168,15 @@ export function paintPixels(
     canvas.concat(toPixel);
     if (clip && !options.feather) canvas.clipPath(clip, ClipOp.Intersect, true);
     const composite = Skia.Paint();
-    composite.setBlendMode(options.erase ? BlendMode.DstOut : options.lockTransparency ? BlendMode.SrcATop : BlendMode.SrcOver);
+    composite.setBlendMode(
+      options.erase
+        ? BlendMode.DstOut
+        : options.lockTransparency
+          ? BlendMode.SrcATop
+          : options.blendMode && options.blendMode !== 'normal' && options.blendMode !== 'pass-through'
+            ? skiaBlendMode(options.blendMode)
+            : BlendMode.SrcOver,
+    );
     canvas.saveLayer(composite);
     draw(canvas);
     if (clip && options.feather) {
@@ -421,6 +431,8 @@ export interface BrushSettings {
   opacity: number;
   /** Crayon : bord net sans lissage. */
   aliased?: boolean;
+  /** Mode de fusion du coup avec les pixels du calque (Normal par défaut). */
+  mode?: LayerBlendMode;
 }
 
 /** Tracé du pinceau (un point seul donne un disque). */

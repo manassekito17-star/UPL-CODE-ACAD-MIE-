@@ -8,7 +8,7 @@ import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { ws, wsMetrics } from '@/theme';
 import { hexToHsv, hexToRgb, hsvToHex, type Hsv } from '@/utils/color';
 
-import { WText } from '@/components/workspace/ui';
+import { WIconButton, WNumberField, WText } from '@/components/workspace/ui';
 
 const HUES = ['#FF0000', '#FFFF00', '#00FF00', '#00FFFF', '#0000FF', '#FF00FF', '#FF0000'];
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -122,18 +122,83 @@ export function ColorPanel() {
       <WText dim style={styles.small}>
         T {l.h}°  S {l.s} %  L {l.l} %
       </WText>
+      <View style={styles.fields}>
+        {(
+          [
+            ['R', r, 255, (v: number) => rgbHex(v, g, b)],
+            ['V', g, 255, (v: number) => rgbHex(r, v, b)],
+            ['B', b, 255, (v: number) => rgbHex(r, g, v)],
+          ] as const
+        ).map(([label, value, max, make]) => (
+          <WNumberField key={label} label={label} value={value} width={56} onCommit={(v) => (v < 0 || v > max ? `0 à ${max}` : (setForeground(make(Math.round(v))), null))} testID={`color-${label}`} />
+        ))}
+      </View>
+      <View style={styles.fields}>
+        {(
+          [
+            ['T', l.h, 360, '°', (v: number) => hslHex(v, l.s, l.l)],
+            ['S', l.s, 100, '%', (v: number) => hslHex(l.h, v, l.l)],
+            ['L', l.l, 100, '%', (v: number) => hslHex(l.h, l.s, v)],
+          ] as const
+        ).map(([label, value, max, suffix, make]) => (
+          <WNumberField key={label} label={label} value={value} suffix={suffix} width={56} onCommit={(v) => (v < 0 || v > max ? `0 à ${max}` : (setForeground(make(v)), null))} testID={`color-${label}`} />
+        ))}
+      </View>
     </View>
   );
 }
 
+const hex2 = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0');
+function rgbHex(r: number, g: number, b: number): string {
+  return `#${hex2(r)}${hex2(g)}${hex2(b)}`.toUpperCase();
+}
+/** Teinte (°), saturation et luminosité (%) → « #RRVVBB ». */
+function hslHex(h: number, s: number, l: number): string {
+  const S = s / 100;
+  const L = l / 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = S * Math.min(L, 1 - L);
+  const f = (n: number) => L - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return rgbHex(f(0) * 255, f(8) * 255, f(4) * 255);
+}
+
 const EXTRA = ['#FFE7B0', '#F7B25B', '#C9645B', '#3B3A6B', '#141A2E', '#8B5E3C', '#2E7D32', '#B0BEC5', '#FFC1CC', '#00BCD4', '#9C27B0', '#795548'];
 
-/** Nuancier : toucher une couleur en fait la couleur de premier plan. */
+/**
+ * Nuancier : toucher une couleur en fait la couleur de premier plan. « Ma
+ * palette » : couleurs ajoutées par l'utilisateur, gardées sur l'appareil ;
+ * appui long sur l'une d'elles pour la retirer.
+ */
 export function SwatchesPanel() {
   const foreground = useWorkspaceStore((s) => s.foreground);
   const setForeground = useWorkspaceStore((s) => s.setForeground);
+  const palette = useWorkspaceStore((s) => s.palette);
+  const setPalette = useWorkspaceStore((s) => s.setPalette);
+  const fg = foreground.toUpperCase();
   return (
     <View style={styles.grid} testID="swatches-panel">
+      <View style={styles.paletteHead}>
+        <WText dim style={styles.flex}>
+          Ma palette ({palette.length})
+        </WText>
+        <WIconButton icon="plus" label="Ajouter la couleur de premier plan à ma palette" size={16} disabled={palette.includes(fg)} onPress={() => setPalette([...palette, fg])} testID="palette-add" />
+        <WIconButton icon="delete-outline" label="Vider ma palette" size={16} disabled={palette.length === 0} onPress={() => setPalette([])} />
+      </View>
+      {palette.map((c) => (
+        <Pressable
+          key={`p-${c}`}
+          accessibilityRole="button"
+          accessibilityLabel={`Ma palette : ${c}`}
+          accessibilityHint="Appui long : retirer de la palette"
+          onPress={() => setForeground(c)}
+          onLongPress={() => setPalette(palette.filter((x) => x !== c))}
+          style={[styles.swatch, { backgroundColor: c }, c === fg && styles.swatchOn]}
+          testID={`palette-${c}`}
+        />
+      ))}
+      <WText dim style={styles.note}>
+        Nuances fournies
+      </WText>
       {[...SWATCHES, ...EXTRA].map((c) => (
         <Pressable
           key={c}
@@ -144,9 +209,6 @@ export function SwatchesPanel() {
           style={[styles.swatch, { backgroundColor: c }, c === foreground && styles.swatchOn]}
         />
       ))}
-      <WText dim style={styles.note}>
-        Palettes enregistrées : prévu · M8
-      </WText>
     </View>
   );
 }
@@ -166,4 +228,7 @@ const styles = StyleSheet.create({
   swatch: { width: 28, height: 28, borderRadius: 3, borderWidth: 1, borderColor: ws.border },
   swatchOn: { borderWidth: 2, borderColor: ws.accent },
   note: { width: '100%', fontSize: wsMetrics.smallFontSize, marginTop: 4 },
+  paletteHead: { width: '100%', flexDirection: 'row', alignItems: 'center' },
+  flex: { flex: 1 },
+  fields: { flexDirection: 'row', gap: 6 },
 });
