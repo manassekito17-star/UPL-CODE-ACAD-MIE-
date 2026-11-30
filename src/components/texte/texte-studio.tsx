@@ -85,6 +85,15 @@ const SYNTAXES: Array<[string, string]> = [
 /** Horloge pour mesurer la durée d'une exécution (appelée seulement dans un gestionnaire d'événement). */
 const clock = () => performance.now();
 
+/**
+ * Une autre zone de saisie a pris le clavier entre-temps (palette « Aller à », recherche…) :
+ * l'éditeur ne le lui reprend pas, sinon les lettres tapées partiraient dans le code.
+ */
+function typingElsewhere(ed: MonacoEditor) {
+  const a = typeof document === "undefined" ? null : document.activeElement;
+  return Boolean(a && a !== document.body && (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) && !ed.getDomNode()?.contains(a));
+}
+
 export function TexteStudio() {
   const [ws, setWs] = useState<Workspace>(() => starterWorkspace());
   const [loaded, setLoaded] = useState(false);
@@ -120,6 +129,8 @@ export function TexteStudio() {
   }, []);
   const closed = useRef<string[]>([]);
   const editors = useRef(new Map<number, MonacoEditor>());
+  /** Placement du curseur en attente (après l'ouverture d'un onglet). */
+  const pendingPlace = useRef<number | undefined>(undefined);
   const monacoRef = useRef<Monaco | null>(null);
   const cmdRef = useRef<Map<string, Cmd>>(new Map());
   const findDecos = useRef(new Map<number, ReturnType<MonacoEditor["createDecorationsCollection"]>>());
@@ -180,6 +191,8 @@ export function TexteStudio() {
   };
   const openFile = (path: string, opts: { group?: number; preview?: boolean; line?: number; column?: number; endColumn?: number } = {}) => {
     const g = opts.group ?? ws.focused;
+    // Un déplacement encore en attente (ouverture précédente) ne doit pas passer après celui-ci.
+    window.clearTimeout(pendingPlace.current);
     setWs((w) => {
       const groups = w.groups.map((x, i) => {
         if (i !== g) return x;
@@ -193,15 +206,23 @@ export function TexteStudio() {
     setTransient(opts.preview && !ws.groups[g]?.tabs.includes(path) ? path : opts.preview ? transient : null);
     setSideMobile(false);
     if (opts.line) {
-      window.setTimeout(() => {
+      const place = () => {
         const ed = editors.current.get(g);
         if (!ed) return;
         const sel = { startLineNumber: opts.line!, startColumn: opts.column ?? 1, endLineNumber: opts.line!, endColumn: opts.endColumn ?? opts.column ?? 1 };
         ed.setSelection(sel);
         ed.revealLineInCenter(opts.line!);
-        ed.focus();
-      }, 60);
-    } else window.setTimeout(() => editors.current.get(g)?.focus(), 30);
+        if (!typingElsewhere(ed)) ed.focus();
+      };
+      // Fichier déjà affiché : tout de suite (un déplacement retardé pouvait arriver après une autre
+      // action et placer le curseur au mauvais endroit) ; sinon, après l'ouverture de l'onglet.
+      if (ws.groups[g]?.active === path && editors.current.get(g)) place();
+      else pendingPlace.current = window.setTimeout(place, 60);
+    } else
+      pendingPlace.current = window.setTimeout(() => {
+        const ed = editors.current.get(g);
+        if (ed && !typingElsewhere(ed)) ed.focus();
+      }, 30);
   };
   const reallyClose = (path: string, g = ws.focused) => {
     closed.current.push(path);
