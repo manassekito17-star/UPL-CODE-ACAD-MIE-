@@ -1,6 +1,6 @@
 import { getSettingsRepository } from '@/services/projects';
 import { layoutOf, normalizeLayout } from '@/stores/workspaceLayout';
-import { BUILTIN_WORKSPACES, DEFAULT_PAINT, DEFAULT_WORKSPACE, WORKSPACE_NAME_MAX, useWorkspaceStore, type PaintSettings, type SavedWorkspace, type WorkspaceLayout } from '@/stores/workspaceStore';
+import { BUILTIN_WORKSPACES, DEFAULT_PAINT, DEFAULT_WORKSPACE, WORKSPACE_NAME_MAX, useWorkspaceStore, type PaintSettings, type SavedWorkspace, type UserPalette, type WorkspaceLayout } from '@/stores/workspaceStore';
 
 /**
  * Espaces de travail conservés sur l'appareil (table des réglages) : la
@@ -18,8 +18,9 @@ export interface StoredWorkspaces {
   phoneInterface?: 'studio' | 'simple';
   live: WorkspaceLayout;
   saved: SavedWorkspace[];
-  /** Nuancier de l'utilisateur. */
-  palette?: string[];
+  /** Palettes de l'utilisateur et palette affichée. */
+  userPalettes?: UserPalette[];
+  activePalette?: string;
   /** Paramètres prédéfinis d'outils. */
   toolPresets?: { name: string; paint: PaintSettings }[];
 }
@@ -48,7 +49,17 @@ export function parseStoredWorkspaces(json: string | null): StoredWorkspaces | n
     saved.push({ name, layout });
   }
   const current = typeof o.current === 'string' && (saved.some((s) => s.name === o.current) || o.current in BUILTIN_WORKSPACES) ? o.current : DEFAULT_WORKSPACE;
-  const palette = (Array.isArray(o.palette) ? o.palette : []).filter((c): c is string => typeof c === 'string' && /^#[0-9A-F]{6}$/.test(c)).slice(0, 200);
+  const colorsOf = (list: unknown) => (Array.isArray(list) ? list : []).filter((c): c is string => typeof c === 'string' && /^#[0-9A-F]{6}$/.test(c)).slice(0, 500);
+  const userPalettes: UserPalette[] = [];
+  for (const p of Array.isArray(o.userPalettes) ? o.userPalettes : []) {
+    if (typeof p !== 'object' || p === null) continue;
+    const name = (p as { name?: unknown }).name;
+    if (typeof name !== 'string' || !name.trim() || name.length > 60 || userPalettes.some((u) => u.name === name)) continue;
+    userPalettes.push({ name, colors: colorsOf((p as { colors?: unknown }).colors) });
+  }
+  // Format précédent : une seule palette (« palette »).
+  if (userPalettes.length === 0) userPalettes.push({ name: 'Ma palette', colors: colorsOf(o.palette) });
+  const activePalette = typeof o.activePalette === 'string' && o.activePalette.length <= 60 ? o.activePalette : 'Essentiels';
   const toolPresets: { name: string; paint: PaintSettings }[] = [];
   for (const p of Array.isArray(o.toolPresets) ? o.toolPresets : []) {
     if (typeof p !== 'object' || p === null) continue;
@@ -59,11 +70,11 @@ export function parseStoredWorkspaces(json: string | null): StoredWorkspaces | n
     for (const [k, v] of Object.entries(paint)) if (k in DEFAULT_PAINT && typeof v === typeof (DEFAULT_PAINT as unknown as Record<string, unknown>)[k]) merged[k] = v;
     toolPresets.push({ name, paint: merged as unknown as PaintSettings });
   }
-  return { current, live, saved, phoneInterface: o.phoneInterface === 'simple' ? 'simple' : 'studio', palette, toolPresets };
+  return { current, live, saved, phoneInterface: o.phoneInterface === 'simple' ? 'simple' : 'studio', userPalettes, activePalette, toolPresets };
 }
 
 export function serializeWorkspaces(s: StoredWorkspaces): string {
-  return JSON.stringify({ format: FORMAT, current: s.current, live: s.live, saved: s.saved, phoneInterface: s.phoneInterface ?? 'studio', palette: s.palette ?? [], toolPresets: s.toolPresets ?? [] });
+  return JSON.stringify({ format: FORMAT, current: s.current, live: s.live, saved: s.saved, phoneInterface: s.phoneInterface ?? 'studio', userPalettes: s.userPalettes ?? [], activePalette: s.activePalette ?? 'Essentiels', toolPresets: s.toolPresets ?? [] });
 }
 
 let loading: Promise<void> | null = null;
@@ -80,7 +91,8 @@ export function loadWorkspaces(): Promise<void> {
           savedWorkspaces: stored.saved,
           workspaceName: stored.current,
           phoneInterface: stored.phoneInterface ?? 'studio',
-          palette: stored.palette ?? [],
+          userPalettes: stored.userPalettes ?? [],
+          activePalette: stored.activePalette ?? 'Essentiels',
           toolPresets: stored.toolPresets ?? [],
         });
     } catch {
@@ -94,7 +106,8 @@ export function loadWorkspaces(): Promise<void> {
         live: layoutOf(s),
         saved: [...s.savedWorkspaces],
         phoneInterface: s.phoneInterface,
-        palette: [...s.palette],
+        userPalettes: [...s.userPalettes],
+        activePalette: s.activePalette,
         toolPresets: [...s.toolPresets],
       });
       if (json === last) return;

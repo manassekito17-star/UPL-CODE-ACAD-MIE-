@@ -74,6 +74,8 @@ const server = http.createServer((req, res) => {
     await page.getByTestId('color-B').fill('90'); await page.getByTestId('color-B').press('Enter'); await page.waitForTimeout(300);
     const hex = await page.getByTestId('color-hex').inputValue(); if (hex !== '#0AC85A') throw new Error('hex ' + hex);
     await showTab('Nuancier', 'swatches-panel');
+    await page.getByTestId('palette-select').click(); await page.waitForTimeout(250);
+    await page.getByTestId('select-dropdown').getByRole('menuitem', { name: /^Ma palette/ }).click(); await page.waitForTimeout(300);
     await page.getByTestId('palette-add').click(); await page.waitForTimeout(800);
     await page.reload(); await page.waitForTimeout(3000);
     await page.getByRole('button', { name: /Lot 1/ }).first().click(); await page.waitForTimeout(2500);

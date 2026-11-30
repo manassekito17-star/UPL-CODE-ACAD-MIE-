@@ -4,6 +4,7 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { AppText, DialogFrame, Icon, SegmentedControl, TextField } from '@/components/ui';
 import type { GraphicDocument } from '@/engine/documents';
 import type { Anchor } from '@/engine/transform';
+import { BUILTIN_PALETTES } from '@/features/color/palettes';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore, type DocumentDialog } from '@/stores/workspaceStore';
 import { colors, spacing } from '@/theme';
@@ -376,6 +377,28 @@ export function DocumentDialogs({ document }: { document: GraphicDocument }) {
       {modal('grow', <GrowBody document={document} contract={false} onClose={close} />)}
       {modal('contract', <GrowBody document={document} contract onClose={close} />)}
       {modal('fill', <FillBody document={document} onClose={close} />)}
+      {modal(
+        'newPalette',
+        <SingleFieldBody
+          title="Nouvelle palette"
+          label="Nom"
+          numeric={false}
+          initial={`Palette ${useWorkspaceStore.getState().userPalettes.length + 1}`}
+          hint="Palette vide, gardée sur l’appareil ; « + » du nuancier y ajoute la couleur de premier plan."
+          onSubmit={(v) => {
+            const name = v.trim();
+            const st = useWorkspaceStore.getState();
+            if (!name) return 'Donnez un nom.';
+            if (name.length > 60) return '60 caractères au plus.';
+            if (st.userPalettes.some((p) => p.name === name) || BUILTIN_PALETTES.some((p) => p.name === name)) return 'Une palette porte déjà ce nom.';
+            st.setUserPalettes([...st.userPalettes, { name, colors: [] }]);
+            st.setActivePalette(name);
+            return null;
+          }}
+          onClose={close}
+          testID="new-palette-dialog"
+        />,
+      )}
       {modal(
         'toolPreset',
         <SingleFieldBody

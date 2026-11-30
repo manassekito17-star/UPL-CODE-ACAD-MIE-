@@ -82,7 +82,15 @@ describe('disposition : relecture', () => {
   it('espaces enregistrés : lecture prudente', () => {
     const live = movePanel(DEFAULT_LAYOUT, 'color', { strip: true });
     const json = serializeWorkspaces({ current: 'Atelier', live, saved: [{ name: 'Atelier', layout: live }] });
-    expect(parseStoredWorkspaces(json)).toEqual({ current: 'Atelier', live, saved: [{ name: 'Atelier', layout: live }], phoneInterface: 'studio', palette: [], toolPresets: [] });
+    expect(parseStoredWorkspaces(json)).toEqual({
+      current: 'Atelier',
+      live,
+      saved: [{ name: 'Atelier', layout: live }],
+      phoneInterface: 'studio',
+      userPalettes: [{ name: 'Ma palette', colors: [] }],
+      activePalette: 'Essentiels',
+      toolPresets: [],
+    });
     const data = JSON.parse(json);
     data.saved.push({ name: DEFAULT_WORKSPACE, layout: live }, { name: 'Atelier', layout: live }, { name: '', layout: live }, { name: 'Sans disposition' });
     data.current = 'Inconnu';
@@ -103,12 +111,27 @@ describe('espaces fournis, nuancier, paramètres prédéfinis', () => {
     expect(st().saveWorkspace('peinture')).toMatch(/espace fourni/);
   });
 
-  it('palette et paramètres prédéfinis relus ; couleurs invalides écartées', () => {
+  it('palettes et paramètres prédéfinis relus ; couleurs invalides écartées ; ancienne palette reprise', () => {
     const live = normalizeLayout(JSON.parse(JSON.stringify(DEFAULT_LAYOUT))) as NonNullable<ReturnType<typeof normalizeLayout>>;
-    const json = serializeWorkspaces({ current: 'Peinture', live, saved: [], palette: ['#112233'], toolPresets: [{ name: 'Fin', paint: { ...DEFAULT_PAINT, brushSize: 3 } }] });
+    const json = serializeWorkspaces({
+      current: 'Peinture',
+      live,
+      saved: [],
+      userPalettes: [{ name: 'Logo', colors: ['#112233'] }],
+      activePalette: 'Logo',
+      toolPresets: [{ name: 'Fin', paint: { ...DEFAULT_PAINT, brushSize: 3 } }],
+    });
     const data = JSON.parse(json);
-    data.palette.push('rouge');
-    expect(parseStoredWorkspaces(JSON.stringify(data))).toMatchObject({ current: 'Peinture', palette: ['#112233'], toolPresets: [{ name: 'Fin', paint: { brushSize: 3 } }] });
+    data.userPalettes[0].colors.push('rouge');
+    expect(parseStoredWorkspaces(JSON.stringify(data))).toMatchObject({
+      current: 'Peinture',
+      userPalettes: [{ name: 'Logo', colors: ['#112233'] }],
+      activePalette: 'Logo',
+      toolPresets: [{ name: 'Fin', paint: { brushSize: 3 } }],
+    });
+    // Format du lot 1 : une seule palette « palette » → « Ma palette ».
+    const old = { ...data, userPalettes: undefined, palette: ['#ABCDEF'] };
+    expect(parseStoredWorkspaces(JSON.stringify(old))?.userPalettes).toEqual([{ name: 'Ma palette', colors: ['#ABCDEF'] }]);
   });
 });
 

@@ -474,3 +474,73 @@ export function brushBounds(points: readonly { x: number; y: number }[], size: n
   const y = Math.min(...ys) - m;
   return { x, y, width: Math.max(...xs) + m - x, height: Math.max(...ys) + m - y };
 }
+
+/**
+ * Couleurs dominantes d'une image (palette depuis l'image) : regroupement
+ * k-moyennes sur un échantillon des pixels visibles, initialisé de façon
+ * déterministe (couleurs les plus éloignées). Triées de la plus présente à la
+ * moins présente. Les pixels transparents sont ignorés.
+ */
+export function dominantColors(raster: Raster, k = 8, samples = 6000): string[] {
+  const { data, width, height } = raster;
+  const total = width * height;
+  const step = Math.max(1, Math.floor(total / samples));
+  const pts: number[][] = [];
+  for (let p = 0; p < total; p += step) {
+    const i = p * 4;
+    if ((data[i + 3] ?? 0) < 128) continue;
+    pts.push([data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0]);
+  }
+  if (pts.length === 0) return [];
+  const d2 = (a: number[], b: number[]) => (a[0]! - b[0]!) ** 2 + (a[1]! - b[1]!) ** 2 + (a[2]! - b[2]!) ** 2;
+  // Initialisation : le premier point, puis à chaque fois le plus éloigné des centres choisis.
+  const centers: number[][] = [pts[0] as number[]];
+  while (centers.length < k) {
+    let best = -1;
+    let far = 0;
+    pts.forEach((p, i) => {
+      const d = Math.min(...centers.map((c) => d2(p, c)));
+      if (d > far) {
+        far = d;
+        best = i;
+      }
+    });
+    if (best < 0 || far < 1) break;
+    centers.push([...(pts[best] as number[])]);
+  }
+  const assign = new Int32Array(pts.length);
+  for (let iter = 0; iter < 12; iter += 1) {
+    pts.forEach((p, i) => {
+      let bi = 0;
+      let bd = Infinity;
+      centers.forEach((c, j) => {
+        const d = d2(p, c);
+        if (d < bd) {
+          bd = d;
+          bi = j;
+        }
+      });
+      assign[i] = bi;
+    });
+    const sums = centers.map(() => [0, 0, 0, 0]);
+    pts.forEach((p, i) => {
+      const s = sums[assign[i]!] as number[];
+      s[0]! += p[0]!;
+      s[1]! += p[1]!;
+      s[2]! += p[2]!;
+      s[3]! += 1;
+    });
+    sums.forEach((s, j) => {
+      if (s[3]! > 0) centers[j] = [s[0]! / s[3]!, s[1]! / s[3]!, s[2]! / s[3]!];
+    });
+  }
+  const counts = centers.map(() => 0);
+  for (const a of assign) counts[a]! += 1;
+  const hex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
+  return centers
+    .map((c, j) => ({ c, n: counts[j] ?? 0 }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .map(({ c }) => `#${hex(c[0]!)}${hex(c[1]!)}${hex(c[2]!)}`.toUpperCase())
+    .filter((c, i, all) => all.indexOf(c) === i);
+}

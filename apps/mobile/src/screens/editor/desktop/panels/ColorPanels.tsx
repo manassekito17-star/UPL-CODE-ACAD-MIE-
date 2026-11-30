@@ -2,13 +2,17 @@ import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
-import { SWATCHES } from '@/components/ui';
 import { normalizeHexColor } from '@/engine/layers';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { ws, wsMetrics } from '@/theme';
 import { hexToHsv, hexToRgb, hsvToHex, type Hsv } from '@/utils/color';
 
-import { WIconButton, WNumberField, WText } from '@/components/workspace/ui';
+import { WIconButton, WNumberField, WSelect, WText, type MenuEntry } from '@/components/workspace/ui';
+import { dominantColors, rasterize } from '@/engine/pixels';
+import { BUILTIN_PALETTES } from '@/features/color/palettes';
+import { currentResources } from '@/features/rendering/tileCache';
+import { useEditorUiStore } from '@/stores/editorUiStore';
+import { useWorkspace } from '../WorkspaceContext';
 
 const HUES = ['#FF0000', '#FFFF00', '#00FF00', '#00FFFF', '#0000FF', '#FF00FF', '#FF0000'];
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -162,53 +166,101 @@ function hslHex(h: number, s: number, l: number): string {
   return rgbHex(f(0) * 255, f(8) * 255, f(4) * 255);
 }
 
-const EXTRA = ['#FFE7B0', '#F7B25B', '#C9645B', '#3B3A6B', '#141A2E', '#8B5E3C', '#2E7D32', '#B0BEC5', '#FFC1CC', '#00BCD4', '#9C27B0', '#795548'];
-
 /**
- * Nuancier : toucher une couleur en fait la couleur de premier plan. « Ma
- * palette » : couleurs ajoutées par l'utilisateur, gardées sur l'appareil ;
- * appui long sur l'une d'elles pour la retirer.
+ * Nuancier : palettes fournies et palettes de l'utilisateur (gardées sur
+ * l'appareil). Toucher une couleur en fait la couleur de premier plan ; dans
+ * une palette personnelle, « + » ajoute la couleur de premier plan et un
+ * appui long retire une couleur. « Palette depuis l'image » relève les
+ * couleurs dominantes du document.
  */
 export function SwatchesPanel() {
+  const { document } = useWorkspace();
   const foreground = useWorkspaceStore((s) => s.foreground);
   const setForeground = useWorkspaceStore((s) => s.setForeground);
-  const palette = useWorkspaceStore((s) => s.palette);
-  const setPalette = useWorkspaceStore((s) => s.setPalette);
+  const userPalettes = useWorkspaceStore((s) => s.userPalettes);
+  const setUserPalettes = useWorkspaceStore((s) => s.setUserPalettes);
+  const active = useWorkspaceStore((s) => s.activePalette);
+  const setActive = useWorkspaceStore((s) => s.setActivePalette);
+  const setDialog = useWorkspaceStore((s) => s.setDocumentDialog);
+  const setNotice = useEditorUiStore((s) => s.setNotice);
   const fg = foreground.toUpperCase();
+  const own = userPalettes.find((p) => p.name === active);
+  const builtin = BUILTIN_PALETTES.find((p) => p.name === active);
+  const palette = own ?? builtin ?? BUILTIN_PALETTES[0]!;
+  const setColors = (colors: readonly string[]) => setUserPalettes(userPalettes.map((p) => (p.name === palette.name ? { ...p, colors } : p)));
+  const uniqueName = (base: string) => {
+    let n = 1;
+    let name = base;
+    while (userPalettes.some((p) => p.name === name) || BUILTIN_PALETTES.some((p) => p.name === name)) name = `${base} ${++n}`;
+    return name;
+  };
+  const fromImage = () => {
+    try {
+      const colors = dominantColors(rasterize(document, 'all', currentResources()), 10);
+      if (colors.length === 0) {
+        setNotice('L’image est vide : rien à relever.');
+        return;
+      }
+      const name = uniqueName(`Image – ${document.name}`.slice(0, 50));
+      setUserPalettes([...userPalettes, { name, colors }]);
+      setActive(name);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const entries: MenuEntry[] = [
+    { type: 'header', label: 'Palettes fournies' },
+    ...BUILTIN_PALETTES.map((p): MenuEntry => ({ type: 'item', label: p.name, checked: p.name === palette.name, onPress: () => setActive(p.name) })),
+    { type: 'header', label: 'Mes palettes' },
+    ...userPalettes.map((p): MenuEntry => ({ type: 'item', label: `${p.name} (${p.colors.length})`, checked: p.name === palette.name, onPress: () => setActive(p.name) })),
+    { type: 'separator' },
+    { type: 'item', label: 'Nouvelle palette…', onPress: () => setDialog('newPalette') },
+    { type: 'item', label: 'Palette depuis l’image', onPress: fromImage },
+    {
+      type: 'item',
+      label: own ? 'Dupliquer cette palette' : 'Copier dans mes palettes (modifiable)',
+      onPress: () => {
+        const name = uniqueName(own ? `${palette.name} copie` : palette.name);
+        setUserPalettes([...userPalettes, { name, colors: [...palette.colors] }]);
+        setActive(name);
+      },
+    },
+    {
+      type: 'item',
+      label: 'Supprimer cette palette',
+      disabled: !own,
+      onPress: () => {
+        setUserPalettes(userPalettes.filter((p) => p.name !== palette.name));
+        setActive(BUILTIN_PALETTES[0]!.name);
+      },
+    },
+  ];
   return (
     <View style={styles.grid} testID="swatches-panel">
       <View style={styles.paletteHead}>
-        <WText dim style={styles.flex}>
-          Ma palette ({palette.length})
-        </WText>
-        <WIconButton icon="plus" label="Ajouter la couleur de premier plan à ma palette" size={16} disabled={palette.includes(fg)} onPress={() => setPalette([...palette, fg])} testID="palette-add" />
-        <WIconButton icon="delete-outline" label="Vider ma palette" size={16} disabled={palette.length === 0} onPress={() => setPalette([])} />
+        <WSelect label="Palette" value={palette.name} width={190} entries={entries} testID="palette-select" />
+        {own ? (
+          <WIconButton icon="plus" label={`Ajouter la couleur de premier plan à ${own.name}`} size={16} disabled={own.colors.includes(fg)} onPress={() => setColors([...own.colors, fg])} testID="palette-add" />
+        ) : null}
       </View>
-      {palette.map((c) => (
+      {palette.colors.map((c, i) => (
         <Pressable
-          key={`p-${c}`}
+          key={`${c}-${i}`}
           accessibilityRole="button"
-          accessibilityLabel={`Ma palette : ${c}`}
-          accessibilityHint="Appui long : retirer de la palette"
+          accessibilityLabel={`${palette.name} : ${c}`}
+          accessibilityHint={own ? 'Appui long : retirer de la palette' : undefined}
+          accessibilityState={{ selected: c === fg }}
           onPress={() => setForeground(c)}
-          onLongPress={() => setPalette(palette.filter((x) => x !== c))}
+          onLongPress={own ? () => setColors(own.colors.filter((x) => x !== c)) : undefined}
           style={[styles.swatch, { backgroundColor: c }, c === fg && styles.swatchOn]}
           testID={`palette-${c}`}
         />
       ))}
-      <WText dim style={styles.note}>
-        Nuances fournies
-      </WText>
-      {[...SWATCHES, ...EXTRA].map((c) => (
-        <Pressable
-          key={c}
-          accessibilityRole="button"
-          accessibilityLabel={`Nuance ${c}`}
-          accessibilityState={{ selected: c === foreground }}
-          onPress={() => setForeground(c)}
-          style={[styles.swatch, { backgroundColor: c }, c === foreground && styles.swatchOn]}
-        />
-      ))}
+      {own && own.colors.length === 0 ? (
+        <WText dim style={styles.note}>
+          Palette vide : « + » ajoute la couleur de premier plan.
+        </WText>
+      ) : null}
     </View>
   );
 }

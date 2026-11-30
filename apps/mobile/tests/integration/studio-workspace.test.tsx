@@ -493,12 +493,27 @@ describe('espace studio : dock', () => {
     expect(hex.props.value).toBe('#3685FF');
   });
 
-  it('Nuancier : toucher une nuance la choisit', async () => {
+  it('Nuancier : choisir une palette et une nuance ; créer une palette, y ajouter et retirer une couleur', async () => {
     await openStudio();
     await fireEvent.press(screen.getByRole('tab', { name: 'Nuancier' }));
-    await fireEvent.press(button('Nuance #F7B25B'));
+    await fireEvent.press(button('Essentiels : #F7B25B'));
     expect(useWorkspaceStore.getState().foreground).toBe('#F7B25B');
-    expect(button('Nuance #F7B25B')).toBeSelected();
+    expect(button('Essentiels : #F7B25B')).toBeSelected();
+
+    await fireEvent.press(screen.getByTestId('palette-select'));
+    await fireEvent.press(within(screen.getByTestId('select-dropdown')).getByRole('menuitem', { name: 'Océan' }));
+    await fireEvent.press(button('Océan : #0077B6'));
+    expect(useWorkspaceStore.getState().foreground).toBe('#0077B6');
+
+    await fireEvent.press(screen.getByTestId('palette-select'));
+    await fireEvent.press(within(screen.getByTestId('select-dropdown')).getByRole('menuitem', { name: 'Nouvelle palette…' }));
+    await fireEvent.changeText(screen.getByTestId('new-palette-dialog-value'), 'Logo client');
+    await fireEvent.press(within(screen.getByTestId('new-palette-dialog')).getByRole('button', { name: 'OK' }));
+    expect(useWorkspaceStore.getState().activePalette).toBe('Logo client');
+    await fireEvent.press(screen.getByTestId('palette-add'));
+    expect(useWorkspaceStore.getState().userPalettes.find((p) => p.name === 'Logo client')?.colors).toEqual(['#0077B6']);
+    await fireEvent(button('Logo client : #0077B6'), 'longPress');
+    expect(useWorkspaceStore.getState().userPalettes.find((p) => p.name === 'Logo client')?.colors).toEqual([]);
   });
 
   it('Calques : liste, visibilité, verrou, opacité, filtre, renommage et suppression', async () => {

@@ -41,7 +41,7 @@ export {
 } from './workspaceLayout';
 
 /** Espace de travail fourni par l'application (disposition par défaut). */
-export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract' | 'feather' | 'colorRange' | 'fill' | 'stroke' | 'saveSelection' | 'textMask' | 'skew' | 'perspective' | 'distort' | 'adjust' | 'filter' | 'layerStyle' | 'toolPreset';
+export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract' | 'feather' | 'colorRange' | 'fill' | 'stroke' | 'saveSelection' | 'textMask' | 'skew' | 'perspective' | 'distort' | 'adjust' | 'filter' | 'layerStyle' | 'toolPreset' | 'newPalette';
 
 export interface PaintSettings {
   brushSize: number;
@@ -85,6 +85,11 @@ export const DEFAULT_PAINT: PaintSettings = {
   brushMode: 'normal',
   selectionFeather: 0,
 };
+
+export interface UserPalette {
+  name: string;
+  colors: readonly string[];
+}
 
 export const DEFAULT_WORKSPACE = 'Essentiels';
 export const WORKSPACE_NAME_MAX = 40;
@@ -229,9 +234,12 @@ export interface WorkspaceState extends WorkspaceLayout {
   /** Traitement lourd en cours (réglage, filtre, fusion…) : libellé affiché, ou null. */
   busyLabel: string | null;
   setBusyLabel: (label: string | null) => void;
-  /** Nuancier : couleurs ajoutées par l'utilisateur (conservées sur l'appareil). */
-  palette: readonly string[];
-  setPalette: (colors: readonly string[]) => void;
+  /** Palettes de l'utilisateur (conservées sur l'appareil). */
+  userPalettes: readonly UserPalette[];
+  setUserPalettes: (palettes: readonly UserPalette[]) => void;
+  /** Palette affichée dans le nuancier (fournie ou de l'utilisateur). */
+  activePalette: string;
+  setActivePalette: (name: string) => void;
   /** Familles d'outils masquées dans la barre. */
   hiddenFamilies: readonly string[];
   toggleFamilyHidden: (id: string) => void;
@@ -305,7 +313,8 @@ const initialState = {
   adjustKind: null as string | null,
   studioDialog: null as 'search' | 'guide' | 'toolbar' | null,
   hiddenFamilies: [] as readonly string[],
-  palette: [] as readonly string[],
+  userPalettes: [{ name: 'Ma palette', colors: [] }] as readonly UserPalette[],
+  activePalette: 'Essentiels',
   busyLabel: null as string | null,
   textEditId: null as string | null,
   historySource: null as GraphicDocument | null,
@@ -441,7 +450,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   setAdjustKind: (adjustKind) => set({ adjustKind }),
   setStudioDialog: (studioDialog) => set({ studioDialog }),
   setColorSamplers: (colorSamplers) => set({ colorSamplers }),
-  setPalette: (palette) => set({ palette }),
+  setUserPalettes: (userPalettes) => set({ userPalettes }),
+  setActivePalette: (activePalette) => set({ activePalette }),
   setBusyLabel: (busyLabel) => set({ busyLabel }),
   setTextEditId: (textEditId) => set({ textEditId }),
   setHistorySource: (historySource) => set({ historySource }),

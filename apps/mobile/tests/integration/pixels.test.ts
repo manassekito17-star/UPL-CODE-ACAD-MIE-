@@ -242,3 +242,22 @@ describe('mode de fusion du pinceau', () => {
     expect(c[1]).toBe(0);
   });
 });
+
+describe('palette depuis l’image', () => {
+  it('relève les couleurs dominantes, de la plus présente à la moins présente', () => {
+    const m = memorySink();
+    let doc = setup(100, 100);
+    // 70 % rouge, 30 % bleu ; le reste transparent est ignoré.
+    const painted = px.paintPixels(pixelLayer(doc), m.store, m.sink, 'all', (c) => {
+      ops.drawFill(c, '#FF0000', { width: 70, height: 100 });
+      c.save();
+      c.translate(70, 0);
+      ops.drawFill(c, '#0000FF', { width: 30, height: 100 });
+      c.restore();
+    });
+    doc = { ...doc, layers: doc.layers.map((l) => (l.id === 'p' ? painted : l)) };
+    const colors = px.dominantColors(px.rasterize(doc, 'all', m.resources()), 4);
+    expect(colors[0]).toBe('#FF0000');
+    expect(colors).toContain('#0000FF');
+  });
+});

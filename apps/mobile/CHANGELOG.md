@@ -5,6 +5,13 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Palettes de couleurs
+
+- **Nuancier à palettes** : 10 palettes fournies (Essentiels, Niveaux de gris, Couleurs primaires, Pastels, Néon, Terre et nature, Tons chair, Océan, Automne, Couleurs web sûres) et **palettes personnelles** : créer (Nouvelle palette…), ajouter la couleur de premier plan (« + »), retirer une couleur (appui long), dupliquer, copier une palette fournie pour la modifier, supprimer.
+- **Palette depuis l'image** : relève jusqu'à 10 couleurs dominantes du document (regroupement k-moyennes sur un échantillon de pixels).
+- Palettes et palette affichée gardées sur l'appareil ; l'ancienne « Ma palette » est reprise automatiquement.
+- Tests : 476 ; parcours navigateur `e2e/parcours-palettes.js` (palette fournie, palette depuis l'image, palette personnelle conservée au rechargement).
+
 ### Studio professionnel — lot 1 (voir docs/STUDIO_PRO.md)
 
 - Audit, maquette, composants, architecture, plan par lots et risques : `docs/STUDIO_PRO.md`.
