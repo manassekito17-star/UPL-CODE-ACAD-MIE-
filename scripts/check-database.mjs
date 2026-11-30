@@ -242,4 +242,17 @@ check("Accès rapide : ne modifie pas le profil d'un autre", (await as(Q, "updat
 denied = false; try { await as(Q, "update public.profiles set id = $1 where id = $2", [B, Q]); } catch { denied = true; }
 check("Accès rapide : ne peut pas prendre l'identifiant interne d'un autre", denied || (await db.query("select count(*)::int n from public.profiles where id = $1", [Q])).rows[0].n === 1);
 check("Accès rapide : ne lit pas les profils des autres", (await as(Q, "select id from public.profiles")).rows.every((r) => r.id === Q));
+// --- Université (établissement) ---
+const QU = "a7a7a7a7-0000-4000-8000-00000000a003";
+await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, null, $2)`, [QU, { first_name: "Jean", last_name: "Ilunga", position: "etudiant", sex: "masculin", faculty: "Droit", university: "Université de Lubumbashi (UNILU)" }]);
+check("Université : enregistrée à l'inscription", (await db.query("select university from public.profiles where id = $1", [QU])).rows[0].university === "Université de Lubumbashi (UNILU)");
+const QG = "a7a7a7a7-0000-4000-8000-00000000a004";
+await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'g@exemple.cd', $2)`, [QG, { full_name: "Compte Google", university: "<b>X</b>" }]);
+check("Université : balises retirées ; compte Google sans université à demander ensuite", (await db.query("select university from public.profiles where id = $1", [QG])).rows[0].university === "bX/b");
+check("Université : l'inscrit la modifie sur son propre profil", (await as(QU, "update public.profiles set university = 'Université Nouveaux Horizons (UNH)' where id = $1 returning id", [QU])).rows.length === 1);
+// Comptes sans université (créés avant la question) : la migration, relancée sans risque, les rattache à l'UPL.
+await db.query("update public.profiles set university = null where id = $1", [A]);
+await db.exec(readFileSync(new URL("../supabase/migrations/20261201000001_universite.sql", import.meta.url), "utf8"));
+check("Université : comptes antérieurs rattachés à l'UPL (migration relançable)", (await db.query("select university from public.profiles where id = $1", [A])).rows[0].university === "Université Protestante de Lubumbashi (UPL)");
+check("Université : une université déjà choisie n'est pas écrasée", (await db.query("select university from public.profiles where id = $1", [QU])).rows[0].university === "Université Nouveaux Horizons (UNH)");
 await as(ADM, "update public.profiles set status = 'actif', suspended_until = null where id = $1", [B]);

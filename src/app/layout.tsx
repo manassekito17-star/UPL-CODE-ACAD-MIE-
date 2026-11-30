@@ -4,6 +4,8 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { AnnouncementPopup } from "@/components/annonces/announcement-popup";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
+import { UniversityPrompt } from "@/components/auth/university-prompt";
+import { needsUniversity } from "@/lib/university-check";
 import { NavProgress } from "@/components/layout/nav-progress";
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth";
@@ -36,6 +38,7 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
+  const askUniversity = user ? await needsUniversity(user.id) : false;
   return (
     <html lang="fr" className={`${inter.variable} ${jetbrains.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
@@ -52,6 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </main>
         <SiteFooter />
         <AnnouncementPopup />
+        {askUniversity && <UniversityPrompt />}
       </body>
     </html>
   );

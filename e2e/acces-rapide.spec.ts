@@ -31,6 +31,8 @@ async function quickAccess(browser: Browser, appareil: keyof typeof APPAREILS, p
   await expect(form.getByTestId("apercu-photo")).toHaveAttribute("src", /^data:image\/jpeg/);
   await form.getByLabel("Enseignant").check();
   await form.getByLabel("Féminin").check();
+  // Université demandée avant la filière.
+  await form.getByLabel("Université (établissement)").selectOption("Université de Lubumbashi (UNILU)");
   await form.getByLabel("Filière").selectOption("autre");
   await form.getByLabel("Votre filière").fill("Agronomie");
   await form.getByRole("button", { name: "ACCÉDER À LA PLATEFORME" }).click();
@@ -46,7 +48,9 @@ for (const appareil of Object.keys(APPAREILS) as Array<keyof typeof APPAREILS>) 
     // Profil affiché : avatar par défaut, nom, prénom, poste, sexe, filière, date de création.
     await page.goto("/profil");
     const carte = page.getByTestId("carte-profil");
-    for (const t of ["Kabila", `Grace${appareil}`, "Enseignant", "Féminin", "Agronomie", new Date().toLocaleDateString("fr-FR")]) await expect(carte).toContainText(t);
+    for (const t of ["Kabila", `Grace${appareil}`, "Enseignant", "Féminin", "Université de Lubumbashi (UNILU)", "Agronomie", new Date().toLocaleDateString("fr-FR")]) await expect(carte).toContainText(t);
+    // Université déjà donnée : aucune question supplémentaire.
+    await expect(page.getByTestId("question-universite")).toHaveCount(0);
     await expect(carte.locator("img")).toHaveAttribute("src", /\/storage\/v1\/object\/public\/avatars\//);
     await expect(page.getByTestId("methode-connexion")).toContainText("Accès rapide");
     await expect(page.getByTestId("methode-connexion")).toContainText("n'est pas vérifié");
@@ -58,10 +62,13 @@ for (const appareil of Object.keys(APPAREILS) as Array<keyof typeof APPAREILS>) 
     // Modification des informations autorisées.
     await page.goto("/profil");
     await page.getByTestId("formulaire-profil").getByLabel("Filière").fill("Informatique");
+    await page.getByTestId("formulaire-profil").getByLabel("Université (établissement)").selectOption("autre");
+    await page.getByTestId("formulaire-profil").getByLabel("Nom de votre université ou établissement").fill("Université de Kolwezi");
     await page.getByRole("button", { name: "Enregistrer" }).click();
     await expect(page.getByText("Profil enregistré.")).toBeVisible();
     await page.reload();
     await expect(page.getByTestId("carte-profil")).toContainText("Informatique");
+    await expect(page.getByTestId("profil-universite")).toHaveText("Université de Kolwezi");
 
     // Fermer puis rouvrir le navigateur (mêmes cookies) : l'espace est retrouvé.
     const state = await context.storageState();
@@ -94,6 +101,7 @@ test("accès rapide : champs obligatoires et rôle non modifiable par le formula
   await form.getByLabel("Nom", { exact: true }).fill("K");
   await form.getByLabel("Prénom").fill("Ana");
   await form.getByLabel("Masculin").check();
+  await form.getByLabel("Université (établissement)").selectOption({ index: 1 });
   await form.getByLabel("Filière").selectOption("Droit");
   await form.evaluate((f) => f.setAttribute("novalidate", ""));
   await form.getByRole("button", { name: "ACCÉDER À LA PLATEFORME" }).click();
@@ -134,6 +142,13 @@ test("administration : un compte « accès rapide » (sans e-mail) se supprime e
   await admin.goto(`/admin/utilisateurs?q=${encodeURIComponent(prenom)}`);
   const row = admin.getByTestId("table-utilisateurs").getByRole("row").filter({ hasText: prenom });
   await expect(row).toContainText("Accès rapide");
+  // Université de l'inscrit dans la liste, et étudiants regroupés par université.
+  await expect(row).toContainText("UNILU");
+  const parUniversite = admin.getByTestId("etudiants-par-universite");
+  await expect(parUniversite).toContainText("Université de Lubumbashi (UNILU)");
+  await parUniversite.getByRole("link", { name: /Université de Lubumbashi \(UNILU\)/ }).click();
+  await expect(admin).toHaveURL(/universite=/);
+  await expect(admin.getByTestId("table-utilisateurs").getByRole("row").filter({ hasText: prenom })).toBeVisible();
   await row.getByRole("link", { name: "Voir" }).click();
   const del = admin.getByTestId("form-suppression");
   await expect(del).toContainText("recopiez le nom complet");

@@ -202,7 +202,7 @@ export async function quickAccess(_prev: AuthState, form: FormData): Promise<Aut
   const supabase = await createClient();
   const p = parsed.data;
   const { data, error } = await supabase.auth.signInAnonymously({
-    options: { data: { first_name: p.first_name, last_name: p.last_name, position: p.position, sex: p.sex, faculty: p.faculty, full_name: fullNameOf(p) } },
+    options: { data: { first_name: p.first_name, last_name: p.last_name, position: p.position, sex: p.sex, university: p.university, faculty: p.faculty, full_name: fullNameOf(p) } },
   });
   if (error || !data.user) {
     if (/anonymous.*disabled|disabled/i.test(error?.message ?? "")) {

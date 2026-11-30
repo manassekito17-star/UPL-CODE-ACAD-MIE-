@@ -192,3 +192,9 @@ Une seule fenêtre par visite, dans cet ordre (chacune une fois par appareil) : 
 À l'ouverture de la plateforme, chaque utilisateur connecté voit une fois la fenêtre « Message de l'administration » : la dernière annonce publiée (**Administration → Annonces**) ou, à défaut, le message de bienvenue. La note sur 5 étoiles (avec commentaire facultatif, un avis par utilisateur, modifiable) n'est proposée qu'aux comptes créés depuis au moins 7 jours : sous le message pour les comptes plus anciens, ou dans une fenêtre « Votre avis compte » quand un nouveau compte atteint 7 jours d'utilisation. Les avis se lisent dans **Administration → Avis des utilisateurs** (administrateurs uniquement).
 
 À activer une fois : **Supabase → SQL Editor** : exécuter `supabase/migrations/20261115000001_avis.sql` (relançable sans risque). Tant que ce script n'est pas exécuté, le message s'affiche normalement et l'envoi d'un avis indique « Les avis ne sont pas encore activés ».
+
+## Université des inscrits
+
+Chaque inscrit indique son université (établissement). À l'accès rapide, la question est posée avant la filière ; les comptes créés avec Google ou une adresse e-mail reçoivent, une fois connectés, la fenêtre « Dans quelle université étudiez-vous ? » (« Plus tard » la repousse à la visite suivante). L'université se modifie dans « Mon profil ». En administration, **Utilisateurs** affiche la colonne Université, un filtre et le nombre d'étudiants par université ; l'export CSV contient l'université et la filière.
+
+À activer une fois : **Supabase → SQL Editor** : exécuter `supabase/migrations/20261201000001_universite.sql` (relançable sans risque, aucune donnée supprimée). Les comptes existants sont rattachés à l'Université Protestante de Lubumbashi (UPL). Tant que ce script n'est pas exécuté, l'inscription fonctionne normalement, la question n'est pas posée et l'administration indique qu'il faut appliquer la mise à jour.

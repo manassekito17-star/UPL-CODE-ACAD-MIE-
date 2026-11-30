@@ -5,6 +5,7 @@ import { quickAccess, type AuthState } from "@/app/(auth)/actions";
 import { FILIERES, POSITIONS, QUICK_ACCESS_IDLE_DAYS, SEXES } from "@/lib/quick-access";
 import { Button, Field, inputClass, Notice } from "../ui";
 import { PhotoField } from "./photo-field";
+import { UniversityField } from "./university-field";
 
 /** Option B : accès rapide avec un profil (sans mot de passe). */
 export function QuickAccessForm({ suite = "" }: { suite?: string }) {
@@ -52,6 +53,7 @@ export function QuickAccessForm({ suite = "" }: { suite?: string }) {
           ))}
         </div>
       </fieldset>
+      <UniversityField idPrefix="qa" />
       <Field label="Filière" htmlFor="qa-filiere">
         <select id="qa-filiere" name="faculty" required value={faculty} onChange={(e) => setFaculty(e.target.value)} className={inputClass}>
           <option value="" disabled>Choisissez votre filière…</option>

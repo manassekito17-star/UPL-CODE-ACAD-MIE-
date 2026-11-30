@@ -9,6 +9,7 @@ import { decodeAvatar, saveAvatar } from "@/lib/avatar";
 import { requireUser } from "@/lib/auth";
 import { publicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { resolveUniversity } from "@/lib/universities";
 
 const nameField = z
   .string()
@@ -28,6 +29,8 @@ export async function updateProfile(_prev: { error?: string; success?: string },
       sex: z.enum(["masculin", "feminin"]).optional().or(z.literal("")),
       student_number: z.string().trim().max(40).optional(),
       faculty: z.string().trim().max(120).optional(),
+      university: z.string().trim().max(160).optional(),
+      university_other: z.string().trim().max(160).optional(),
       level: z.enum(["debutant", "intermediaire", "avance"]),
       learning_goal: z.string().trim().max(500).optional(),
       weekly_goal_minutes: z.coerce.number().int().min(0).max(10080),
@@ -61,8 +64,26 @@ export async function updateProfile(_prev: { error?: string; success?: string },
     })
     .eq("id", user.id);
   if (error) return { error: "Enregistrement impossible." };
+  const university = resolveUniversity(d.university, d.university_other);
+  if (university.length >= 2) {
+    // Base pas encore mise à jour (colonne absente) : le reste du profil est tout de même enregistré.
+    const u = await supabase.from("profiles").update({ university }).eq("id", user.id);
+    if (u.error && u.error.code !== "42703") return { error: "Université non enregistrée. Réessayez." };
+  }
   revalidatePath("/", "layout");
   return { success: "Profil enregistré." };
+}
+
+/** « Dans quelle université étudiez-vous ? » (comptes Google ou anciens comptes sans université). */
+export async function saveUniversity(_prev: { error?: string; success?: string }, form: FormData): Promise<{ error?: string; success?: string }> {
+  const user = await requireUser("/");
+  const university = resolveUniversity(String(form.get("university") ?? ""), String(form.get("university_other") ?? ""));
+  if (university.length < 2) return { error: "Choisissez votre université (ou écrivez son nom)." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("profiles").update({ university }).eq("id", user.id);
+  if (error) return { error: "Enregistrement impossible. Réessayez." };
+  revalidatePath("/", "layout");
+  return { success: "Merci ! Université enregistrée." };
 }
 
 function origin(h: Headers): string {

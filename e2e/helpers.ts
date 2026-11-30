@@ -36,6 +36,12 @@ export async function signUpStudent(page: Page, name = "Étudiant Test") {
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page).toHaveURL(/tableau-de-bord/);
+  // Compte sans université : la plateforme la demande (comme après une inscription avec Google).
+  const question = page.getByTestId("question-universite");
+  await expect(question).toBeVisible();
+  await question.getByLabel("Université (établissement)").selectOption("Université Protestante de Lubumbashi (UPL)");
+  await question.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(question).toHaveCount(0);
   return email;
 }
 
