@@ -528,3 +528,26 @@ test.describe("clavier du téléphone (composition)", () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { monaco: { editor: { getEditors(): Array<{ getModel(): { getValue(): string } }> } } }).monaco.editor.getEditors()[0].getModel().getValue())).toContain("<div></div>");
   });
 });
+
+test("Python : la sortie s'affiche au fur et à mesure et « Arrêter » stoppe une boucle sans fin", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto("/ide?langage=python");
+  await page.locator(".monaco-editor").first().waitFor({ timeout: 60_000 });
+  await setModel(page, "main.py", 'import time\nprint("début")\ntime.sleep(2)\nprint("fin")\n');
+  await page.getByRole("button", { name: /Exécuter Python/ }).click();
+  // « début » s'affiche pendant que le programme attend encore (avant « fin »).
+  await expect(page.getByTestId("sortie-en-direct")).toContainText("début", { timeout: 60_000 });
+  await expect(page.getByTestId("ide-console")).not.toContainText("fin");
+  await expect(page.getByTestId("ide-console")).toContainText("fin", { timeout: 30_000 });
+
+  await setModel(page, "main.py", "i = 0\nwhile True:\n    i += 1\n    if i % 100000 == 0:\n        print('tour', i)\n");
+  await page.getByRole("button", { name: /Exécuter Python/ }).click();
+  await expect(page.getByTestId("sortie-en-direct")).toContainText("tour", { timeout: 60_000 });
+  await page.getByTestId("arreter-execution").click();
+  await expect(page.getByTestId("ide-console")).toContainText("Programme arrêté.");
+  await expect(page.getByTestId("ide-console")).toContainText("tour");
+  // Après l'arrêt, Python fonctionne de nouveau.
+  await setModel(page, "main.py", 'print("encore", 6 * 7)\n');
+  await page.getByRole("button", { name: /Exécuter Python/ }).click();
+  await expect(page.getByTestId("ide-console")).toContainText("encore 42", { timeout: 60_000 });
+});

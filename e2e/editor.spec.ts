@@ -102,3 +102,13 @@ test("éditeur vide à l'ouverture, enregistrement puis réouverture depuis « M
   await run(page);
   await expectConsole(page, "retrouvé");
 });
+
+test("ZENTECH Algo, Python : sortie au fur et à mesure et bouton « Arrêter »", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto("/editeur?langage=python");
+  await setEditorCode(page, "i = 0\nwhile True:\n    i += 1\n    if i % 100000 == 0:\n        print('tour', i)\n");
+  await run(page);
+  await expect(page.getByTestId("sortie-en-direct").first()).toContainText("tour", { timeout: 60_000 });
+  await page.getByTestId("arreter-execution").first().click();
+  await expect(page.getByText("Programme arrêté.").first()).toBeVisible();
+});

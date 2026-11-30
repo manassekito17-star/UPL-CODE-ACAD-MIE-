@@ -129,3 +129,34 @@ describe("Python : réponse rapide pendant le téléchargement", () => {
     expect(r.errorLine).toBe(1);
   });
 });
+
+describe("Python : sortie au fur et à mesure et bouton « Arrêter »", () => {
+  it("la sortie arrive morceau par morceau pendant l'exécution", async () => {
+    const { runInBrowser } = await import("./browser");
+    const chunks: string[] = [];
+    const p = runInBrowser("python", [{ name: "main.py", content: "print(1)" }], "", undefined, undefined, { onOutput: (t) => chunks.push(t) });
+    const w = SilentWorker.last!;
+    w.emit({ type: "debut" });
+    w.emit({ type: "sortie", stream: "stdout", text: "étape 0\n" });
+    expect(chunks).toEqual(["étape 0\n"]);
+    w.emit({ type: "sortie", stream: "stdout", text: "étape 1\n" });
+    w.emit({ type: "resultat", ok: true, stdout: "étape 0\nétape 1\n", stderr: "" });
+    const r = await p;
+    expect(chunks).toEqual(["étape 0\n", "étape 1\n"]);
+    expect(r.stdout).toBe("étape 0\nétape 1\n");
+  });
+
+  it("« Arrêter » détruit le moteur tout de suite et garde la sortie déjà affichée", async () => {
+    const { runInBrowser } = await import("./browser");
+    const ac = new AbortController();
+    const p = runInBrowser("python", [{ name: "main.py", content: "while True: print(1)" }], "", undefined, undefined, { signal: ac.signal });
+    const w = SilentWorker.last!;
+    w.emit({ type: "debut" });
+    w.emit({ type: "sortie", stream: "stdout", text: "1\n1\n" });
+    ac.abort();
+    const r = await p;
+    expect(r.status).toBe("arrete");
+    expect(r.stdout).toBe("1\n1\n");
+    expect(w.terminated).toBe(true);
+  });
+});

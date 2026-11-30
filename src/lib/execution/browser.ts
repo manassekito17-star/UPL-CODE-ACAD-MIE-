@@ -5,10 +5,31 @@ import type { LanguageId } from "@/content/types";
 import { runKPlus, runKPlusTest } from "@/lib/kplus";
 import type { ExecutionResult, SourceFile } from "./types";
 
-const TIMEOUT_MS: Record<string, number> = { pseudocode: 8000, javascript: 5000, python: 10000, php: 10000, sql: 8000 };
+// Python : 30 s (programmes longs) ; la personne peut l'arrêter à tout moment (bouton « Arrêter »).
+const TIMEOUT_MS: Record<string, number> = { pseudocode: 8000, javascript: 5000, python: 30_000, php: 10000, sql: 8000 };
+
+/** Suivi d'une exécution : sortie au fur et à mesure, et arrêt demandé par la personne. */
+export interface RunControls {
+  /** Morceau de sortie reçu pendant l'exécution ; « reset » : la sortie affichée repart de zéro. */
+  onOutput?: (text: string, stream: "stdout" | "stderr" | "reset") => void;
+  signal?: AbortSignal;
+}
+
+const stopped = (stdout: string, timeMs: number | null = null): ExecutionResult => ({
+  status: "arrete",
+  stdout,
+  stderr: "Programme arrêté.",
+  compileOutput: "",
+  timeMs,
+  memoryKb: null,
+  engine: "navigateur",
+});
 /** Chargement d'un moteur lourd (Python ≈ 12 Mo, PHP…) la première fois : au-delà, on arrête et on explique. */
 export const LOAD_TIMEOUT_MS = 120_000;
 const ENGINE_NAMES: Partial<Record<LanguageId, string>> = { python: "Python", php: "PHP", sql: "SQLite" };
+
+/** Langages pour lesquels le serveur a indiqué d'exécuter dans le navigateur (pendant cette visite). */
+const BROWSER_ONLY = new Set<LanguageId>();
 
 /** Moteurs chargés une fois puis réutilisés (Pyodide, PHP, SQLite). */
 const PERSISTENT: Partial<Record<LanguageId, Worker | null>> = {};
@@ -74,19 +95,32 @@ export function runInBrowser(
   stdin: string,
   onStatus?: (message: string) => void,
   seed?: number,
+  controls: RunControls = {},
 ): Promise<ExecutionResult> {
   // K+ : son moteur gère son propre worker ; ici, exécution « test »
   // (sortie, ou description de la page pour un programme web).
   if (language === "kplus") return runKPlusTest(files, stdin, onStatus);
   return new Promise((resolve) => {
+    if (controls.signal?.aborted) return resolve(stopped(""));
     const worker = createWorker(language);
     const persistent = isPersistent(language);
+    let streamed = "";
+    let started = 0;
+    const onAbort = () => {
+      // Arrêt immédiat : le worker est détruit (un programme bloqué ne peut pas s'arrêter seul).
+      worker.terminate();
+      if (persistent) PERSISTENT[language] = null;
+      if (language === "python") pythonReady = false;
+      finish(stopped(streamed, started ? Math.round(performance.now() - started) : null));
+    };
+    controls.signal?.addEventListener("abort", onAbort, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let loadTimer: ReturnType<typeof setTimeout> | undefined;
     let slowTimer: ReturnType<typeof setTimeout> | undefined;
     const engine = ENGINE_NAMES[language];
 
     const finish = (r: ExecutionResult) => {
+      controls.signal?.removeEventListener("abort", onAbort);
       if (timer) clearTimeout(timer);
       clearTimeout(loadTimer);
       clearTimeout(slowTimer);
@@ -129,6 +163,11 @@ export function runInBrowser(
     worker.onmessage = (e: MessageEvent) => {
       const d = e.data;
       if (d?.type === "pret") return;
+      if (d?.type === "sortie") {
+        if (d.stream === "stdout") streamed += d.text;
+        controls.onOutput?.(d.text, d.stream === "stderr" ? "stderr" : "stdout");
+        return;
+      }
       if (d?.type === "statut") {
         onStatus?.(d.message);
         // Le téléchargement avance : le délai repart (arrêt seulement si tout se bloque).
@@ -140,6 +179,7 @@ export function runInBrowser(
         return;
       }
       if (d?.type === "debut") {
+        started = performance.now();
         clearTimeout(loadTimer);
         clearTimeout(slowTimer);
         arm();
@@ -213,7 +253,7 @@ export async function runProgram(
   language: LanguageId,
   files: SourceFile[],
   stdin: string,
-  opts: { programId?: string; onStatus?: (m: string) => void; seed?: number } = {},
+  opts: { programId?: string; onStatus?: (m: string) => void; seed?: number } & RunControls = {},
 ): Promise<RunOutcome> {
   if (language === "pseudocode") {
     // L'interpréteur de la plateforme tourne directement dans le navigateur : réponse instantanée.
@@ -231,9 +271,13 @@ export async function runProgram(
   }
   // Sans Internet : Python et JavaScript tournent sur l'appareil ; le C et le Java demandent le serveur.
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    if (language === "python") return { result: await runPython(files, stdin, opts.onStatus) };
+    if (language === "python") return { result: await runPython(files, stdin, opts.onStatus, opts) };
     if (language === "javascript") return { result: await runInBrowser(language, files, stdin, opts.onStatus) };
     return { result: null, error: "Hors connexion : le C et le Java s'exécutent sur le serveur de la plateforme. Reconnectez-vous à Internet pour les lancer (le pseudocode, Python, JavaScript et les pages web fonctionnent sans Internet)." };
+  }
+  // Le serveur a déjà répondu « exécutez dans le navigateur » pour ce langage : pas de requête inutile.
+  if (BROWSER_ONLY.has(language)) {
+    return { result: language === "python" ? await runPython(files, stdin, opts.onStatus, opts) : await runInBrowser(language, files, stdin, opts.onStatus) };
   }
   try {
     const res = await fetch("/api/execute", {
@@ -244,11 +288,12 @@ export async function runProgram(
     const data = await res.json();
     if (res.ok) return { result: data as ExecutionResult };
     if (data.fallback === "navigateur") {
-      return { result: language === "python" ? await runPython(files, stdin, opts.onStatus) : await runInBrowser(language, files, stdin, opts.onStatus) };
+      BROWSER_ONLY.add(language);
+      return { result: language === "python" ? await runPython(files, stdin, opts.onStatus, opts) : await runInBrowser(language, files, stdin, opts.onStatus) };
     }
     return { result: null, error: data.error ?? "Exécution impossible." };
   } catch {
-    if (language === "python") return { result: await runPython(files, stdin, opts.onStatus) };
+    if (language === "python") return { result: await runPython(files, stdin, opts.onStatus, opts) };
     if (language === "javascript") {
       return { result: await runInBrowser(language, files, stdin, opts.onStatus) };
     }
@@ -257,12 +302,14 @@ export async function runProgram(
 }
 
 /** Erreurs du Python léger qui peuvent venir de ses limites (et non du programme) : on vérifie avec Python complet. */
-const LIGHT_LIMITS = /^(SyntaxError|ImportError|ModuleNotFoundError|NotImplementedError|AttributeError|TimeLimitError|InternalError|ExternalError|SuspensionError)\b|not (yet )?(implemented|supported)/im;
+const LIGHT_LIMITS = /^(SyntaxError|ImportError|ModuleNotFoundError|NotImplementedError|AttributeError|InternalError|ExternalError|SuspensionError)\b|not (yet )?(implemented|supported)/im;
 
 interface LightOutcome {
   ok: boolean;
   /** Le moteur léger n'a pas pu se charger. */
   indisponible?: boolean;
+  /** Arrêté par la personne. */
+  arrete?: boolean;
   stdout: string;
   stderr: string;
   errorLine?: number;
@@ -270,24 +317,31 @@ interface LightOutcome {
 }
 
 /** Python léger (Skulpt) dans un worker à usage unique, limité dans le temps. */
-function runLight(files: SourceFile[], stdin: string): Promise<LightOutcome> {
+function runLight(files: SourceFile[], stdin: string, controls: RunControls = {}): Promise<LightOutcome> {
   return new Promise((resolve) => {
     let worker: Worker;
+    let streamed = "";
     try {
       worker = new Worker("/workers/python-leger-worker.js");
     } catch {
       resolve({ ok: false, indisponible: true, stdout: "", stderr: "" });
       return;
     }
+    const onAbort = () => done({ ok: false, arrete: true, stdout: streamed, stderr: "" });
     const done = (r: LightOutcome) => {
       clearTimeout(timer);
+      controls.signal?.removeEventListener("abort", onAbort);
       worker.terminate();
       resolve(r);
     };
-    // Chargement (≈ 200 Ko) + exécution : au-delà, on passe au Python complet.
-    const timer = setTimeout(() => done({ ok: false, indisponible: true, stdout: "", stderr: "" }), 20_000);
+    controls.signal?.addEventListener("abort", onAbort, { once: true });
+    // Chargement (≈ 200 Ko) + exécution (30 s au plus) : au-delà, on passe au Python complet.
+    const timer = setTimeout(() => done({ ok: false, indisponible: true, stdout: "", stderr: "" }), 40_000);
     worker.onmessage = (e: MessageEvent) => {
-      if (e.data?.type === "resultat") done(e.data as LightOutcome);
+      if (e.data?.type === "sortie") {
+        streamed += e.data.text;
+        controls.onOutput?.(e.data.text, "stdout");
+      } else if (e.data?.type === "resultat") done(e.data as LightOutcome);
     };
     worker.onerror = (e) => {
       e.preventDefault?.();
@@ -302,11 +356,16 @@ function runLight(files: SourceFile[], stdin: string): Promise<LightOutcome> {
  * tourne aussitôt avec Python léger (≈ 200 Ko) pendant que le vrai Python se télécharge en arrière-plan ;
  * si le programme dépasse ce que sait faire Python léger, il est relancé avec le vrai Python.
  */
-export async function runPython(files: SourceFile[], stdin: string, onStatus?: (message: string) => void): Promise<ExecutionResult> {
-  if (pythonReady) return runInBrowser("python", files, stdin, onStatus);
+export async function runPython(files: SourceFile[], stdin: string, onStatus?: (message: string) => void, controls: RunControls = {}): Promise<ExecutionResult> {
+  if (pythonReady) return runInBrowser("python", files, stdin, onStatus, undefined, controls);
   warmupEngine("python");
   onStatus?.("Exécution rapide (Python léger) pendant le téléchargement de Python complet…");
-  const light = await runLight(files, stdin);
+  const light = await runLight(files, stdin, controls);
+  if (light.arrete) return stopped(light.stdout, light.timeMs ?? null);
+  if (/^TimeLimitError\b/m.test(light.stderr)) {
+    // Programme trop long (ou boucle infinie) : même limite qu'avec Python complet, sans tout relancer.
+    return { status: "temps_depasse", stdout: light.stdout, stderr: `Temps limite dépassé (${TIMEOUT_MS.python / 1000} s) : le programme a été arrêté. Vérifiez qu'il n'y a pas de boucle infinie.`, compileOutput: "", timeMs: TIMEOUT_MS.python, memoryKb: null, engine: "navigateur", engineLabel: "Python léger" };
+  }
   if (light.ok) {
     return { status: "ok", stdout: light.stdout, stderr: "", compileOutput: "", timeMs: light.timeMs ?? null, memoryKb: null, engine: "navigateur", engineLabel: "Python léger (Python complet en téléchargement)" };
   }
@@ -327,7 +386,8 @@ export async function runPython(files: SourceFile[], stdin: string, onStatus?: (
     };
   }
   // Fonction avancée ou erreur de syntaxe : le vrai Python décide (avec la progression du téléchargement).
-  const full = await runInBrowser("python", files, stdin, onStatus);
+  controls.onOutput?.("", "reset");
+  const full = await runInBrowser("python", files, stdin, onStatus, undefined, controls);
   const notLoaded = !pythonReady && full.status === "erreur_execution" && !full.stdout && /charger|téléchargement/i.test(full.stderr);
   if (notLoaded && !light.indisponible) {
     return { status: "erreur_execution", stdout: light.stdout, stderr: `${light.stderr}\n\n(${full.stderr})`, compileOutput: "", timeMs: light.timeMs ?? null, memoryKb: null, engine: "navigateur", engineLabel: "Python léger", errorLine: light.errorLine, hint: pythonHint(light.stderr) };

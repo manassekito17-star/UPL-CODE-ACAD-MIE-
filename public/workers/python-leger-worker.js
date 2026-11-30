@@ -90,15 +90,30 @@ self.onmessage = async (e) => {
   const lines = e.data.stdin.replace(/\r\n?/g, "\n").split("\n");
   let pos = 0;
   let out = "";
+  // Sortie envoyée au fur et à mesure (au plus toutes les 30 ms).
+  let pending = "";
+  let lastFlush = -Infinity;
+  let later = 0;
+  const flush = () => {
+    clearTimeout(later);
+    if (pending) self.postMessage({ type: "sortie", stream: "stdout", text: pending });
+    pending = "";
+    lastFlush = performance.now();
+  };
   Sk.configure({
     __future__: Sk.python3,
     output: (t) => {
       out += t;
+      pending += t;
+      if (performance.now() - lastFlush > 30) flush();
+      // Reste envoyé dès que Skulpt laisse la main (time.sleep, fin du programme).
+      else later = setTimeout(flush, 30);
     },
     inputfunTakesPrompt: true,
     // input("Nom : ") : l'invite s'affiche comme avec Python, la réponse vient des « Entrées du programme ».
     inputfun: (prompt) => {
       out += prompt ?? "";
+      pending += prompt ?? "";
       if (pos >= lines.length) throw new Sk.builtin.EOFError("EOF when reading a line");
       return lines[pos++];
     },
@@ -108,15 +123,18 @@ self.onmessage = async (e) => {
       if (Sk.builtinFiles?.files[path] !== undefined) return Sk.builtinFiles.files[path];
       throw new Sk.builtin.ImportError(`No module named ${name}`);
     },
-    execLimit: 9000,
+    // Même limite que Python complet (programmes longs) ; la personne peut aussi arrêter.
+    execLimit: 30_000,
     yieldLimit: null,
   });
   self.postMessage({ type: "debut" });
   const started = performance.now();
   try {
     await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody(main.name.replace(/\.py$/, "") || "__main__", false, main.content, true));
+    flush(); // aucun envoi en retard après le résultat (il arriverait pendant l'exécution suivante)
     self.postMessage({ type: "resultat", ok: true, stdout: out, stderr: "", timeMs: Math.round(performance.now() - started) });
   } catch (x) {
+    flush();
     const line = x?.traceback?.[0]?.lineno;
     self.postMessage({ type: "resultat", ok: false, stdout: out, stderr: describe(x), errorLine: typeof line === "number" ? line : undefined, timeMs: Math.round(performance.now() - started) });
   }

@@ -73,19 +73,51 @@ self.onmessage = async (e) => {
   const err = [];
   const lines = e.data.stdin.replace(/\r\n?/g, "\n").split("\n");
   let pos = 0;
+  // Sortie envoyée au fur et à mesure (le programme tourne dans ce worker : la page reste fluide).
+  const live = { stdout: new TextDecoder(), stderr: new TextDecoder() };
+  const pending = { stdout: [], stderr: [] };
+  let lastFlush = -Infinity;
+  let later = 0;
+  const flush = () => {
+    clearTimeout(later);
+    for (const stream of ["stdout", "stderr"]) {
+      if (!pending[stream].length) continue;
+      const text = live[stream].decode(new Uint8Array(pending[stream]), { stream: true });
+      pending[stream] = [];
+      if (text) self.postMessage({ type: "sortie", stream, text });
+    }
+    lastFlush = performance.now();
+  };
+  const write = (stream, list) => (c) => {
+    list.push(c);
+    pending[stream].push(c);
+    const dt = performance.now() - lastFlush;
+    // Fin de ligne : envoi presque immédiat ; sinon au plus toutes les 100 ms (pas de messages par caractère).
+    if ((c === 10 && dt > 30) || dt > 100) flush();
+    // Reste en attente : envoyé dès que Python laisse la main (fin, input…).
+    else if (pending[stream].length === 1) later = setTimeout(flush, 40);
+  };
+  // time.sleep() : la sortie déjà écrite s'affiche avant la pause, sans attendre la ligne suivante.
+  self.__ztFlush = flush;
   py.setStdin({ stdin: () => (pos < lines.length ? lines[pos++] + "\n" : null), autoEOF: true });
-  py.setStdout({ raw: (c) => void out.push(c) });
-  py.setStderr({ raw: (c) => void err.push(c) });
+  py.setStdout({ raw: write("stdout", out) });
+  py.setStderr({ raw: write("stderr", err) });
   const dec = (bytes) => new TextDecoder().decode(new Uint8Array(bytes));
   const [main, ...others] = e.data.files;
   for (const f of others) py.FS.writeFile(f.name, f.content);
+  if (!self.__ztSleepPatched) {
+    py.runPython("import time as _zt_t\nimport js as _zt_js\n_zt_sleep = _zt_t.sleep\ndef _zt_pause(s):\n    _zt_js.__ztFlush()\n    _zt_sleep(s)\n_zt_t.sleep = _zt_pause\ndel _zt_pause");
+    self.__ztSleepPatched = true;
+  }
   self.postMessage({ type: "debut" });
   const started = performance.now();
   try {
     // Réinitialise l'espace de noms entre deux exécutions
     await py.runPythonAsync(main.content, { filename: main.name, globals: py.toPy({ __name__: "__main__" }) });
+    flush(); // aucun envoi en retard après le résultat (il arriverait pendant l'exécution suivante)
     self.postMessage({ type: "resultat", ok: true, stdout: dec(out), stderr: dec(err), timeMs: Math.round(performance.now() - started) });
   } catch (x) {
+    flush();
     const message = String(x?.message ?? x);
     const idx = message.indexOf(`File "${main.name}"`);
     const trimmed = idx >= 0 ? `Traceback (most recent call last):\n  ${message.slice(idx)}` : message;

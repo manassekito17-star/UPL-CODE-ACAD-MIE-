@@ -17,7 +17,9 @@ export type ExecutionStatus =
   | "erreur_execution"
   | "temps_depasse"
   | "memoire_depassee"
-  | "erreur_interne";
+  | "erreur_interne"
+  /** Arrêté par la personne (bouton « Arrêter »). */
+  | "arrete";
 
 export interface ExecutionResult {
   status: ExecutionStatus;
@@ -80,4 +82,5 @@ export const STATUS_LABELS: Record<ExecutionStatus, string> = {
   temps_depasse: "Temps limite dépassé",
   memoire_depassee: "Mémoire limite dépassée",
   erreur_interne: "Erreur du service d'exécution",
+  arrete: "Exécution arrêtée",
 };
