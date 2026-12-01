@@ -79,6 +79,7 @@ function SpecialChars({ onType }: { onType: (c: string) => void }) {
 }
 
 const DW = 1000;
+const TIP_KEY = "zentech:larp:conseil-vu";
 const DH = 640;
 const CURRENT_KEY = "upl:larp:courant";
 
@@ -138,7 +139,8 @@ export function LarpStudio() {
   // ------------------------------------------------------------ Mise à l'échelle
   const [view, setView] = useState({ w: 1024, h: 700 });
   const [userZoom, setUserZoom] = useState(1);
-  const [hidePortrait, setHidePortrait] = useState(false);
+  const [hidePortrait, setHidePortrait] = useState(true);
+  const screenRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Le clavier du téléphone réduit la hauteur visible : on ne rétrécit pas la fenêtre pour autant
     // (seul un changement de largeur, donc d'orientation, recalcule la taille).
@@ -148,12 +150,44 @@ export function LarpStudio() {
     return () => window.removeEventListener("resize", on);
   }, []);
   const portrait = view.h > view.w && view.w < 700;
+  // Conseil « balayez / tournez le téléphone » : une seule fois par appareil (« OK » le retire pour de bon).
+  useEffect(() => {
+    let seen = false;
+    try {
+      seen = localStorage.getItem(TIP_KEY) === "1";
+    } catch {
+      /* stockage indisponible */
+    }
+    // Lu après le montage (stockage de l'appareil).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setHidePortrait(seen);
+  }, []);
+  const dismissTip = () => {
+    setHidePortrait(true);
+    try {
+      localStorage.setItem(TIP_KEY, "1");
+    } catch {
+      /* ignoré */
+    }
+  };
   // PC / paysage : toute la fenêtre visible. Téléphone en portrait : la fenêtre remplit toute la
   // hauteur de l'écran et on balaie de gauche à droite pour voir les autres parties.
   const fit = portrait ? (view.h - 2) / DH : Math.min(view.w / DW, (view.h - 2) / DH);
   const scale = fit * userZoom;
   /** « − » peut réduire jusqu'à voir toute la largeur de la fenêtre. */
   const minZoom = Math.min(1, view.w / DW / fit);
+  // Téléphone en portrait : la fenêtre est plus large que l'écran ; on s'y place sur le code
+  // (numéros de ligne compris) plutôt que sur le navigateur, pour écrire tout de suite.
+  useEffect(() => {
+    if (!portrait) return;
+    const frame = requestAnimationFrame(() => {
+      const box = screenRef.current;
+      const ed = box?.querySelector('[data-testid="editeur-texte"]');
+      if (!box || !ed) return;
+      box.scrollLeft += ed.getBoundingClientRect().left - 2;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [portrait, scale]);
 
   // ------------------------------------------------------------ Projet
   const [project, setProject] = useState<LarpProject>(() => (typeof window === "undefined" ? exampleProject() : loadCurrent()));
@@ -1142,7 +1176,7 @@ export function LarpStudio() {
   const statusText = status === "input" ? "En exécution... (saisie attendue)" : status === "running" ? "En exécution..." : status === "paused" ? "En pause…" : "Terminé";
 
   return (
-    <div className="fixed inset-0 z-40 overflow-auto overscroll-none" style={{ background: "#3a6ea5" }} data-testid="larp-ecran" onClick={() => setMenu(null)}>
+    <div ref={screenRef} className="fixed inset-0 z-40 overflow-auto overscroll-none" style={{ background: "#3a6ea5" }} data-testid="larp-ecran" onClick={() => setMenu(null)}>
       {/* Cadre mis à l'échelle : même disposition que sur le PC du professeur. */}
       <div style={{ width: Math.max(DW * scale, view.w), height: Math.max(DH * scale, view.h), position: "relative" }}>
         <div
@@ -1665,10 +1699,10 @@ export function LarpStudio() {
         </div>
       )}
       {portrait && !hidePortrait && (
-        <div className="fixed inset-x-2 top-2 z-50 flex items-start gap-2 rounded-lg bg-[#10264f] p-3 text-sm text-white shadow-lg" data-testid="conseil-paysage">
+        <div className="fixed inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] z-50 flex items-start gap-2 rounded-lg bg-[#10264f] p-3 text-sm text-white shadow-lg" data-testid="conseil-paysage">
           <span className="text-xl leading-none">↻</span>
-          <p className="flex-1">La fenêtre remplit l&apos;écran : balayez vers la gauche ou la droite pour voir les autres parties (navigateur, éditeur, boutons). Tournez le téléphone (paysage) pour tout voir d&apos;un coup. Les boutons − / + en bas à droite changent la taille.</p>
-          <button type="button" className="rounded bg-white/15 px-2 py-1 text-xs" onClick={() => setHidePortrait(true)}>
+          <p className="flex-1">Vous êtes sur le code. Balayez l&apos;écran pour voir le navigateur et les modèles (à gauche) ou les boutons. Tournez le téléphone (paysage) pour tout voir d&apos;un coup ; − / + en bas à droite changent la taille.</p>
+          <button type="button" className="rounded bg-white/15 px-2 py-1 text-xs" onClick={dismissTip}>
             OK
           </button>
         </div>
