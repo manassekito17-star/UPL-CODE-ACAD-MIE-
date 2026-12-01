@@ -146,3 +146,19 @@ test("sur téléphone : appui long sur l'éditeur → menu Coller / Copier / Cou
   await page.getByTestId("fenetre-coller").getByRole("button", { name: "Insérer" }).click();
   await expect.poll(code).toContain("colle_a_la_main");
 });
+
+test("sur téléphone : l'interface LARP s'ouvre sur le code, et le conseil « OK » ne revient plus", async ({ page }) => {
+  await page.goto("/flow/classique");
+  await expect(page.getByTestId("larp-fenetre")).toBeVisible({ timeout: 30_000 });
+  // Le code (numéros de ligne compris) commence au bord gauche de l'écran, sans être coupé.
+  await expect.poll(async () => (await page.getByTestId("editeur-texte").boundingBox())?.x ?? -999).toBeGreaterThanOrEqual(0);
+  expect((await page.getByTestId("editeur-texte").boundingBox())!.x).toBeLessThan(20);
+  const conseil = page.getByTestId("conseil-paysage");
+  await expect(conseil).toBeVisible();
+  await conseil.getByRole("button", { name: "OK" }).click();
+  await expect(conseil).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("larp-fenetre")).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("conseil-paysage")).toHaveCount(0);
+});
