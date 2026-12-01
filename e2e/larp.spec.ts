@@ -184,7 +184,7 @@ for (const [name, device] of [["iPhone", devices["iPhone 13 landscape"]], ["Andr
   });
 }
 
-test("Interface classique sur iPhone (portrait) : la fenêtre remplit la hauteur, balayage horizontal", async ({ browser }) => {
+test("Interface classique sur iPhone (portrait) : la fenêtre tient dans l'écran, modèles par-dessus le code", async ({ browser }) => {
   const opts: Record<string, unknown> = { ...devices["iPhone 13"] };
   delete opts.defaultBrowserType;
   const context = await browser.newContext(opts);
@@ -193,12 +193,29 @@ test("Interface classique sur iPhone (portrait) : la fenêtre remplit la hauteur
   const vp = page.viewportSize()!;
   const box = (await page.getByTestId("larp-fenetre").boundingBox())!;
   expect(box.height).toBeGreaterThan(vp.height * 0.95);
-  expect(box.width).toBeGreaterThan(vp.width);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
+  // Rien ne dépasse sur le côté : pas de balayage horizontal.
   const ecran = page.getByTestId("larp-ecran");
-  const canScroll = await ecran.evaluate((el) => el.scrollWidth > el.clientWidth);
-  expect(canScroll).toBe(true);
-  await ecran.evaluate((el) => (el.scrollLeft = el.scrollWidth));
-  await expect.poll(() => ecran.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(await ecran.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  // Tous les boutons du panneau de contrôle sont dans l'écran.
+  for (const id of ["executer", "pas-a-pas", "compiler", "choix-document"]) {
+    const b = (await page.getByTestId(id).boundingBox())!;
+    expect(b.x + b.width).toBeLessThanOrEqual(vp.width + 1);
+  }
+  // « ☰ Modèles » : le panneau s'ouvre par-dessus le code et un modèle s'insère au toucher.
+  await expect(page.getByTestId("panneau-lateral")).toHaveCount(0);
+  await page.getByTestId("bouton-panneau").tap();
+  await expect(page.getByTestId("modeles")).toBeVisible();
+  await page.getByTestId("zone-code").fill("");
+  await page.getByTestId("modeles").locator("button").first().tap();
+  await expect.poll(() => page.getByTestId("zone-code").inputValue()).not.toBe("");
+  await page.getByTestId("bouton-panneau").tap();
+  await expect(page.getByTestId("panneau-lateral")).toHaveCount(0);
+  // Exécution : la console plein écran s'ouvre comme en paysage.
+  await page.getByTestId("zone-code").fill('DÉBUT\n  ÉCRIRE "Portrait"\nFIN\n');
+  await page.getByTestId("executer").tap();
+  await expect(page.getByTestId("ecran-console")).toContainText("Portrait");
   await context.close();
 });
 

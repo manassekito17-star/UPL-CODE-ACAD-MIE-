@@ -81,6 +81,8 @@ function SpecialChars({ onType }: { onType: (c: string) => void }) {
 const DW = 1000;
 const TIP_KEY = "zentech:larp:conseil-vu";
 const DH = 640;
+/** Téléphone en portrait : largeur logique de la fenêtre (elle tient alors dans la largeur de l'écran). */
+const PW = 430;
 const CURRENT_KEY = "upl:larp:courant";
 
 type Msg = { text: string; kind: "info" | "warn" | "err" | "hint"; module?: string; line?: number };
@@ -170,24 +172,15 @@ export function LarpStudio() {
       /* ignoré */
     }
   };
-  // PC / paysage : toute la fenêtre visible. Téléphone en portrait : la fenêtre remplit toute la
-  // hauteur de l'écran et on balaie de gauche à droite pour voir les autres parties.
-  const fit = portrait ? (view.h - 2) / DH : Math.min(view.w / DW, (view.h - 2) / DH);
+  // PC / paysage : toute la fenêtre visible (même disposition que sur le PC du professeur).
+  // Téléphone en portrait : la fenêtre prend la largeur de l'écran et toute sa hauteur, sans
+  // déborder sur le côté ; le navigateur et les modèles s'ouvrent par-dessus le code (bouton « Modèles »).
+  const fit = portrait ? view.w / PW : Math.min(view.w / DW, (view.h - 2) / DH);
+  const winW = portrait ? PW : DW;
+  const winH = portrait ? Math.max(420, Math.floor((view.h - 2) / fit)) : DH;
   const scale = fit * userZoom;
-  /** « − » peut réduire jusqu'à voir toute la largeur de la fenêtre. */
-  const minZoom = Math.min(1, view.w / DW / fit);
-  // Téléphone en portrait : la fenêtre est plus large que l'écran ; on s'y place sur le code
-  // (numéros de ligne compris) plutôt que sur le navigateur, pour écrire tout de suite.
-  useEffect(() => {
-    if (!portrait) return;
-    const frame = requestAnimationFrame(() => {
-      const box = screenRef.current;
-      const ed = box?.querySelector('[data-testid="editeur-texte"]');
-      if (!box || !ed) return;
-      box.scrollLeft += ed.getBoundingClientRect().left - 2;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [portrait, scale]);
+  /** « − » ne réduit pas en dessous de la taille qui tient dans l'écran. */
+  const minZoom = 1;
 
   // ------------------------------------------------------------ Projet
   const [project, setProject] = useState<LarpProject>(() => (typeof window === "undefined" ? exampleProject() : loadCurrent()));
@@ -241,6 +234,12 @@ export function LarpStudio() {
   };
   const [messages, setMessages] = useState<Msg[]>([{ text: "Prêt. Ouvrez Exécuter » Exécuter… (F7) pour lancer l'algorithme.", kind: "info" }]);
   const [showSide, setShowSide] = useState(true);
+  // Portrait : le panneau latéral est replié (il s'ouvre par-dessus le code avec « Modèles »).
+  useEffect(() => {
+    // Suit l'orientation de l'écran.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setShowSide(!portrait);
+  }, [portrait]);
   const [showMsgs, setShowMsgs] = useState(true);
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const [hint, setHint] = useState("");
@@ -1178,10 +1177,10 @@ export function LarpStudio() {
   return (
     <div ref={screenRef} className="fixed inset-0 z-40 overflow-auto overscroll-none" style={{ background: "#3a6ea5" }} data-testid="larp-ecran" onClick={() => setMenu(null)}>
       {/* Cadre mis à l'échelle : même disposition que sur le PC du professeur. */}
-      <div style={{ width: Math.max(DW * scale, view.w), height: Math.max(DH * scale, view.h), position: "relative" }}>
+      <div style={{ width: Math.max(winW * scale, view.w), height: Math.max(winH * scale, view.h), position: "relative" }}>
         <div
           className="absolute origin-top-left"
-          style={{ width: DW, height: DH, transform: `scale(${scale})`, left: Math.max(0, (view.w - DW * scale) / 2), top: Math.max(0, (view.h - DH * scale) / 2), font: UI_FONT, color: "#000" }}
+          style={{ width: winW, height: winH, transform: `scale(${scale})`, left: Math.max(0, (view.w - winW * scale) / 2), top: Math.max(0, (view.h - winH * scale) / 2), font: UI_FONT, color: "#000" }}
           data-testid="larp-fenetre"
         >
           <div className="flex h-full w-full flex-col overflow-hidden rounded-t-[8px] border border-[#0831d9]" style={{ background: FACE }}>
@@ -1192,7 +1191,7 @@ export function LarpStudio() {
             />
             {/* Barre de menu */}
             <div className="flex h-[20px] shrink-0 items-center border-b border-[#d8d2bd] px-[2px]" onClick={(e) => e.stopPropagation()}>
-              {menus.map((m) => (
+              {menus.map((m, mi) => (
                 <div key={m.name} className="relative">
                   <button
                     type="button"
@@ -1203,12 +1202,23 @@ export function LarpStudio() {
                   >
                     {m.name}
                   </button>
-                  {menu === m.name && <div className="absolute left-0 top-full z-30">{renderItems(m.items, `/${m.name}`)}</div>}
+                  {menu === m.name && <div className={`absolute top-full z-30 ${portrait && mi >= menus.length / 2 ? "right-0" : "left-0"}`}>{renderItems(m.items, `/${m.name}`)}</div>}
                 </div>
               ))}
             </div>
             {/* Panneau de contrôle */}
-            <div className="flex h-[30px] shrink-0 items-center gap-[1px] border-b border-[#aca899] px-[3px]" data-testid="panneau-controle">
+            <div className={`flex shrink-0 items-center gap-[1px] border-b border-[#aca899] px-[3px] ${portrait ? "flex-wrap py-[2px]" : "h-[30px]"}`} data-testid="panneau-controle">
+              {portrait && (
+                <button
+                  type="button"
+                  onClick={() => setShowSide((v) => !v)}
+                  className={`mr-[2px] h-[24px] rounded-[2px] border px-[5px] ${showSide ? "border-[#316ac5] bg-[#dbe7fb]" : "border-[#aca899] bg-[#f7f6f1]"}`}
+                  aria-pressed={showSide}
+                  data-testid="bouton-panneau"
+                >
+                  ☰ Modèles
+                </button>
+              )}
               {tb("nouveau", "Nouveau... (Ctrl+N)", () => setDialog({ t: "nouveau" }))}
               {tb("ouvrir", "Ouvrir... (Ctrl+O)", () => setDialog({ t: "ouvrir" }))}
               {tb("fermer", "Fermer projet", () => openProject(newProject("pseudo")))}
@@ -1261,9 +1271,9 @@ export function LarpStudio() {
             </div>
 
             {/* Panneau latéral + éditeur */}
-            <div className="flex min-h-0 flex-1">
+            <div className="relative flex min-h-0 flex-1">
               {showSide && (
-                <div className="flex w-[205px] shrink-0 flex-col border-r border-[#aca899]">
+                <div className={`flex w-[205px] shrink-0 flex-col border-r border-[#aca899] ${portrait ? "absolute inset-y-0 left-0 z-10 shadow-[3px_0_8px_rgba(0,0,0,.35)]" : ""}`} style={{ background: FACE }} data-testid="panneau-lateral">
                   <div className="h-[16px] shrink-0 border-b border-[#aca899] bg-[#f1efe2] text-center leading-[15px]">Navigateur</div>
                   <div className="h-[132px] shrink-0 overflow-auto bg-white px-1 py-[2px]" data-testid="navigateur">
                     {branch("Module principal", "main", project.docs.filter((d) => d.main))}
@@ -1415,7 +1425,7 @@ export function LarpStudio() {
               onClose={closeConsole}
               onDragStart={dragConsole}
               testId="console"
-              style={{ left: consolePos.x, top: consolePos.y, width: 560, height: 300, zIndex: 20 }}
+              style={{ left: Math.max(0, Math.min(consolePos.x, winW - 560)), top: Math.min(consolePos.y, winH - 300), width: Math.min(560, winW - 4), height: 300, zIndex: 20 }}
             >
               <div className="h-[18px] shrink-0 border-b border-[#aca899] px-2 leading-[17px]" data-testid="console-statut">
                 {statusText}
@@ -1453,7 +1463,7 @@ export function LarpStudio() {
 
           {/* Fenêtre d'exécution pas-à-pas */}
           {stepOpen && run.current && (
-            <Win title="Exécution pas-à-pas" onClose={stop} onDragStart={dragStep} testId="fenetre-pas-a-pas" style={{ left: stepPos.x, top: stepPos.y, width: 440, height: 262, zIndex: 21 }}>
+            <Win title="Exécution pas-à-pas" onClose={stop} onDragStart={dragStep} testId="fenetre-pas-a-pas" style={{ left: Math.max(0, Math.min(stepPos.x, winW - 440)), top: Math.min(stepPos.y, winH - 262), width: Math.min(440, winW - 4), height: 262, zIndex: 21 }}>
               <div className="flex h-[44px] shrink-0 items-stretch gap-[2px] border-b border-[#aca899] p-[2px]">
                 {(
                   [
@@ -1578,7 +1588,7 @@ export function LarpStudio() {
           )}
           {showFix && fixProposal && (
             <div className="absolute inset-0 z-40" style={{ background: "rgba(0,0,0,.08)" }}>
-              <Win title={`Code corrigé — ${fixProposal.module}`} onClose={() => setShowFix(false)} testId="dialogue-correction" style={{ left: (DW - 580) / 2, top: 30, width: 580, maxHeight: DH - 60 }}>
+              <Win title={`Code corrigé — ${fixProposal.module}`} onClose={() => setShowFix(false)} testId="dialogue-correction" style={{ left: Math.max(4, (winW - 580) / 2), top: 30, width: Math.min(580, winW - 8), maxHeight: winH - 60 }}>
                 <div className="flex min-h-0 flex-col gap-2 p-2">
                   <p>{fixProposal.compiles ? "Voici votre code corrigé. Les lignes modifiées sont surlignées en vert." : "Voici une partie des corrections. Il restera une erreur à corriger vous-même (voir le conseil 💡)."}</p>
                   <pre className="max-h-[260px] overflow-auto border border-[#7f9db9] bg-[#b9d3b1] py-1" style={{ font: "12px 'Courier New', monospace" }} data-testid="code-corrige">
@@ -1627,6 +1637,7 @@ export function LarpStudio() {
           {dialog && (
             <div className="absolute inset-0 z-40" style={{ background: "rgba(0,0,0,.08)" }}>
               <DialogView
+                area={{ w: winW, h: winH }}
                 dialog={dialog}
                 close={() => setDialog(null)}
                 project={project}
@@ -1686,7 +1697,7 @@ export function LarpStudio() {
 
       {/* Outils d'affichage (hors de la fenêtre) : zoom et conseil d'orientation sur téléphone. */}
       {(fit < 0.8 || portrait) && (
-        <div className="fixed bottom-10 right-1 z-50 flex gap-1 rounded-full bg-black/45 p-0.5 text-white opacity-80 shadow" onClick={(e) => e.stopPropagation()}>
+        <div className={`fixed right-1 z-50 flex gap-1 rounded-full bg-black/45 p-0.5 text-white opacity-80 shadow ${portrait && !hidePortrait ? "bottom-36" : "bottom-10"}`} onClick={(e) => e.stopPropagation()}>
           <button type="button" aria-label="Réduire" className="h-7 w-7 rounded-full bg-white/15 text-base" onClick={() => setUserZoom((z) => Math.max(minZoom, +(z - 0.5).toFixed(1)))}>
             −
           </button>
@@ -1699,9 +1710,9 @@ export function LarpStudio() {
         </div>
       )}
       {portrait && !hidePortrait && (
-        <div className="fixed inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] z-50 flex items-start gap-2 rounded-lg bg-[#10264f] p-3 text-sm text-white shadow-lg" data-testid="conseil-paysage">
+        <div className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-50 flex items-start gap-2 rounded-lg bg-[#10264f] p-3 text-sm text-white shadow-lg" data-testid="conseil-paysage">
           <span className="text-xl leading-none">↻</span>
-          <p className="flex-1">Vous êtes sur le code. Balayez l&apos;écran pour voir le navigateur et les modèles (à gauche) ou les boutons. Tournez le téléphone (paysage) pour tout voir d&apos;un coup ; − / + en bas à droite changent la taille.</p>
+          <p className="flex-1">Tout tient dans l&apos;écran. « ☰ Modèles » (en haut à gauche) ouvre le navigateur et les modèles par-dessus le code. Tournez le téléphone (paysage) pour la disposition complète ; + en bas à droite agrandit.</p>
           <button type="button" className="rounded bg-white/15 px-2 py-1 text-xs" onClick={dismissTip}>
             OK
           </button>
@@ -1717,6 +1728,8 @@ export function LarpStudio() {
 // ---------------------------------------------------------------- Boîtes de dialogue
 
 interface DialogProps {
+  /** Taille de la fenêtre principale (plus étroite sur téléphone en portrait). */
+  area: { w: number; h: number };
   dialog: Dialog;
   close: () => void;
   project: LarpProject;
@@ -1740,7 +1753,12 @@ interface DialogProps {
 
 function DialogView(props: DialogProps) {
   const { dialog, close } = props;
-  const center = (w: number, h: number) => ({ left: (DW - w) / 2, top: Math.max(30, (DH - h) / 2 - 40), width: w });
+  const { w: AW, h: AH } = props.area;
+  // Centrée dans la fenêtre, et jamais plus large qu'elle (téléphone en portrait).
+  const center = (w: number, h: number) => {
+    const width = Math.min(w, AW - 8);
+    return { left: (AW - width) / 2, top: Math.max(30, (AH - h) / 2 - 40), width };
+  };
   switch (dialog.t) {
     case "nouveau":
       return <NewDialog {...props} style={center(380, 330)} />;
