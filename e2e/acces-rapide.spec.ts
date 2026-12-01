@@ -51,6 +51,24 @@ for (const appareil of Object.keys(APPAREILS) as Array<keyof typeof APPAREILS>) 
     for (const t of ["Kabila", `Grace${appareil}`, "Enseignant", "Féminin", "Université de Lubumbashi (UNILU)", "Agronomie", new Date().toLocaleDateString("fr-FR")]) await expect(carte).toContainText(t);
     // Université déjà donnée : aucune question supplémentaire.
     await expect(page.getByTestId("question-universite")).toHaveCount(0);
+
+    // Déjà connecté : le lien du site le dit, et la page de connexion ne recrée pas de compte.
+    await page.goto("/bienvenue");
+    await expect(page.getByTestId("compte-connecte")).toContainText(`Bonjour Grace${appareil}`);
+    await page.goto("/connexion");
+    await expect(page.getByTestId("deja-connecte")).toContainText(`Grace${appareil} Kabila`);
+    const encore = page.getByTestId("acces-rapide");
+    await encore.getByLabel("Nom", { exact: true }).fill("Kabila");
+    await encore.getByLabel("Prénom").fill("Doublon");
+    await encore.getByTestId("choisir-photo").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: PNG });
+    await encore.getByLabel("Masculin").check();
+    await encore.getByLabel("Université (établissement)").selectOption({ index: 1 });
+    await encore.getByLabel("Filière").selectOption("Droit");
+    await encore.getByRole("button", { name: "ACCÉDER À LA PLATEFORME" }).click();
+    await expect(page).toHaveURL(/tableau-de-bord/, { timeout: 30_000 });
+    await page.goto("/profil");
+    await expect(page.getByTestId("carte-profil")).toContainText(`Grace${appareil}`);
+    await expect(page.getByTestId("carte-profil")).not.toContainText("Doublon");
     await expect(carte.locator("img")).toHaveAttribute("src", /\/storage\/v1\/object\/public\/avatars\//);
     await expect(page.getByTestId("methode-connexion")).toContainText("Accès rapide");
     await expect(page.getByTestId("methode-connexion")).toContainText("n'est pas vérifié");

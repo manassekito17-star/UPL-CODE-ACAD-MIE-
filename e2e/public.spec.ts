@@ -51,6 +51,8 @@ test.describe("arrivée par un lien (WhatsApp, recherche…)", () => {
     await expect(portail).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quel éditeur souhaitez-vous utiliser ?");
+    // Compte : « Bonjour … vous êtes connecté » (session sur l'appareil) ou invitation à se connecter.
+    await expect(page.getByTestId("compte-connecte").or(page.getByTestId("compte-invite"))).toBeVisible();
     const titres = await portail.getByRole("heading", { level: 2 }).allTextContents();
     expect(titres.slice(0, 2)).toEqual(["Quel langage souhaitez-vous utiliser ?", "Vos travaux récents"]);
     // Cartes d'éditeurs : nom, description, fonctions, bouton « Ouvrir ».

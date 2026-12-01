@@ -38,7 +38,7 @@ async function getJson<T>(url: string): Promise<T | null> {
  * Centre de travail : 1) l'éditeur, 2) les langages compatibles avec cet éditeur,
  * 3) les travaux récents (appareil + compte) à reprendre.
  */
-export function WorkspaceHome() {
+export function WorkspaceHome({ account: signedIn = null }: { account?: { name: string; avatarUrl: string | null } | null }) {
   const [editor, setEditor] = useState<EditorId>("ide");
   const [works, setWorks] = useState<RecentWork[] | null>(null);
   const [account, setAccount] = useState<"inconnu" | "connecte" | "invite">("inconnu");
@@ -77,7 +77,9 @@ export function WorkspaceHome() {
       }
       const [larp, programs] = await Promise.all([getJson<{ projects: CloudRows["larp"] }>("/api/projects?type=larp"), getJson<{ programs: CloudRows["programs"] }>("/api/programs")]);
       setAccount("connecte");
-      setWorks([...local, ...cloudWorks({ projects: projects.projects, larp: larp?.projects, programs: programs?.programs })]);
+      // Ajout aux brouillons tels qu'ils sont maintenant (un brouillon supprimé entre-temps ne revient pas).
+      const cloud = cloudWorks({ projects: projects.projects, larp: larp?.projects, programs: programs?.programs });
+      setWorks((now) => [...(now ?? local).filter((w) => w.where === "appareil"), ...cloud]);
     })();
   }, []);
 
@@ -141,6 +143,26 @@ export function WorkspaceHome() {
           <p className="font-extrabold tracking-[0.14em] text-[#22d3ee]">ZENTECH WORKSPACE</p>
           <a href="/" className="text-sm text-white/70 no-underline hover:text-white">🏠 Accueil</a>
         </div>
+
+        {signedIn ? (
+          <div className="mt-4 flex items-center gap-3 rounded-2xl border border-[#14b8a6]/50 bg-[#14b8a6]/10 p-3" data-testid="compte-connecte">
+            {signedIn.avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={signedIn.avatarUrl} alt="" referrerPolicy="no-referrer" className="h-11 w-11 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#2563eb] font-bold">{(signedIn.name[0] ?? "?").toUpperCase()}</span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-semibold">👋 Bonjour {signedIn.name.split(" ")[0] || ""}</p>
+              <p className="text-xs text-white/70">Vous êtes connecté : vos travaux sont enregistrés dans votre compte.</p>
+            </div>
+            <a href="/tableau-de-bord" className="shrink-0 rounded-lg bg-[#2563eb] px-3 py-1.5 text-sm font-semibold text-white no-underline">Mon espace</a>
+          </div>
+        ) : (
+          <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-3 text-sm text-white/75" data-testid="compte-invite">
+            Déjà inscrit ? <a href="/connexion" className="font-semibold text-[#22d3ee]">Se connecter</a> pour retrouver votre compte, plutôt que d&apos;en créer un nouveau.
+          </div>
+        )}
 
         {/* 1. Éditeur */}
         <h1 className="mt-5 text-2xl font-bold tracking-tight sm:text-3xl">Quel éditeur souhaitez-vous utiliser ?</h1>

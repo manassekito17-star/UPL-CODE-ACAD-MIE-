@@ -23,6 +23,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
   const methode = str("methode");
   const role = str("role");
   const universite = typeof sp.universite === "string" ? sp.universite.trim().slice(0, 160) : "";
+  const doublons = str("doublons") === "1";
   const message = str("message");
 
   const supabase = await createClient();
@@ -64,9 +65,16 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
   for (const u of users) if (mainRole(u.id) === "etudiant") byUniversity.set(u.university || "Non renseignée", (byUniversity.get(u.university || "Non renseignée") ?? 0) + 1);
   const universityCounts = [...byUniversity].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr"));
   if (universite) users = users.filter((u) => (u.university || "Non renseignée") === universite);
+  // Même nom (sans tenir compte des majuscules, accents et espaces) : comptes créés plusieurs fois par la même personne ?
+  const nameKey = (n: string | null) => (n ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const sameName = new Map<string, number>();
+  for (const u of rows) if (nameKey(u.full_name)) sameName.set(nameKey(u.full_name), (sameName.get(nameKey(u.full_name)) ?? 0) + 1);
+  const duplicates = (u: Row) => (nameKey(u.full_name) ? (sameName.get(nameKey(u.full_name)) ?? 0) : 0);
+  const duplicateCount = users.filter((u) => duplicates(u) > 1).length;
+  if (doublons) users = users.filter((u) => duplicates(u) > 1).sort((a, b) => nameKey(a.full_name).localeCompare(nameKey(b.full_name)) || b.created_at.localeCompare(a.created_at));
   const filterHref = (u: string) => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ q, statut, methode, role, universite: u })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries({ q, statut, methode, role, universite: u, doublons: doublons ? "1" : "" })) if (v) p.set(k, v);
     return `/admin/utilisateurs${p.size ? `?${p}` : ""}`;
   };
   const ROLE_LABEL: Record<string, string> = { etudiant: "Étudiant", enseignant: "Enseignant", administrateur: "Administrateur" };
@@ -106,11 +114,20 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
               ))}
             </select>
           )}
+          <label className="flex items-center gap-1.5 text-sm text-gris-700">
+            <input type="checkbox" name="doublons" value="1" defaultChecked={doublons} /> Doublons possibles
+          </label>
           <button className="h-10 rounded-lg bg-electrique-600 px-4 text-sm font-semibold text-white">Filtrer</button>
           <span className="text-xs text-gris-500">{users.length} sur {total} compte(s)</span>
         </form>
       </Card>
 
+      {duplicateCount > 0 && !doublons && (
+        <Notice tone="info">
+          {duplicateCount} compte(s) portent le même nom qu&apos;un autre : la même personne a peut-être créé plusieurs comptes.{" "}
+          <Link href="/admin/utilisateurs?doublons=1" className="font-semibold underline">Voir les doublons possibles</Link>
+        </Notice>
+      )}
       {hasUniversity ? (
         <Card className="p-4" data-testid="etudiants-par-universite">
           <h2 className="text-sm font-bold text-nuit-900">Étudiants par université</h2>
@@ -158,7 +175,10 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/util
                         <span className="grid h-9 w-9 place-items-center rounded-full bg-electrique-100 text-xs font-bold text-electrique-600">{name.slice(0, 2).toUpperCase()}</span>
                       )}
                       <span className="min-w-0">
-                        <span className="block font-semibold text-nuit-900">{name} {u.id === me.id && <Badge tone="cyan">vous</Badge>}</span>
+                        <span className="block font-semibold text-nuit-900">
+                          {name} {u.id === me.id && <Badge tone="cyan">vous</Badge>}
+                          {duplicates(u) > 1 && <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800" data-testid="doublon">même nom ×{duplicates(u)}</span>}
+                        </span>
                         <span className="block truncate text-xs text-gris-500">{emails.get(u.id)}</span>
                       </span>
                     </Link>
