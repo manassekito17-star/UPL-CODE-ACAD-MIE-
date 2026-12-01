@@ -11,6 +11,7 @@ import { ACCOUNT_RULE, IP_RULES, attemptKey, hitAttempt, resetAttempts, waitMess
 import { decodeAvatar, saveAvatar } from "@/lib/avatar";
 import { fullNameOf, quickProfileSchema } from "@/lib/quick-access";
 import { getSettings } from "@/lib/settings";
+import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export interface AuthState {
@@ -187,6 +188,8 @@ export async function updatePassword(_prev: AuthState, form: FormData): Promise<
  */
 export async function quickAccess(_prev: AuthState, form: FormData): Promise<AuthState> {
   if (!isSupabaseConfigured()) return { error: "L'accès rapide n'est pas disponible en mode démonstration." };
+  // Déjà connecté sur cet appareil : pas de deuxième compte, retour à son espace.
+  if (await getCurrentUser()) redirect(safeNext(form.get("suite")));
   const parsed = quickProfileSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const photo = decodeAvatar(form.get("avatar_data"));
@@ -202,7 +205,7 @@ export async function quickAccess(_prev: AuthState, form: FormData): Promise<Aut
   const supabase = await createClient();
   const p = parsed.data;
   const { data, error } = await supabase.auth.signInAnonymously({
-    options: { data: { first_name: p.first_name, last_name: p.last_name, position: p.position, sex: p.sex, faculty: p.faculty, full_name: fullNameOf(p) } },
+    options: { data: { first_name: p.first_name, last_name: p.last_name, position: p.position, sex: p.sex, university: p.university, faculty: p.faculty, full_name: fullNameOf(p) } },
   });
   if (error || !data.user) {
     if (/anonymous.*disabled|disabled/i.test(error?.message ?? "")) {

@@ -60,7 +60,7 @@ test("espace personnel, administration privée, statistiques et export", async (
 
   // Export CSV (sans mot de passe ni jeton)
   const csv = await (await page.request.get("/admin/export/utilisateurs")).text();
-  expect(csv).toContain("Nom;E-mail;Connexion;Inscription;Dernière visite;Statut;Offre");
+  expect(csv).toContain("Nom;E-mail;Université;Filière;Connexion;Inscription;Dernière visite;Statut;Offre");
   expect(csv).toContain(email);
   expect(csv.toLowerCase()).not.toMatch(/password|mot de passe|token|jeton/);
   expect(await (await page.request.get("/admin/export/statistiques")).text()).toContain("Jour (UTC);Inscriptions;Utilisateurs actifs");

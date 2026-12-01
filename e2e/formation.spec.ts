@@ -35,6 +35,10 @@ test("un étudiant valide un chapitre en réussissant son évaluation", async ({
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page).toHaveURL(/tableau-de-bord/);
+  // Compte sans université : la plateforme la demande une fois.
+  await page.getByTestId("question-universite").getByLabel("Université (établissement)").selectOption({ index: 1 });
+  await page.getByTestId("question-universite").getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByTestId("question-universite")).toHaveCount(0);
 
   // Chapitre complet : composantes, organigramme et trace réels
   await page.goto("/formations/algorithmique/introduction-algorithmique");

@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Button, Field, inputClass, Notice } from "@/components/ui";
 import { PhotoField } from "@/components/auth/photo-field";
+import { UniversityField } from "@/components/auth/university-field";
 import { FILIERES, POSITIONS, SEXES } from "@/lib/quick-access";
 import { addEmail, updateProfile } from "./actions";
 
@@ -14,6 +15,7 @@ export interface ProfileData {
   sex: string | null;
   student_number: string | null;
   faculty: string | null;
+  university?: string | null;
   level: string;
   learning_goal: string | null;
   weekly_goal_minutes: number;
@@ -47,6 +49,7 @@ export function ProfileForm({ profile, avatarUrl }: { profile: ProfileData; avat
           </select>
         </Field>
       </div>
+      <UniversityField idPrefix="profil" defaultValue={profile.university ?? ""} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Filière" htmlFor="faculty" hint={known || !faculty ? undefined : "Filière personnalisée"}>
           <input id="faculty" name="faculty" list="liste-filieres" value={faculty} onChange={(e) => setFaculty(e.target.value)} maxLength={120} className={inputClass} />

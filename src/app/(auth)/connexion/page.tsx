@@ -6,6 +6,8 @@ import { Field, inputClass } from "@/components/ui";
 import { GoogleButton, OrSeparator } from "@/components/auth/google-button";
 import { publicEnv } from "@/lib/env";
 import { QuickAccessForm } from "@/components/auth/quick-access-form";
+import { AlreadySignedIn } from "@/components/auth/already-signed-in";
+import { getCurrentUser } from "@/lib/auth";
 import { signIn } from "../actions";
 
 export const metadata: Metadata = { title: "Connexion" };
@@ -13,8 +15,10 @@ export const metadata: Metadata = { title: "Connexion" };
 export default async function LoginPage({ searchParams }: PageProps<"/connexion">) {
   const sp = await searchParams;
   const suite = typeof sp.suite === "string" ? sp.suite : "";
+  const user = await getCurrentUser();
   return (
     <>
+      {user && <AlreadySignedIn user={user} />}
       <h1 className="text-2xl font-bold text-nuit-900">Accéder à la plateforme</h1>
       <p className="mb-6 mt-1 text-sm text-gris-700">Heureux de vous revoir sur {BRAND.name} ! Reprenez votre apprentissage.</p>
       {typeof sp.suite === "string" && sp.suite && !sp.erreur && (

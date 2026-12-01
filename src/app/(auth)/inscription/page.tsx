@@ -6,13 +6,17 @@ import { Field, inputClass } from "@/components/ui";
 import { GoogleButton, OrSeparator } from "@/components/auth/google-button";
 import { publicEnv } from "@/lib/env";
 import { QuickAccessForm } from "@/components/auth/quick-access-form";
+import { AlreadySignedIn } from "@/components/auth/already-signed-in";
+import { getCurrentUser } from "@/lib/auth";
 import { signUp } from "../actions";
 
 export const metadata: Metadata = { title: "Créer un compte" };
 
-export default function SignUpPage() {
+export default async function SignUpPage() {
+  const user = await getCurrentUser();
   return (
     <>
+      {user && <AlreadySignedIn user={user} />}
       <h1 className="text-2xl font-bold text-nuit-900">Créer un compte étudiant</h1>
       <p className="mb-6 mt-1 text-sm text-gris-700">Rejoignez {BRAND.name} gratuitement. Suivez votre progression, enregistrez vos programmes et accédez au professeur IA.</p>
       <section aria-labelledby="option-google" className="space-y-2">

@@ -26,7 +26,10 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profil">
     const old = await supabase.from("profiles").select("full_name, student_number, faculty, level, learning_goal, weekly_goal_minutes, created_at").eq("id", user.id).single();
     data = old.data ? { ...old.data, first_name: null, last_name: null, position: null, sex: null } : null;
   }
-  const p = data as (ProfileData & { created_at: string }) | null;
+  // Université : lue à part (sans effet si la base n'a pas encore la colonne).
+  const uni = await supabase.from("profiles").select("university").eq("id", user.id).maybeSingle();
+  const university = uni.error ? null : ((uni.data as { university: string | null } | null)?.university ?? null);
+  const p = data ? ({ ...(data as ProfileData & { created_at: string }), university } as ProfileData & { created_at: string }) : null;
   const hasGoogle = user.providers.includes("google");
   const initials = (p?.first_name?.[0] ?? user.fullName[0] ?? "?").toUpperCase() + (p?.last_name?.[0] ?? "").toUpperCase();
   const method = user.isAnonymous ? "Accès rapide (sans mot de passe)" : hasGoogle ? "Google" : "Adresse e-mail";
@@ -50,6 +53,7 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profil">
               <div><dt className="text-gris-500">Prénom</dt><dd className="font-semibold text-nuit-900">{p?.first_name || (p?.last_name ? "—" : user.fullName)}</dd></div>
               <div><dt className="text-gris-500">Poste</dt><dd className="font-semibold text-nuit-900">{p?.position ? POSITIONS[p.position as keyof typeof POSITIONS] : "—"}</dd></div>
               <div><dt className="text-gris-500">Sexe</dt><dd className="font-semibold text-nuit-900">{p?.sex ? SEXES[p.sex as keyof typeof SEXES] : "—"}</dd></div>
+              <div className="col-span-2"><dt className="text-gris-500">Université</dt><dd className="font-semibold text-nuit-900" data-testid="profil-universite">{p?.university || "—"}</dd></div>
               <div><dt className="text-gris-500">Filière</dt><dd className="font-semibold text-nuit-900">{p?.faculty || "—"}</dd></div>
               <div><dt className="text-gris-500">Profil créé le</dt><dd className="font-semibold text-nuit-900">{p?.created_at ? new Date(p.created_at).toLocaleDateString("fr-FR") : "—"}</dd></div>
             </dl>
