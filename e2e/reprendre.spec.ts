@@ -51,14 +51,17 @@ test("Laboratoire : l'algorithme écrit est retrouvé", async ({ page }) => {
   await expect.poll(async () => (await models(page))[0]?.value).toContain('ECRIRE("labo")');
 });
 
-test("ouverture de l'application : retour à la dernière page de travail", async ({ page }) => {
+test("ouverture de l'application : centre de travail ; IDE / Algo : leur dernière page", async ({ page }) => {
   await page.goto("/editeur?langage=python");
   await ready(page);
   await page.goto("/flow/classique");
   await expect(page.getByTestId("larp-fenetre")).toBeVisible({ timeout: 30_000 });
-  // Application principale : la dernière page ; application ZENTECH Algo : sa dernière page à elle.
+  // Application principale : d'abord la page des éditeurs (et la page d'accueil, les travaux récents).
   await page.goto("/reprendre");
-  await expect(page).toHaveURL(/\/flow\/classique$/);
+  await expect(page).toHaveURL(/\/bienvenue$/);
+  await expect(page.getByTestId("portail-editeurs")).toBeVisible();
+  await expect(page.getByTestId("editeur-larp")).toBeVisible();
+  // Application ZENTECH Algo : sa dernière page à elle.
   await page.goto("/reprendre?app=editeur");
   await expect(page).toHaveURL(/\/editeur\?langage=python$/);
   // Rien de gardé pour l'IDE : sa page de départ.

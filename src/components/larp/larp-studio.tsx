@@ -56,14 +56,15 @@ const SPECIAL_CHARS = ["←", "=", "==", "!=", "<>", "<", ">", "<=", ">=", "+", 
  * Barre des caractères spéciaux sous l'éditeur : un toucher tape le caractère au curseur.
  * Le clic ne prend pas le focus (onPointerDown/onMouseDown) : le clavier du téléphone reste ouvert.
  */
-function SpecialChars({ onType }: { onType: (c: string) => void }) {
+function SpecialChars({ onType, wrap = false }: { onType: (c: string) => void; wrap?: boolean }) {
+  // Téléphone en portrait : toutes les touches visibles, sur plusieurs lignes (comme dans la fenêtre large).
   return (
-    <div className="flex h-[24px] shrink-0 items-center gap-[2px] overflow-x-auto overflow-y-hidden border border-t-0 border-[#7f9db9] px-[2px]" style={{ background: FACE }} data-testid="caracteres-speciaux" title="Caractères spéciaux">
+    <div className={`flex shrink-0 items-center gap-[2px] border border-t-0 border-[#7f9db9] px-[2px] ${wrap ? "flex-wrap py-[2px]" : "h-[24px] overflow-x-auto overflow-y-hidden"}`} style={{ background: FACE }} data-testid="caracteres-speciaux" title="Caractères spéciaux">
       {["  ", ...SPECIAL_CHARS].map((c) => (
         <button
           type="button"
           key={c}
-          className="h-[20px] min-w-[22px] shrink-0 rounded-[3px] border border-[#003c74] px-1 font-mono text-[12px] leading-none text-black active:bg-[#f8d68a]"
+          className={`${wrap ? "h-[24px] min-w-[24px]" : "h-[20px] min-w-[22px]"} shrink-0 rounded-[3px] border border-[#003c74] px-1 font-mono text-[12px] leading-none text-black active:bg-[#f8d68a]`}
           style={{ background: "linear-gradient(180deg,#fff 0%,#ecebe6 85%,#d6d0c5 100%)" }}
           title={c === "  " ? "Tabulation (2 espaces)" : `Taper ${c}`}
           onPointerDown={(e) => e.preventDefault()}
@@ -146,7 +147,13 @@ export function LarpStudio() {
   useEffect(() => {
     // Le clavier du téléphone réduit la hauteur visible : on ne rétrécit pas la fenêtre pour autant
     // (seul un changement de largeur, donc d'orientation, recalcule la taille).
-    const on = () => setView((v) => (v.w !== window.innerWidth || window.innerHeight > v.h ? { w: window.innerWidth, h: window.innerHeight } : v));
+    // Taille de la zone d'affichage (sous la barre d'état du téléphone : heure, batterie).
+    const on = () => {
+      const box = screenRef.current;
+      const w = box?.offsetWidth || window.innerWidth;
+      const h = box?.offsetHeight || window.innerHeight;
+      setView((v) => (v.w !== w || h > v.h ? { w, h } : v));
+    };
     on();
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
@@ -1175,7 +1182,7 @@ export function LarpStudio() {
   const statusText = status === "input" ? "En exécution... (saisie attendue)" : status === "running" ? "En exécution..." : status === "paused" ? "En pause…" : "Terminé";
 
   return (
-    <div ref={screenRef} className="fixed inset-0 z-40 overflow-auto overscroll-none" style={{ background: "#3a6ea5" }} data-testid="larp-ecran" onClick={() => setMenu(null)}>
+    <div ref={screenRef} className="fixed inset-x-0 bottom-0 z-40 overflow-auto overscroll-none" style={{ background: "#3a6ea5", top: "env(safe-area-inset-top, 0px)" }} data-testid="larp-ecran" onClick={() => setMenu(null)}>
       {/* Cadre mis à l'échelle : même disposition que sur le PC du professeur. */}
       <div style={{ width: Math.max(winW * scale, view.w), height: Math.max(winH * scale, view.h), position: "relative" }}>
         <div
@@ -1370,7 +1377,7 @@ export function LarpStudio() {
                   />
                 )}
               </div>
-              {doc.kind !== "organigramme" && editable && <SpecialChars onType={(c) => editor.current?.type(c)} />}
+              {doc.kind !== "organigramme" && editable && <SpecialChars wrap={portrait} onType={(c) => editor.current?.type(c)} />}
               </div>
             </div>
 
@@ -1697,7 +1704,7 @@ export function LarpStudio() {
 
       {/* Outils d'affichage (hors de la fenêtre) : zoom et conseil d'orientation sur téléphone. */}
       {(fit < 0.8 || portrait) && (
-        <div className={`fixed right-1 z-50 flex gap-1 rounded-full bg-black/45 p-0.5 text-white opacity-80 shadow ${portrait && !hidePortrait ? "bottom-36" : "bottom-10"}`} onClick={(e) => e.stopPropagation()}>
+        <div className="fixed right-1 bottom-10 z-50 flex gap-1 rounded-full bg-black/45 p-0.5 text-white opacity-80 shadow" onClick={(e) => e.stopPropagation()}>
           <button type="button" aria-label="Réduire" className="h-7 w-7 rounded-full bg-white/15 text-base" onClick={() => setUserZoom((z) => Math.max(minZoom, +(z - 0.5).toFixed(1)))}>
             −
           </button>
@@ -1710,7 +1717,7 @@ export function LarpStudio() {
         </div>
       )}
       {portrait && !hidePortrait && (
-        <div className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-50 flex items-start gap-2 rounded-lg bg-[#10264f] p-3 text-sm text-white shadow-lg" data-testid="conseil-paysage">
+        <div className="fixed inset-x-2 top-1/2 z-50 flex -translate-y-1/2 items-start gap-2 rounded-lg bg-[#10264f] p-3 text-sm text-white shadow-lg" data-testid="conseil-paysage">
           <span className="text-xl leading-none">↻</span>
           <p className="flex-1">Tout tient dans l&apos;écran. « ☰ Modèles » (en haut à gauche) ouvre le navigateur et les modèles par-dessus le code. Tournez le téléphone (paysage) pour la disposition complète ; + en bas à droite agrandit.</p>
           <button type="button" className="rounded bg-white/15 px-2 py-1 text-xs" onClick={dismissTip}>
