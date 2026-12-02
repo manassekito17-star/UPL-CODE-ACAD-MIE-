@@ -203,6 +203,18 @@ test("Interface classique sur iPhone (portrait) : la fenêtre tient dans l'écra
     const b = (await page.getByTestId(id).boundingBox())!;
     expect(b.x + b.width).toBeLessThanOrEqual(vp.width + 1);
   }
+  // Conseil d'utilisation : « OK » le ferme.
+  await page.getByTestId("conseil-paysage").getByRole("button", { name: "OK" }).tap();
+  // Touches des caractères spéciaux : toutes visibles dans l'écran (sur plusieurs lignes).
+  for (const id of ["car-tab", "car-←", "car-^", "car-≠", "car-É"]) {
+    const b = (await page.getByTestId(id).boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(vp.width + 1);
+    expect(b.y + b.height).toBeLessThanOrEqual(vp.height + 1);
+  }
+  await page.getByTestId("zone-code").fill("");
+  await page.getByTestId("car-≠").tap();
+  await expect.poll(() => page.getByTestId("zone-code").inputValue()).toContain("≠");
   // « ☰ Modèles » : le panneau s'ouvre par-dessus le code et un modèle s'insère au toucher.
   await expect(page.getByTestId("panneau-lateral")).toHaveCount(0);
   await page.getByTestId("bouton-panneau").tap();
