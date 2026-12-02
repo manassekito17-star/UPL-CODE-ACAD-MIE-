@@ -231,6 +231,34 @@ test("Interface classique sur iPhone (portrait) : la fenêtre tient dans l'écra
   await context.close();
 });
 
+test("Interface classique : on tourne le téléphone, la fenêtre remplit tout l'écran", async ({ browser }) => {
+  const opts: Record<string, unknown> = { ...devices["iPhone 13"] };
+  delete opts.defaultBrowserType;
+  const context = await browser.newContext(opts);
+  const page = await context.newPage();
+  await openClassic(page);
+  await expect(page.getByTestId("bouton-panneau")).toBeVisible();
+  // Rotation en paysage : disposition complète (panneau latéral), sans bande vide sur les côtés.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.getByTestId("bouton-panneau")).toHaveCount(0);
+  await expect(page.getByTestId("navigateur")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const b = (await page.getByTestId("larp-fenetre").boundingBox())!;
+      return Math.round(b.x) <= 1 && b.width >= 842 && b.height >= 386;
+    })
+    .toBe(true);
+  // Toutes les touches spéciales restent visibles.
+  const last = (await page.getByTestId("car-É").boundingBox())!;
+  expect(last.x + last.width).toBeLessThanOrEqual(845);
+  // Retour en portrait : la fenêtre retient la largeur de l'écran.
+  await page.setViewportSize({ width: 390, height: 664 });
+  await expect(page.getByTestId("bouton-panneau")).toBeVisible();
+  const b = (await page.getByTestId("larp-fenetre").boundingBox())!;
+  expect(b.x + b.width).toBeLessThanOrEqual(391);
+  await context.close();
+});
+
 test("Interface classique : projet enregistré dans le compte, retrouvé depuis un autre appareil", async ({ page, browser }) => {
   test.skip(await isDemoMode(page), "Supabase non configuré");
   await openClassic(page);

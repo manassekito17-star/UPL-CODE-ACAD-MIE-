@@ -148,15 +148,28 @@ export function LarpStudio() {
     // Le clavier du téléphone réduit la hauteur visible : on ne rétrécit pas la fenêtre pour autant
     // (seul un changement de largeur, donc d'orientation, recalcule la taille).
     // Taille de la zone d'affichage (sous la barre d'état du téléphone : heure, batterie).
+    // Mesure faite sur la fenêtre du navigateur (toujours à jour), moins la barre d'état en haut.
     const on = () => {
-      const box = screenRef.current;
-      const w = box?.offsetWidth || window.innerWidth;
-      const h = box?.offsetHeight || window.innerHeight;
+      const top = Math.max(0, screenRef.current?.getBoundingClientRect().top ?? 0);
+      const w = window.innerWidth;
+      const h = Math.max(1, window.innerHeight - top);
       setView((v) => (v.w !== w || h > v.h ? { w, h } : v));
     };
+    // Rotation du téléphone : certains téléphones donnent la nouvelle taille un peu après l'évènement.
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const later = () => {
+      on();
+      requestAnimationFrame(on);
+      timers.push(setTimeout(on, 250), setTimeout(on, 700));
+    };
     on();
-    window.addEventListener("resize", on);
-    return () => window.removeEventListener("resize", on);
+    window.addEventListener("resize", later);
+    window.addEventListener("orientationchange", later);
+    return () => {
+      window.removeEventListener("resize", later);
+      window.removeEventListener("orientationchange", later);
+      timers.forEach(clearTimeout);
+    };
   }, []);
   const portrait = view.h > view.w && view.w < 700;
   // Conseil « balayez / tournez le téléphone » : une seule fois par appareil (« OK » le retire pour de bon).
@@ -179,12 +192,13 @@ export function LarpStudio() {
       /* ignoré */
     }
   };
-  // PC / paysage : toute la fenêtre visible (même disposition que sur le PC du professeur).
+  // Ordinateur / paysage : disposition du PC du professeur, étirée pour remplir tout l'écran.
   // Téléphone en portrait : la fenêtre prend la largeur de l'écran et toute sa hauteur, sans
   // déborder sur le côté ; le navigateur et les modèles s'ouvrent par-dessus le code (bouton « Modèles »).
+  // Paysage / ordinateur : la fenêtre s'élargit (ou s'allonge) pour remplir tout l'écran.
   const fit = portrait ? view.w / PW : Math.min(view.w / DW, (view.h - 2) / DH);
-  const winW = portrait ? PW : DW;
-  const winH = portrait ? Math.max(420, Math.floor((view.h - 2) / fit)) : DH;
+  const winW = portrait ? PW : Math.max(DW, Math.floor(view.w / fit));
+  const winH = portrait ? Math.max(420, Math.floor((view.h - 2) / fit)) : Math.max(DH, Math.floor((view.h - 2) / fit));
   const scale = fit * userZoom;
   /** « − » ne réduit pas en dessous de la taille qui tient dans l'écran. */
   const minZoom = 1;
@@ -1377,7 +1391,7 @@ export function LarpStudio() {
                   />
                 )}
               </div>
-              {doc.kind !== "organigramme" && editable && <SpecialChars wrap={portrait} onType={(c) => editor.current?.type(c)} />}
+              {doc.kind !== "organigramme" && editable && <SpecialChars wrap={portrait || fit < 0.8} onType={(c) => editor.current?.type(c)} />}
               </div>
             </div>
 
