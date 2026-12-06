@@ -32,6 +32,7 @@ export function Info({ label, value }: { label: string; value: string }) {
 /** Couleur : pastille, code hexadécimal modifiable, bouton « couleur de premier plan ». */
 export function ColorRow({ label, value, editable, onCommit, testID }: { label: string; value: string; editable: boolean; onCommit: (hex: string) => string | null; testID?: string }) {
   const foreground = useWorkspaceStore((s) => s.foreground);
+  const openColorPicker = useWorkspaceStore((s) => s.openColorPicker);
   const [text, setText] = useState(value);
   const [shown, setShown] = useState(value);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +53,14 @@ export function ColorRow({ label, value, editable, onCommit, testID }: { label: 
         <WText dim style={styles.colorLabel}>
           {label}
         </WText>
-        <View style={[styles.chip, { backgroundColor: value }]} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label} ${value} : ouvrir le sélecteur de couleurs`}
+          disabled={!editable}
+          onPress={() => openColorPicker({ title: label, initial: value, apply: (hex) => onCommit(hex) })}
+          style={[styles.chip, { backgroundColor: value }]}
+          testID={testID ? `${testID}-chip` : undefined}
+        />
         <TextInput
           accessibilityLabel={`${label} (code hexadécimal)`}
           value={text}

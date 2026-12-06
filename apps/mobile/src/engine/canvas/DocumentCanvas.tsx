@@ -102,6 +102,8 @@ export interface DocumentCanvasProps {
   resources?: RenderResources;
   /** Outil Sélection : tap au point (x, y) du document. */
   onTapDocument?: (x: number, y: number) => void;
+  /** Outil Sélection : double toucher sur un texte, pour modifier son contenu. */
+  onEditText?: (id: string) => void;
   /** Outil Sélection : un calque modifiable commence à être déplacé au doigt. */
   onLayerDragStart?: (id: string) => void;
   /**
@@ -416,7 +418,7 @@ function ToolOverlay({
   scale: SharedValue<number>;
   selection: string | null;
   draftBox: SharedValue<{ x0: number; y0: number; x1: number; y1: number } | null>;
-  draftPoints: SharedValue<{ x: number; y: number }[]>;
+  draftPoints: SharedValue<{ x: number; y: number; p?: number }[]>;
   pendingPoints?: readonly { x: number; y: number }[];
   cropBox: { x: number; y: number; width: number; height: number } | null;
   brushPreview: BrushPreview | null;
@@ -712,6 +714,7 @@ export function DocumentCanvas({
   selectedLayerId = null,
   resources = NO_RESOURCES,
   onTapDocument,
+  onEditText,
   onLayerDragStart,
   onLayerTransformed,
   view: externalView,
@@ -755,10 +758,11 @@ export function DocumentCanvas({
   // (lasso polygonal, zoom…), dont deux touchers rapprochés sont deux actions.
   const doubleTapZooms = useSharedValue(drawGestureOf(tool) === 'none');
   const draftBox = useSharedValue<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const draftPoints = useSharedValue<{ x: number; y: number }[]>([]);
+  const draftPoints = useSharedValue<{ x: number; y: number; p?: number }[]>([]);
   const auto = useSharedValue(autoSelect);
   const controls = useSharedValue(showTransformControls);
   const hitLayers = useSharedValue<HitCandidate[]>([]);
+  const textIds = useSharedValue<string[]>([]);
   const selected = useSharedValue<SelectedInfo | null>(null);
   // Repères et magnétisme, copiés pour le thread UI.
   const guidesSV = useSharedValue<readonly Guide[]>(guides);
@@ -830,6 +834,7 @@ export function DocumentCanvas({
   const selectedEditable = !!selectedLayer && !isEffectivelyLocked({ layers: layers as Layer[] }, selectedLayer.id) && !selectedLayer.locks.position;
   useEffect(() => {
     hitLayers.set(hitCandidates(layers));
+    textIds.set(layers.filter((l) => l.type === 'text').map((l) => l.id));
     layerLines.set(
       layers
         .filter((l) => l.visible && !isDocumentWide(l))
@@ -848,7 +853,7 @@ export function DocumentCanvas({
           }
         : null,
     );
-  }, [layers, selectedLayer, selectedEditable, hitLayers, selected, layerLines]);
+  }, [layers, selectedLayer, selectedEditable, hitLayers, textIds, selected, layerLines]);
 
   // Fin d'une manipulation : l'aperçu reste affiché jusqu'à ce que la nouvelle
   // géométrie du calque soit rendue, puis il est retiré (pas de retour visuel
@@ -893,6 +898,7 @@ export function DocumentCanvas({
     [layers, onLayerTransformed, endManipulation],
   );
   const tapAt = useCallback((x: number, y: number) => onTapDocument?.(x, y), [onTapDocument]);
+  const editText = useCallback((id: string) => onEditText?.(id), [onEditText]);
 
   // Cache du rendu : recalculé seulement quand le contenu change.
   const { width, height, background } = document;
@@ -1025,6 +1031,15 @@ export function DocumentCanvas({
     maxDistance: TAP_MAX_DISTANCE,
     onActivate: (e) => {
       'worklet';
+      // Outil Sélection : double toucher sur un texte → modifier son contenu (au lieu du zoom).
+      if (selectTool.get()) {
+        const s0 = scale.get();
+        const hit = hitTest(hitLayers.get(), (e.x - tx.get()) / s0, (e.y - ty.get()) / s0);
+        if (hit && textIds.get().includes(hit.id)) {
+          scheduleOnRN(editText, hit.id);
+          return;
+        }
+      }
       const now = { scale: scale.get(), x: tx.get(), y: ty.get() };
       const fit = fitToViewport(docSize.get(), view.get(), FIT_PADDING, fitInsets.get());
       const target = isFitted(now, fit)
@@ -1165,7 +1180,8 @@ export function DocumentCanvas({
       const x = (e.x - tx.get()) / s;
       const y = (e.y - ty.get()) / s;
       if (drawKind.get() === 'box') draftBox.set({ x0: x, y0: y, x1: x, y1: y });
-      else draftPoints.set([{ x, y }]);
+      // Pression du stylet (Android, iPad) quand le matériel la fournit.
+      else draftPoints.set([e.stylusData ? { x, y, p: e.stylusData.pressure } : { x, y }]);
     },
     onUpdate: (e) => {
       'worklet';
@@ -1180,7 +1196,7 @@ export function DocumentCanvas({
       const pts = draftPoints.get();
       const last = pts[pts.length - 1];
       // Un point tous les 2 points écran au moins : chemin fidèle et léger.
-      if (!last || Math.hypot(x - last.x, y - last.y) * s >= 2) draftPoints.set([...pts, { x, y }]);
+      if (!last || Math.hypot(x - last.x, y - last.y) * s >= 2) draftPoints.set([...pts, e.stylusData ? { x, y, p: e.stylusData.pressure } : { x, y }]);
     },
     onFinalize: (e) => {
       'worklet';

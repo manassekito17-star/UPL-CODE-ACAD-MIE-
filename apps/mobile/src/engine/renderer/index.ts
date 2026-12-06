@@ -41,7 +41,7 @@ export {
   type ExportResult,
   type ExportSettings,
 } from './export';
-export { IDENTITY_COLOR_MATRIX, adjustmentColorFilter, adjustmentMatrix, contentAlpha, drawDocumentWideLayer, gradientShader, layerPaint, skiaBlendMode } from './compose';
+export { IDENTITY_COLOR_MATRIX, adjustmentColorFilter, adjustmentMatrix, contentAlpha, drawDocumentWideLayer, gradientShader, layerPaint, pointGradientShader, skiaBlendMode } from './compose';
 export { quadMatrix, warpMatrix } from './warp';
 export { drawLayerMask, effectsFilter, effectsPaint } from './effects';
 export { buildPdf, exportLayers, exportPdf, exportSelection, exportSlices, renderRegion, type FileResult } from './batchExport';

@@ -15,7 +15,7 @@ import {
   type PixelLayer,
 } from '@/engine/layers';
 import { applyAdjustment, applyFilter, boxBlur } from '@/engine/adjust';
-import { NO_RESOURCES, type RenderResources } from '@/engine/renderer';
+import { BACKGROUND_FILL, NO_RESOURCES, pointGradientShader, type RenderResources } from '@/engine/renderer';
 import { selectionBounds } from '@/engine/selection';
 
 import {
@@ -70,6 +70,22 @@ export function drawFill(canvas: SkCanvas, color: string, doc: DocSize): void {
 export interface PixelContext {
   images: ImageLookup;
   sink: TileSink;
+}
+
+/**
+ * Ressources de rendu qui voient aussi les tuiles produites pendant la même
+ * opération (calque converti juste avant : image importée, arrière-plan).
+ * Sans cela, la lecture des pixels d'un calque tout juste converti le
+ * croirait vide (cause de la gomme magique sans effet sur une photo).
+ */
+export function seeing(resources: RenderResources, ctx: PixelContext): RenderResources {
+  if ((resources.images as unknown) === (ctx.images as unknown)) return resources;
+  const base = resources.images;
+  const images = {
+    get: (uri: string) => base.get(uri) ?? ctx.images.get(uri),
+    has: (uri: string) => base.has(uri) || ctx.images.get(uri) !== undefined,
+  } as unknown as ReadonlyMap<string, SkImage>;
+  return { ...resources, images };
 }
 
 /** Pinceau, crayon ou gomme : un coup = une étape d'historique. */
@@ -151,6 +167,10 @@ export interface BucketOptions {
   contiguous: boolean;
   /** Analyser l'image visible (tous les calques) plutôt que le seul calque. */
   sampleAll: boolean;
+  /** Bords lissés (absent : oui). */
+  antialias?: boolean;
+  /** Opacité du remplissage, 0 à 1 (absent : 1). */
+  opacity?: number;
 }
 
 /** Pot de peinture : remplit la zone de couleur proche autour du point. */
@@ -165,7 +185,7 @@ export function bucketFill(
 ): GraphicDocument {
   const layer = paintTarget(doc, id);
   if (point.x < 0 || point.y < 0 || point.x >= doc.width || point.y >= doc.height) return doc;
-  const raster = rasterize(doc, options.sampleAll ? 'all' : [{ ...layer, parentId: null }], resources);
+  const raster = rasterize(doc, options.sampleAll ? 'all' : [{ ...layer, parentId: null }], seeing(resources, ctx));
   const region = maskToSelection(colorMask(raster, point, options.tolerance, options.contiguous), raster.width, raster.height, raster.scale, doc);
   if (!region) return doc;
   const path = Skia.Path.MakeFromSVGString(region);
@@ -179,6 +199,8 @@ export function bucketFill(
     (c) => {
       const p = Skia.Paint();
       p.setColor(Skia.Color(color));
+      p.setAlphaf(Math.min(1, Math.max(0.01, options.opacity ?? 1)));
+      p.setAntiAlias(options.antialias !== false);
       c.drawPath(path, p);
     },
     { ...clipOf(doc), lockTransparency: !!layer.locks.transparency },
@@ -186,9 +208,17 @@ export function bucketFill(
   return replaceLayer(doc, next);
 }
 
-export type GradientToolKind = 'linear' | 'radial';
+export type GradientToolKind = 'linear' | 'radial' | 'angle' | 'reflected' | 'diamond';
 
-/** Outil Dégradé : premier plan → arrière-plan entre deux points, dans la sélection. */
+export interface GradientToolOptions {
+  /** 0 à 1 (absent : 1). */
+  opacity?: number;
+  reverse?: boolean;
+  /** Seconde couleur transparente (premier plan → transparent). */
+  toTransparent?: boolean;
+}
+
+/** Outil Dégradé : premier plan → arrière-plan (ou transparent) entre deux points, dans la sélection. */
 export function gradientStroke(
   doc: GraphicDocument,
   id: string,
@@ -197,15 +227,16 @@ export function gradientStroke(
   colors: readonly [string, string],
   kind: GradientToolKind,
   ctx: PixelContext,
+  options: GradientToolOptions = {},
 ): GraphicDocument {
   const layer = paintTarget(doc, id);
   const length = Math.hypot(to.x - from.x, to.y - from.y);
   if (length < 1) return doc;
-  const cs = [Skia.Color(colors[0]), Skia.Color(colors[1])];
-  const shader =
-    kind === 'radial'
-      ? Skia.Shader.MakeRadialGradient(Skia.Point(from.x, from.y), length, cs, null, TileMode.Clamp)
-      : Skia.Shader.MakeLinearGradient(Skia.Point(from.x, from.y), Skia.Point(to.x, to.y), cs, null, TileMode.Clamp);
+  const stops = [
+    { offset: 0, color: colors[0], opacity: 1 },
+    { offset: 1, color: colors[1], opacity: options.toTransparent ? 0 : 1 },
+  ];
+  const shader = pointGradientShader(kind, from, to, options.reverse ? stops.map((st) => ({ ...st, offset: 1 - st.offset })).reverse() : stops);
   const next = paintPixels(
     layer,
     ctx.images,
@@ -215,6 +246,7 @@ export function gradientStroke(
       const p = Skia.Paint();
       p.setShader(shader);
       p.setDither(true);
+      p.setAlphaf(Math.min(1, Math.max(0.01, options.opacity ?? 1)));
       c.drawRect(Skia.XYWHRect(0, 0, doc.width, doc.height), p);
     },
     { ...clipOf(doc), lockTransparency: !!layer.locks.transparency },
@@ -568,7 +600,7 @@ export function retouchStroke(
   };
   if (R.w <= 0 || R.h <= 0) return doc;
   const solo = [{ ...layer, parentId: null, opacity: 1, blendMode: 'normal', visible: true, fillOpacity: 1 } as Layer];
-  const full = renderLayersImage(doc, solo, resources);
+  const full = renderLayersImage(doc, solo, seeing(resources, ctx));
   const offset = options.sourceOffset;
   if ((kind === 'clone-stamp' || kind === 'healing') && !offset) throw new LayerError('Définissez d’abord la source (bouton « Source » de la barre d’options, puis touchez l’image).', 'invalid');
 
@@ -703,7 +735,7 @@ export function backgroundEraseStroke(
 ): GraphicDocument {
   const layer = paintTarget(doc, id);
   if (points.length === 0) return doc;
-  const raster = rasterize(doc, [{ ...layer, parentId: null, opacity: 1, visible: true } as Layer], resources);
+  const raster = rasterize(doc, [{ ...layer, parentId: null, opacity: 1, visible: true } as Layer], seeing(resources, ctx));
   const region = maskToSelection(colorMask(raster, points[0] as { x: number; y: number }, tolerance, false), raster.width, raster.height, raster.scale, doc);
   if (!region) return doc;
   const clip = doc.selection ? Skia.Path.MakeFromOp(Skia.Path.MakeFromSVGString(region) as SkPath, Skia.Path.MakeFromSVGString(doc.selection) as SkPath, PathOp.Intersect)?.toSVGString() ?? null : region;
@@ -773,4 +805,118 @@ export function historyStroke(
     { ...clipOf(doc), lockTransparency: !!layer.locks.transparency },
   );
   return replaceLayer(doc, next);
+}
+
+
+// ---------------------------------------------------------------------------
+// Calque cible des outils de pixels (moteur d'interaction commun)
+// ---------------------------------------------------------------------------
+
+/**
+ * Arrière-plan → calque : la couleur de fond du document devient un calque
+ * de pixels « Arrière-plan » tout en bas, et le fond du document devient
+ * transparent. Rendu identique ; on peut alors effacer le fond.
+ */
+export function backgroundToLayer(doc: GraphicDocument, newId: string, ctx: PixelContext): { doc: GraphicDocument; id: string } {
+  if (doc.background === 'transparent') throw new LayerError('Le document n’a pas d’arrière-plan : choisissez un calque.', 'invalid');
+  const color = doc.background === 'color' ? (doc.backgroundColor ?? '#FFFFFF') : BACKGROUND_FILL[doc.background];
+  const base = { ...createPixelLayer({ ...doc, layers: [] }, newId), name: 'Arrière-plan', x: 0, y: 0, width: doc.width, height: doc.height, pixelWidth: doc.width, pixelHeight: doc.height };
+  const filled = paintPixels(base, ctx.images, ctx.sink, 'all', (c) => drawFill(c, color, doc));
+  return { doc: { ...doc, background: 'transparent', layers: [filled, ...doc.layers] }, id: newId };
+}
+
+export type PixelTargetChange = 'none' | 'image-rasterized' | 'background-converted';
+
+/**
+ * Calque où un outil de pixels agit, en le rendant modifiable si besoin :
+ * - calque de pixels : tel quel ;
+ * - calque image : converti en calque de pixels (même nom, même place) ;
+ * - aucun calque actif et document à fond coloré : l'arrière-plan devient un calque ;
+ * - texte, forme, remplissage, réglage, groupe : refus expliqué (Calque › Pixelliser).
+ */
+export function resolvePixelTarget(
+  doc: GraphicDocument,
+  id: string | null,
+  resources: RenderResources,
+  ctx: PixelContext,
+  newId: string,
+): { doc: GraphicDocument; id: string; change: PixelTargetChange } {
+  const layer = id ? findLayer(doc, id) : undefined;
+  if (layer?.type === 'pixel') return { doc, id: layer.id, change: 'none' };
+  if (layer?.type === 'image') {
+    if (isEffectivelyLocked(doc, layer.id) || layer.locks.pixels) throw new LayerError('Calque verrouillé : déverrouillez-le pour le modifier.', 'locked');
+    return { doc: rasterizeLayer(doc, layer.id, resources, ctx.sink), id: layer.id, change: 'image-rasterized' };
+  }
+  if (!layer) {
+    const converted = backgroundToLayer(doc, newId, ctx);
+    return { ...converted, change: 'background-converted' };
+  }
+  const what = layer.type === 'text' ? 'un texte' : layer.type === 'shape' ? 'une forme' : layer.type === 'group' ? 'un groupe' : 'un calque de remplissage ou de réglage';
+  throw new LayerError(`« ${layer.name} » est ${what} : cet outil agit sur des pixels. Pixellisez-le (Calque › Pixelliser) ou choisissez un calque de pixels.`, 'invalid');
+}
+
+export interface MagicEraseOptions {
+  tolerance: number;
+  contiguous: boolean;
+  /** Analyser l'image visible plutôt que le seul calque. */
+  sampleAll: boolean;
+  /** Bords lissés. */
+  antialias: boolean;
+  /** 0 à 1 : part de l'opacité retirée. */
+  opacity: number;
+}
+
+/**
+ * Gomme magique : lit la couleur sous le doigt, cherche les pixels proches
+ * (tolérance ; reliés au point si « contigu »), et les rend transparents
+ * sur le calque. Renvoie aussi la part du calque effacée (protection contre
+ * les effacements accidentels : l'interface prévient au-delà d'un seuil).
+ */
+export function magicErase(
+  doc: GraphicDocument,
+  id: string,
+  point: { x: number; y: number },
+  options: MagicEraseOptions,
+  resources: RenderResources,
+  ctx: PixelContext,
+): { doc: GraphicDocument; erasedRatio: number } {
+  const layer = paintTarget(doc, id);
+  if (point.x < 0 || point.y < 0 || point.x >= doc.width || point.y >= doc.height) return { doc, erasedRatio: 0 };
+  const solo = [{ ...layer, parentId: null, opacity: 1, blendMode: 'normal', visible: true } as Layer];
+  const visible = seeing(resources, ctx);
+  const raster = rasterize(doc, options.sampleAll ? 'all' : solo, visible);
+  const mask = colorMask(raster, point, Math.min(255, Math.max(0, options.tolerance)), options.contiguous);
+  // Seuls les pixels qui ont de la matière sur ce calque comptent.
+  const own = options.sampleAll ? rasterize(doc, solo, visible) : raster;
+  let erased = 0;
+  let opaque = 0;
+  for (let i = 0; i < mask.length; i += 1) {
+    if ((own.data[i * 4 + 3] ?? 0) > 0) {
+      opaque += 1;
+      if (mask[i]) erased += 1;
+    }
+  }
+  const region = maskToSelection(mask, raster.width, raster.height, raster.scale, doc);
+  if (!region || erased === 0) return { doc, erasedRatio: 0 };
+  const inside = doc.selection
+    ? (Skia.Path.MakeFromOp(Skia.Path.MakeFromSVGString(region) as SkPath, Skia.Path.MakeFromSVGString(doc.selection) as SkPath, PathOp.Intersect)?.toSVGString() ?? null)
+    : region;
+  if (!inside) return { doc, erasedRatio: 0 };
+  const bounds = selectionBounds(inside, doc);
+  if (!bounds) return { doc, erasedRatio: 0 };
+  const opacity = Math.min(1, Math.max(0.01, options.opacity));
+  const next = paintPixels(
+    layer,
+    ctx.images,
+    ctx.sink,
+    bounds,
+    (c) => {
+      const p = Skia.Paint();
+      p.setColor(Skia.Color('#000000'));
+      p.setAlphaf(opacity);
+      c.drawRect(Skia.XYWHRect(0, 0, doc.width, doc.height), p);
+    },
+    { clip: inside, erase: true, antialias: options.antialias },
+  );
+  return { doc: replaceLayer(doc, next), erasedRatio: opaque > 0 ? erased / opaque : 0 };
 }

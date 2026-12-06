@@ -1,4 +1,4 @@
-import { AlphaType, BlendMode, BlurStyle, ClipOp, ColorType, PaintStyle, PathOp, Skia, StrokeCap, StrokeJoin, type SkCanvas, type SkImage, type SkPath } from '@shopify/react-native-skia';
+import { AlphaType, BlendMode, BlurStyle, TileMode, ClipOp, ColorType, PathOp, Skia, type SkCanvas, type SkImage, type SkPath } from '@shopify/react-native-skia';
 
 import { DOCUMENT_LIMITS, type GraphicDocument } from '@/engine/documents';
 import { PIXEL_TILE_SIZE, layerMatrix, type BlendMode as LayerBlendMode, type Layer, type PixelLayer } from '@/engine/layers';
@@ -112,6 +112,8 @@ export interface PaintOptions {
   lockTransparency?: boolean;
   /** Mode de fusion de la peinture (pinceau : Produit, Superposition…). */
   blendMode?: LayerBlendMode;
+  /** Lissage des bords de la découpe (sélection, zone de couleur). Absent : oui. */
+  antialias?: boolean;
 }
 
 /**
@@ -166,7 +168,7 @@ export function paintPixels(
     canvas.save();
     canvas.translate(-col * T, -row * T);
     canvas.concat(toPixel);
-    if (clip && !options.feather) canvas.clipPath(clip, ClipOp.Intersect, true);
+    if (clip && !options.feather) canvas.clipPath(clip, ClipOp.Intersect, options.antialias !== false);
     const composite = Skia.Paint();
     composite.setBlendMode(
       options.erase
@@ -427,12 +429,27 @@ export interface BrushSettings {
   size: number;
   /** 0 (flou) à 1 (net). */
   hardness: number;
-  /** 0 à 1. */
+  /** Opacité maximale du coup (0 à 1) : les empreintes ne la dépassent pas. */
   opacity: number;
+  /** Flux (0 à 1) : quantité de peinture par empreinte ; les passages se cumulent jusqu'à l'opacité. Absent : 1. */
+  flow?: number;
+  /** Espacement des empreintes, en % du diamètre (1 à 200). Absent : 10 %. */
+  spacing?: number;
+  /** Lissage du tracé (0 à 100 %). */
+  smoothing?: number;
+  /** Forme de la pointe. */
+  tip?: 'round' | 'square';
   /** Crayon : bord net sans lissage. */
   aliased?: boolean;
   /** Mode de fusion du coup avec les pixels du calque (Normal par défaut). */
   mode?: LayerBlendMode;
+}
+
+/** Point d'un tracé : coordonnées du document et pression du stylet (0 à 1) quand elle est connue. */
+export interface StrokePoint {
+  x: number;
+  y: number;
+  p?: number;
 }
 
 /** Tracé du pinceau (un point seul donne un disque). */
@@ -446,22 +463,77 @@ export function brushPath(points: readonly { x: number; y: number }[]): SkPath {
   return b.build();
 }
 
-/** Dessine un coup de pinceau (en coordonnées du document). */
-export function drawBrush(canvas: SkCanvas, points: readonly { x: number; y: number }[], brush: BrushSettings): void {
-  const paint = Skia.Paint();
-  paint.setColor(Skia.Color(brush.color));
-  paint.setStyle(PaintStyle.Stroke);
-  paint.setStrokeCap(StrokeCap.Round);
-  paint.setStrokeJoin(StrokeJoin.Round);
-  paint.setAntiAlias(!brush.aliased);
-  const soft = (1 - Math.min(1, Math.max(0, brush.hardness))) * brush.size * 0.5;
-  paint.setStrokeWidth(Math.max(1, brush.size - soft));
-  if (soft > 0.5) paint.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, soft / 2, true));
-  // Opacité du coup entier (pas de cumul là où le tracé se recoupe).
+/** Lissage : moyenne glissante des points (fenêtre selon le pourcentage), extrémités gardées. */
+export function smoothStroke(points: readonly StrokePoint[], smoothing: number): StrokePoint[] {
+  const w = Math.round((Math.min(100, Math.max(0, smoothing)) / 100) * 8);
+  if (w === 0 || points.length < 3) return [...points];
+  return points.map((pt, i) => {
+    if (i === 0 || i === points.length - 1) return pt;
+    let x = 0;
+    let y = 0;
+    let n = 0;
+    for (let j = Math.max(0, i - w); j <= Math.min(points.length - 1, i + w); j += 1) {
+      x += points[j]!.x;
+      y += points[j]!.y;
+      n += 1;
+    }
+    return { x: x / n, y: y / n, p: pt.p };
+  });
+}
+
+/** Empreintes régulièrement espacées le long du tracé (pression interpolée). */
+export function brushDabs(points: readonly StrokePoint[], step: number): StrokePoint[] {
+  if (points.length === 0) return [];
+  const out: StrokePoint[] = [{ ...points[0]! }];
+  let carry = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    let t = step - carry;
+    while (t <= len) {
+      const k = t / len;
+      const pa = a.p ?? 1;
+      const pb = b.p ?? 1;
+      out.push({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, p: a.p === undefined && b.p === undefined ? undefined : pa + (pb - pa) * k });
+      t += step;
+    }
+    carry = len - (t - step);
+  }
+  return out;
+}
+
+/**
+ * Dessine un coup de pinceau (coordonnées du document) par empreintes :
+ * chaque empreinte (disque ou carré, bord adouci selon la dureté) dépose
+ * `flow` de peinture ; elles se cumulent dans une couche plafonnée par
+ * l'opacité, comme sur ordinateur. La pression du stylet module le diamètre.
+ */
+export function drawBrush(canvas: SkCanvas, points: readonly StrokePoint[], brush: BrushSettings): void {
+  const pts = smoothStroke(points, brush.smoothing ?? 0);
+  const step = Math.max(0.5, (brush.size * Math.min(200, Math.max(1, brush.spacing ?? 10))) / 100);
+  const dabs = brushDabs(pts, step);
+  const flow = Math.min(1, Math.max(0.01, brush.flow ?? 1));
+  const hard = Math.min(1, Math.max(0, brush.hardness));
+  const color = Skia.Color(brush.color);
   const layer = Skia.Paint();
   layer.setAlphaf(Math.min(1, Math.max(0, brush.opacity)));
   canvas.saveLayer(layer);
-  canvas.drawPath(brushPath(points), paint);
+  const paint = Skia.Paint();
+  paint.setAntiAlias(!brush.aliased);
+  paint.setColor(color);
+  paint.setAlphaf(flow);
+  // Opacité plafonnée : chaque empreinte se compose « au plus » jusqu'à flux cumulé = 1 dans la couche.
+  for (const d of dabs) {
+    const r = Math.max(0.5, (brush.size / 2) * Math.min(1, Math.max(0.05, d.p ?? 1)));
+    if (!brush.aliased && hard < 0.99) {
+      const transparent = Skia.Color(brush.color);
+      transparent[3] = 0;
+      paint.setShader(Skia.Shader.MakeRadialGradient(Skia.Point(d.x, d.y), r, [color, color, transparent], [0, hard, 1], TileMode.Clamp));
+    }
+    if (brush.tip === 'square') canvas.drawRect(Skia.XYWHRect(d.x - r, d.y - r, 2 * r, 2 * r), paint);
+    else canvas.drawCircle(d.x, d.y, r, paint);
+  }
   canvas.restore();
 }
 

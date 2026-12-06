@@ -21,6 +21,8 @@ export interface StoredWorkspaces {
   /** Palettes de l'utilisateur et palette affichée. */
   userPalettes?: UserPalette[];
   activePalette?: string;
+  /** Couleurs récentes du sélecteur. */
+  recentColors?: string[];
   /** Paramètres prédéfinis d'outils. */
   toolPresets?: { name: string; paint: PaintSettings }[];
 }
@@ -70,11 +72,12 @@ export function parseStoredWorkspaces(json: string | null): StoredWorkspaces | n
     for (const [k, v] of Object.entries(paint)) if (k in DEFAULT_PAINT && typeof v === typeof (DEFAULT_PAINT as unknown as Record<string, unknown>)[k]) merged[k] = v;
     toolPresets.push({ name, paint: merged as unknown as PaintSettings });
   }
-  return { current, live, saved, phoneInterface: o.phoneInterface === 'simple' ? 'simple' : 'studio', userPalettes, activePalette, toolPresets };
+  const recentColors = colorsOf(o.recentColors).slice(0, 16);
+  return { current, live, saved, phoneInterface: o.phoneInterface === 'simple' ? 'simple' : 'studio', userPalettes, activePalette, toolPresets, recentColors };
 }
 
 export function serializeWorkspaces(s: StoredWorkspaces): string {
-  return JSON.stringify({ format: FORMAT, current: s.current, live: s.live, saved: s.saved, phoneInterface: s.phoneInterface ?? 'studio', userPalettes: s.userPalettes ?? [], activePalette: s.activePalette ?? 'Essentiels', toolPresets: s.toolPresets ?? [] });
+  return JSON.stringify({ format: FORMAT, current: s.current, live: s.live, saved: s.saved, phoneInterface: s.phoneInterface ?? 'studio', userPalettes: s.userPalettes ?? [], activePalette: s.activePalette ?? 'Essentiels', toolPresets: s.toolPresets ?? [], recentColors: s.recentColors ?? [] });
 }
 
 let loading: Promise<void> | null = null;
@@ -93,6 +96,7 @@ export function loadWorkspaces(): Promise<void> {
           phoneInterface: stored.phoneInterface ?? 'studio',
           userPalettes: stored.userPalettes ?? [],
           activePalette: stored.activePalette ?? 'Essentiels',
+          recentColors: stored.recentColors ?? [],
           toolPresets: stored.toolPresets ?? [],
         });
     } catch {
@@ -108,6 +112,7 @@ export function loadWorkspaces(): Promise<void> {
         phoneInterface: s.phoneInterface,
         userPalettes: [...s.userPalettes],
         activePalette: s.activePalette,
+        recentColors: [...s.recentColors],
         toolPresets: [...s.toolPresets],
       });
       if (json === last) return;

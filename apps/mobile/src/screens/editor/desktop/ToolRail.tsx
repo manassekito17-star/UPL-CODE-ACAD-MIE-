@@ -86,6 +86,9 @@ export function ToolRail() {
   const foreground = useWorkspaceStore((s) => s.foreground);
   const background = useWorkspaceStore((s) => s.background);
   const swapColors = useWorkspaceStore((s) => s.swapColors);
+  const openColorPicker = useWorkspaceStore((s) => s.openColorPicker);
+  const setForeground = useWorkspaceStore((s) => s.setForeground);
+  const setBackground = useWorkspaceStore((s) => s.setBackground);
   const resetColors = useWorkspaceStore((s) => s.resetColors);
   const showPanel = useWorkspaceStore((s) => s.showPanel);
   const double = useWorkspaceStore((s) => s.toolRailDouble);
@@ -153,12 +156,20 @@ export function ToolRail() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Couleur de premier plan ${foreground}`}
-            accessibilityHint="Ouvre le panneau Couleur"
-            onPress={() => showPanel('color')}
+            accessibilityHint="Ouvre le sélecteur de couleurs"
+            onPress={() => openColorPicker({ title: 'Couleur de premier plan', initial: foreground, apply: (hex) => (setForeground(hex), null) })}
+            onLongPress={() => showPanel('color')}
             style={[styles.swatch, styles.fg, { backgroundColor: foreground }]}
             testID="foreground-swatch"
           />
-          <View style={[styles.swatch, styles.bg, { backgroundColor: background }]} accessible accessibilityLabel={`Couleur d’arrière-plan ${background}`} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Couleur d’arrière-plan ${background}`}
+            accessibilityHint="Ouvre le sélecteur de couleurs"
+            onPress={() => openColorPicker({ title: 'Couleur d’arrière-plan', initial: background, apply: (hex) => (setBackground(hex), null) })}
+            style={[styles.swatch, styles.bg, { backgroundColor: background }]}
+            testID="background-swatch"
+          />
           <WIconButton icon="swap-horizontal" label="Permuter les couleurs" size={11} onPress={swapColors} style={[styles.mini, styles.swap]} />
           <WIconButton icon="backup-restore" label="Couleurs par défaut (noir et blanc)" size={11} onPress={resetColors} style={[styles.mini, styles.reset]} />
         </View>

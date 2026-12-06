@@ -109,6 +109,8 @@ export function useMenus(): MenuDef[] {
     .filter((d): d is NonNullable<typeof d> => !!d);
   const layer = selectedId ? findLayer(document, selectedId) : undefined;
   const text = layer?.type === 'text' ? layer : undefined;
+  // Réglages et filtres : calque de pixels, image (convertie) ou, sans calque actif, l'arrière-plan.
+  const pixelEditable = layer?.type === 'pixel' || layer?.type === 'image' || (!layer && document.background !== 'transparent');
 
   const openImage = async () => {
     const { asset, error } = await imageImport.pick();
@@ -228,7 +230,7 @@ export function useMenus(): MenuDef[] {
       entries: [
         { type: 'header', label: 'Réglages (calque de pixels actif)' },
         ...(Object.keys(ADJUST_DEFS) as AdjustKind[]).map(
-          (kind): MenuEntry => ({ type: 'item', label: `${ADJUST_DEFS[kind].label}${ADJUST_DEFS[kind].fields.length ? '…' : ''}`, disabled: layer?.type !== 'pixel', onPress: () => openAdjust(kind) }),
+          (kind): MenuEntry => ({ type: 'item', label: `${ADJUST_DEFS[kind].label}${ADJUST_DEFS[kind].fields.length ? '…' : ''}`, disabled: !pixelEditable, onPress: () => openAdjust(kind) }),
         ),
         sep,
         { type: 'item', label: 'Taille de l’image…', right: k('image.size'), onPress: () => ws.setDocumentDialog('imageSize') },
@@ -410,7 +412,7 @@ export function useMenus(): MenuDef[] {
       title: 'Filtre',
       entries: [
         ...(Object.keys(FILTER_DEFS) as FilterKind[]).map(
-          (kind): MenuEntry => ({ type: 'item', label: `${FILTER_DEFS[kind].label}${FILTER_DEFS[kind].fields.length ? '…' : ''}`, disabled: layer?.type !== 'pixel', onPress: () => openFilter(kind) }),
+          (kind): MenuEntry => ({ type: 'item', label: `${FILTER_DEFS[kind].label}${FILTER_DEFS[kind].fields.length ? '…' : ''}`, disabled: !pixelEditable, onPress: () => openFilter(kind) }),
         ),
         sep,
         {

@@ -127,7 +127,7 @@ export function drawGestureOf(tool: ToolId): DrawGesture {
 /** Ce que l'outil de tracé a produit sur la toile, en coordonnées du document. */
 export type ToolStroke =
   | { type: 'box'; x0: number; y0: number; x1: number; y1: number }
-  | { type: 'path'; points: { x: number; y: number }[] }
+  | { type: 'path'; points: { x: number; y: number; p?: number }[] }
   | { type: 'tap'; x: number; y: number };
 
 export type GestureTarget = 'view' | 'layer' | 'none';

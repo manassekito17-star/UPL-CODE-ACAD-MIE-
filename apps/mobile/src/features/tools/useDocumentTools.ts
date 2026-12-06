@@ -353,5 +353,10 @@ export function useToolCanvasProps(document: GraphicDocument, controller: RefObj
     anchors: tool === 'color-sampler' ? samplers : anchors,
     slices: document.slices,
     quickMask,
+    // Double toucher sur un texte (outil Sélection) : saisie au clavier.
+    onEditText: (id: string) => {
+      useEditorUiStore.getState().selectLayer(id);
+      useWorkspaceStore.getState().setTextEditId(id);
+    },
   };
 }

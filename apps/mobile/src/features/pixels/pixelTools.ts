@@ -20,6 +20,8 @@ import {
   strokeSelection,
   backgroundEraseStroke,
   historyStroke,
+  magicErase,
+  resolvePixelTarget,
   maskTilesToSelection,
   paintMaskTiles,
   selectionToMaskTiles,
@@ -36,7 +38,7 @@ import {
 } from '@/engine/pixels/operations';
 import type { RenderResources } from '@/engine/renderer';
 import { combineSelection, lassoPath, setSelection } from '@/engine/selection';
-import { pinnedImages, producedImages } from '@/features/rendering/tileCache';
+import { currentResources, pinnedImages, producedImages } from '@/features/rendering/tileCache';
 import { useDocumentStore } from '@/stores/documentStore';
 import { saveTileFile } from '@/services/pixels/tileFiles';
 import { useEditorUiStore } from '@/stores/editorUiStore';
@@ -89,6 +91,8 @@ function withPaintLayer(d: GraphicDocument, paint: (d: GraphicDocument, id: stri
   const id = selectedId();
   const current = id ? findLayer(d, id) : undefined;
   if (current?.type === 'pixel') return paint(d, current.id);
+  // Calque image : on peint dedans (converti en pixels), comme sur ordinateur.
+  if (current?.type === 'image') return withEditableLayer(d, currentResources(), { images: lookup(currentResources()), sink: tileSink }, paint);
   const fresh = createPixelLayer(d, createLocalId('layer'));
   const layer = { ...fresh, parentId: current?.type === 'group' ? current.id : (current?.parentId ?? null) };
   const next = paint(addLayer(d, layer, current?.id ?? null), layer.id);
@@ -98,6 +102,25 @@ function withPaintLayer(d: GraphicDocument, paint: (d: GraphicDocument, id: stri
 }
 
 let createdLayer: string | null = null;
+/** Explication à afficher après une action qui a dû convertir le calque (image, arrière-plan). */
+let conversionNotice: string | null = null;
+
+/**
+ * Calque modifié par un outil de pixels (gomme, gomme magique, retouche,
+ * réglages…) : le calque actif, rendu modifiable si besoin (image → pixels ;
+ * sans calque actif, l'arrière-plan devient un calque). Un calque qui ne
+ * peut pas l'être (texte, forme…) est refusé avec une explication.
+ */
+function withEditableLayer(d: GraphicDocument, resources: RenderResources, ctx: { images: ImageLookup; sink: TileSink }, edit: (d: GraphicDocument, id: string) => GraphicDocument): GraphicDocument {
+  const target = resolvePixelTarget(d, selectedId(), resources, ctx, createLocalId('layer'));
+  if (target.change === 'background-converted') {
+    createdLayer = target.id;
+    conversionNotice = 'L’arrière-plan est devenu un calque de pixels (« Arrière-plan ») pour pouvoir être modifié.';
+  } else if (target.change === 'image-rasterized') {
+    conversionNotice = 'Le calque image a été converti en calque de pixels pour pouvoir être modifié.';
+  }
+  return edit(target.doc, target.id);
+}
 
 /** Après une action réussie : sélectionne le calque de pixels qu'elle a créé, s'il y en a un. */
 function selectCreatedLayer(): void {
@@ -189,10 +212,12 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
       offset = { dx: st.cloneSource.x - first.x, dy: st.cloneSource.y - first.y };
       st.setCloneState({ cloneOffset: offset });
     }
-    const brush = { color: '#000000', size: p.brushSize, hardness: p.brushHardness / 100, opacity: p.brushOpacity / 100 };
-    const id = selectedId() ?? '';
+    const brush = { color: '#000000', size: p.brushSize, hardness: p.brushHardness / 100, opacity: p.brushOpacity / 100, spacing: p.brushSpacing, smoothing: p.brushSmoothing, tip: p.brushTip };
     deps.run(
-      (x) => retouchStroke(x, id, kind, points, brush, { strength: p.strength, sourceOffset: offset, foreground: st.foreground, background: st.background }, resources, ctx),
+      (x) =>
+        withEditableLayer(x, resources, ctx, (y, id) =>
+          retouchStroke(y, id, kind, points, brush, { strength: p.strength, sourceOffset: offset, foreground: st.foreground, background: st.background }, resources, ctx),
+        ),
       RETOUCH_LABELS[kind],
     );
     return;
@@ -205,9 +230,11 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
     }
     case 'background-eraser': {
       if (points.length === 0) return;
-      const id = selectedId() ?? '';
       deps.run(
-        (x) => backgroundEraseStroke(x, id, points, { color: '#000000', size: p.eraserSize, hardness: p.eraserHardness / 100, opacity: p.eraserOpacity / 100 }, p.tolerance, resources, ctx),
+        (x) =>
+          withEditableLayer(x, resources, ctx, (y, id) =>
+            backgroundEraseStroke(y, id, points, { color: '#000000', size: p.eraserSize, hardness: p.eraserHardness / 100, opacity: p.eraserOpacity / 100 }, p.tolerance, resources, ctx),
+          ),
         'Gomme d’arrière-plan',
       );
       return;
@@ -217,16 +244,35 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
       if (points.length === 0) return;
       const brush =
         tool === 'pencil'
-          ? { color: ws().foreground, size: p.pencilSize, hardness: 1, opacity: 1, aliased: true, mode: p.brushMode }
-          : { color: ws().foreground, size: p.brushSize, hardness: p.brushHardness / 100, opacity: p.brushOpacity / 100, mode: p.brushMode };
+          ? { color: ws().foreground, size: p.pencilSize, hardness: 1, opacity: p.brushOpacity / 100, aliased: true, mode: p.brushMode, spacing: 5, tip: p.brushTip }
+          : {
+              color: ws().foreground,
+              size: p.brushSize,
+              hardness: p.brushHardness / 100,
+              opacity: p.brushOpacity / 100,
+              flow: p.brushFlow / 100,
+              spacing: p.brushSpacing,
+              smoothing: p.brushSmoothing,
+              tip: p.brushTip,
+              mode: p.brushMode,
+            };
       deps.run((x) => withPaintLayer(x, (y, id) => paintStroke(y, id, points, brush, false, ctx)), tool === 'pencil' ? 'Crayon' : 'Pinceau');
       return;
     }
     case 'eraser': {
       if (points.length === 0) return;
-      const id = selectedId();
       deps.run(
-        (x) => paintStroke(x, id ?? '', points, { color: '#000000', size: p.eraserSize, hardness: p.eraserHardness / 100, opacity: p.eraserOpacity / 100 }, true, ctx),
+        (x) =>
+          withEditableLayer(x, resources, ctx, (y, id) =>
+            paintStroke(
+              y,
+              id,
+              points,
+              { color: '#000000', size: p.eraserSize, hardness: p.eraserHardness / 100, opacity: p.eraserOpacity / 100, flow: p.eraserFlow / 100, spacing: p.brushSpacing, smoothing: p.brushSmoothing, tip: p.brushTip },
+              true,
+              ctx,
+            ),
+          ),
         'Gomme',
       );
       return;
@@ -234,28 +280,38 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
     case 'magic-eraser':
     case 'paint-bucket': {
       if (stroke.type !== 'tap') return;
-      const opts = { tolerance: p.tolerance, contiguous: p.contiguous, sampleAll: p.sampleAll };
+      const opts = { tolerance: p.tolerance, contiguous: p.contiguous, sampleAll: p.sampleAll, antialias: p.antialias, opacity: p.fillOpacity / 100 };
       if (tool === 'paint-bucket') {
         deps.run((x) => withPaintLayer(x, (y, id) => bucketFill(y, id, stroke, ws().foreground, opts, resources, ctx)), 'Pot de peinture');
         return;
       }
-      // Gomme magique : la zone de couleur proche, effacée du calque actif.
-      deps.run((x) => {
-        const id = selectedId() ?? '';
-        const raster = rasterize(x, opts.sampleAll ? 'all' : x.layers.filter((l) => l.id === id).map((l) => ({ ...l, parentId: null })), resources);
-        const region = maskToSelection(colorMask(raster, stroke, opts.tolerance, opts.contiguous), raster.width, raster.height, raster.scale, x);
-        if (!region) return x;
-        const inside = x.selection ? combineSelection(x.selection, region, 'intersect') : region;
-        if (!inside) return x;
-        const cleared = clearSelection({ ...x, selection: inside, selectionFeather: 0 }, id, ctx);
-        return { ...cleared, selection: x.selection, selectionFeather: x.selectionFeather };
-      }, 'Gomme magique');
+      // Gomme magique : vrai effacement des pixels de couleur proche sur le calque actif.
+      let ratio = -1;
+      const ok = deps.run(
+        (x) =>
+          withEditableLayer(x, resources, ctx, (y, id) => {
+            const out = magicErase(y, id, stroke, opts, resources, ctx);
+            ratio = out.erasedRatio;
+            return out.doc;
+          }),
+        'Gomme magique',
+      );
+      if (ok && ratio === 0) deps.setNotice('Gomme magique : aucun pixel à effacer à cet endroit (déjà transparent ?).');
+      else if (ok && ratio >= 0.85)
+        deps.setNotice(`Gomme magique : ${Math.round(ratio * 100)} % du calque effacé. Annuler (Ctrl+Z) si ce n’était pas voulu ; baissez la tolérance pour une zone plus petite.`);
       return;
     }
     case 'gradient': {
       if (stroke.type !== 'box') return;
       deps.run(
-        (x) => withPaintLayer(x, (y, id) => gradientStroke(y, id, { x: stroke.x0, y: stroke.y0 }, { x: stroke.x1, y: stroke.y1 }, [ws().foreground, ws().background], p.gradientKind, ctx)),
+        (x) =>
+          withPaintLayer(x, (y, id) =>
+            gradientStroke(y, id, { x: stroke.x0, y: stroke.y0 }, { x: stroke.x1, y: stroke.y1 }, [ws().foreground, ws().background], p.gradientKind, ctx, {
+              opacity: p.gradientOpacity / 100,
+              reverse: p.gradientReverse,
+              toTransparent: p.gradientTransparent,
+            }),
+          ),
         'Dégradé',
       );
       return;
@@ -359,9 +415,13 @@ function withSelection(deps: PixelDeps): PixelDeps {
     ...deps,
     run: (op, label) => {
       createdLayer = null;
+      conversionNotice = null;
       const ok = deps.run(op, label);
-      if (ok) selectCreatedLayer();
-      else createdLayer = null;
+      if (ok) {
+        selectCreatedLayer();
+        if (conversionNotice) deps.setNotice(conversionNotice);
+      } else createdLayer = null;
+      conversionNotice = null;
       return ok;
     },
   };
@@ -418,7 +478,7 @@ export function pixelCommands(input: PixelDeps) {
       const id = createLocalId('layer');
       if (deps.run((x) => pasteImage(x, clip, id, tileSink, selectedId()), 'Coller')) useEditorUiStore.getState().selectLayer(id);
     },
-    clear: () => deps.run((x) => clearSelection(x, selectedId() ?? '', ctx()), 'Effacer'),
+    clear: () => deps.run((x) => withEditableLayer(x, deps.resources(), ctx(), (y, id) => clearSelection(y, id, ctx())), 'Effacer'),
     fill: (color: string, opacity = 1) => deps.run((x) => withPaintLayer(x, (y, id) => fillSelection(y, id, color, ctx(), opacity)), 'Remplir'),
     stroke: (color: string, width: number) => deps.run((x) => strokeSelection(x, selectedId() ?? '', color, width, ctx()), 'Contour'),
     rasterize: (id: string) => deps.run((x) => rasterizeLayer(x, id, deps.resources(), tileSink), 'Pixelliser le calque'),
@@ -433,10 +493,10 @@ export function pixelCommands(input: PixelDeps) {
     },
     /** Image › Réglages (sur les pixels du calque actif, dans la sélection). */
     adjust: (kind: AdjustKind, params: AdjustParams, label: string) =>
-      heavy(label, () => deps.run((x) => applyPixelFunction(x, selectedId() ?? '', (data) => applyAdjustment(data, kind, params), ctx()), label)),
+      heavy(label, () => deps.run((x) => withEditableLayer(x, deps.resources(), ctx(), (y, id) => applyPixelFunction(y, id, (data) => applyAdjustment(data, kind, params), ctx())), label)),
     /** Filtre (sur les pixels du calque actif, dans la sélection). */
     filter: (kind: FilterKind, params: FilterParams, label: string) =>
-      heavy(label, () => deps.run((x) => applyPixelFunction(x, selectedId() ?? '', (data, w, h) => applyFilter(data, w, h, kind, params), ctx()), label)),
+      heavy(label, () => deps.run((x) => withEditableLayer(x, deps.resources(), ctx(), (y, id) => applyPixelFunction(y, id, (data, w, h) => applyFilter(data, w, h, kind, params), ctx())), label)),
     setClipped: (id: string, clipped: boolean) => deps.run((x) => setClipped(x, id, clipped), clipped ? 'Créer un masque d’écrêtage' : 'Libérer le masque d’écrêtage'),
     addMask: (id: string, mode: 'reveal' | 'hide' | 'selection') => deps.run((x) => addLayerMask(x, id, mode, ctx()), 'Ajouter un masque de fusion'),
     deleteMask: (id: string) => {

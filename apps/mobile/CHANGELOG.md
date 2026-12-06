@@ -5,6 +5,16 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Moteur d'outils : les outils modifient vraiment l'image (voir docs/AUDIT_MOTEUR.md)
+
+- **Cause trouvée et corrigée** : les outils de pixels n'acceptaient que les calques de pixels. Une photo importée (calque image) et l'arrière-plan du document (qui n'est pas un calque) n'étaient donc jamais modifiés : la gomme magique ne supprimait rien. Un calque converti pendant le geste était en plus lu comme vide.
+- **Calque cible commun** à tous les outils et commandes de pixels : une image est pixellisée (avec un message), un arrière-plan coloré devient le calque « Arrière-plan », un texte ou une forme est refusé avec une explication. La rangée « Arrière-plan » du panneau Calques se choisit.
+- **Gomme magique** réelle : tolérance, contigu, tous les calques, lissage, opacité, limitée à la sélection ; message si rien n'est effacé, alerte au-delà de 85 % du calque.
+- **Pinceau et gomme** : flux, espacement, lissage du tracé, pointe ronde ou carrée, dureté, pression du stylet. **Pot de peinture** : lissage, opacité. **Dégradé** : linéaire, radial, angulaire, réfléchi, losange ; opacité, inverser, vers transparent.
+- **Sélecteur de couleur professionnel**, ouvert depuis les carrés de premier plan et d'arrière-plan et depuis les pastilles de couleur. Il offre : champ saturation-luminosité, teinte, saturation, luminosité, HEX, RVB, TSL, couleur actuelle et nouvelle, couleurs récentes (gardées), palette, Valider, Annuler. La couleur d'un objet se règle séparément du premier plan.
+- **Barre contextuelle** enrichie (pinceau, gomme, gomme magique, pot, dégradé, déplacement d'un objet, texte). Le double-toucher sur un texte le rouvre pour modification.
+- Tests : 490 Jest, dont `tests/integration/tools-engine.test.ts` (12 tests sur le vrai moteur Skia, export PNG relu). Nouveau parcours navigateur `e2e/parcours-outils-moteur.js` ; tous les parcours précédents rejoués.
+
 ### Palettes de couleurs
 
 - **Nuancier à palettes** : 10 palettes fournies (Essentiels, Niveaux de gris, Couleurs primaires, Pastels, Néon, Terre et nature, Tons chair, Océan, Automne, Couleurs web sûres) et **palettes personnelles** : créer (Nouvelle palette…), ajouter la couleur de premier plan (« + »), retirer une couleur (appui long), dupliquer, copier une palette fournie pour la modifier, supprimer.

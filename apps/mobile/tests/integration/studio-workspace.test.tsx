@@ -139,6 +139,9 @@ describe('espace studio : document transparent', () => {
     expect(screen.getByLabelText('Document Calque @ …% (RVB/8), modifications non enregistrées')).toBeTruthy();
     await addRectangle();
     expect(screen.getByLabelText('Document Calque @ …% (Rectangle 1, RVB/8), modifications non enregistrées')).toBeTruthy();
+    // Une forme n'a pas de pixels : les filtres restent désactivés tant qu'elle n'est pas pixellisée.
+    await openMenu('Filtre');
+    expect(menuItem('Flou gaussien…')).toBeDisabled();
   });
 });
 
@@ -153,8 +156,9 @@ describe('espace studio : menus', () => {
     await fireEvent.press(screen.getByLabelText('Fermer le menu', { includeHiddenElements: true }));
     expect(screen.queryByTestId('menu-dropdown')).toBeNull();
 
+    // Fond blanc sans calque actif : l'arrière-plan sera converti en calque, le filtre est donc permis.
     await openMenu('Filtre');
-    expect(menuItem('Flou gaussien…')).toBeDisabled();
+    expect(menuItem('Flou gaussien…')).toBeEnabled();
   });
 
   it('Calque : insère, duplique, masque, réordonne et supprime après confirmation', async () => {
@@ -910,5 +914,55 @@ describe('historique (M2)', () => {
     expect(useDocumentStore.getState().histories[docId]?.states).toHaveLength(1);
     expect(layers()).toHaveLength(1);
     expect(screen.getByTestId('history-undo')).toBeDisabled();
+  });
+});
+
+describe('sélecteur de couleur professionnel', () => {
+  it('le carré de couleur de premier plan ouvre le sélecteur ; HEX, RVB, Valider et Annuler', async () => {
+    await openStudio();
+    const before = useWorkspaceStore.getState().foreground;
+    await fireEvent.press(screen.getByTestId('foreground-swatch'));
+    expect(screen.getByTestId('color-picker')).toBeTruthy();
+    // Annuler : rien ne change.
+    await fireEvent.changeText(screen.getByTestId('picker-hex'), '#12AB34');
+    await fireEvent(screen.getByTestId('picker-hex'), 'submitEditing');
+    await fireEvent.press(screen.getByTestId('picker-cancel'));
+    expect(screen.queryByTestId('color-picker')).toBeNull();
+    expect(useWorkspaceStore.getState().foreground).toBe(before);
+
+    await fireEvent.press(screen.getByTestId('foreground-swatch'));
+    await fireEvent.changeText(screen.getByTestId('picker-hex'), '#12AB34');
+    await fireEvent(screen.getByTestId('picker-hex'), 'submitEditing');
+    // Les champs RVB et TSL suivent le code saisi.
+    expect(screen.getByTestId('picker-r').props.value).toBe('18');
+    expect(screen.getByTestId('picker-g').props.value).toBe('171');
+    expect(screen.getByTestId('picker-b').props.value).toBe('52');
+    await fireEvent.press(screen.getByTestId('picker-ok'));
+    expect(screen.queryByTestId('color-picker')).toBeNull();
+    expect(useWorkspaceStore.getState().foreground.toUpperCase()).toBe('#12AB34');
+    expect(useWorkspaceStore.getState().recentColors[0]?.toUpperCase()).toBe('#12AB34');
+
+    // Arrière-plan : son propre carré, sa propre couleur.
+    await fireEvent.press(screen.getByTestId('background-swatch'));
+    await fireEvent.changeText(screen.getByTestId('picker-hex'), '#0000FF');
+    await fireEvent(screen.getByTestId('picker-hex'), 'submitEditing');
+    await fireEvent.press(screen.getByTestId('picker-ok'));
+    expect(useWorkspaceStore.getState().background.toUpperCase()).toBe('#0000FF');
+    expect(useWorkspaceStore.getState().foreground.toUpperCase()).toBe('#12AB34');
+  });
+
+  it('la couleur d’un objet se change sans toucher au premier plan', async () => {
+    await openStudio();
+    await addRectangle();
+    const fg = useWorkspaceStore.getState().foreground;
+    await fireEvent.press(screen.getByTestId('opt-color-Remplissage'));
+    await fireEvent.changeText(screen.getByTestId('picker-hex'), '#FF8800');
+    await fireEvent(screen.getByTestId('picker-hex'), 'submitEditing');
+    await fireEvent.press(screen.getByTestId('picker-ok'));
+    expect((layers()[0] as ShapeLayer).fill.toUpperCase()).toBe('#FF8800');
+    expect(useWorkspaceStore.getState().foreground).toBe(fg);
+    // Annulable comme toute modification.
+    await act(() => useDocumentStore.getState().undo(docId));
+    expect((layers()[0] as ShapeLayer).fill.toUpperCase()).not.toBe('#FF8800');
   });
 });

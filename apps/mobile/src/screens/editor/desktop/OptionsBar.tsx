@@ -30,12 +30,25 @@ const ALIGN: { edge: AlignEdge; icon: 'align-horizontal-left' | 'align-horizonta
 ];
 
 /** Pastille « appliquer la couleur de premier plan » au calque sélectionné. */
-function ColorChip({ label, color, onApply, disabled }: { label: string; color: string; onApply: () => void; disabled: boolean }) {
+/**
+ * Couleur d'un objet (texte, forme) : toucher la pastille ouvre le sélecteur
+ * pour CETTE couleur (la couleur de premier plan ne change pas) ; la flèche
+ * applique la couleur de premier plan.
+ */
+function ColorChip({ label, color, onApply, onPick, disabled }: { label: string; color: string; onApply: () => void; onPick: (hex: string) => string | null; disabled: boolean }) {
   const foreground = useWorkspaceStore((s) => s.foreground);
+  const openColorPicker = useWorkspaceStore((s) => s.openColorPicker);
   return (
     <View style={styles.group}>
       <WText dim>{label}</WText>
-      <View style={[styles.chip, { backgroundColor: color }]} accessible accessibilityLabel={`${label} actuelle ${color}`} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label} actuelle ${color} : ouvrir le sélecteur`}
+        disabled={disabled}
+        onPress={() => openColorPicker({ title: label, initial: color, apply: onPick })}
+        style={[styles.chip, { backgroundColor: color }, disabled && styles.off]}
+        testID={`opt-color-${label}`}
+      />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Appliquer la couleur de premier plan (${foreground})`}
@@ -84,6 +97,14 @@ const RETOUCH_KEYS: readonly string[] = [
 
 /** Modes de fusion proposés au pinceau. */
 const BRUSH_MODES: readonly BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-burn', 'color-dodge', 'soft-light', 'hard-light', 'difference', 'hue', 'saturation', 'color', 'luminosity'];
+
+const GRADIENT_KINDS: readonly { kind: 'linear' | 'radial' | 'angle' | 'reflected' | 'diamond'; icon: IconName; label: string }[] = [
+  { kind: 'linear', icon: 'gradient-horizontal', label: 'Dégradé linéaire' },
+  { kind: 'radial', icon: 'circle-double', label: 'Dégradé radial' },
+  { kind: 'angle', icon: 'rotate-orbit', label: 'Dégradé angulaire' },
+  { kind: 'reflected', icon: 'compare-horizontal', label: 'Dégradé réfléchi' },
+  { kind: 'diamond', icon: 'rhombus-outline', label: 'Dégradé losange' },
+];
 
 const SELECTION_TOOLS: readonly ToolId[] = ['marquee-rect', 'marquee-ellipse', 'marquee-row', 'marquee-column', 'lasso', 'lasso-polygon'];
 
@@ -164,6 +185,8 @@ export function OptionsBar() {
   const tools = useDocumentTools(document.id, controller);
   const paint = useWorkspaceStore((s) => s.paint);
   const penNodes = useWorkspaceStore((s) => s.penNodes);
+  const lockRatio = useWorkspaceStore((s) => s.lockRatio);
+  const setLockRatio = useWorkspaceStore((s) => s.setLockRatio);
   const toolPresets = useWorkspaceStore((s) => s.toolPresets);
   const colorSamplers = useWorkspaceStore((s) => s.colorSamplers);
   const setColorSamplers = useWorkspaceStore((s) => s.setColorSamplers);
@@ -228,6 +251,33 @@ export function OptionsBar() {
             />
           </>
         ) : null}
+        {key !== 'pencil' ? (
+          <PaintField
+            label="Flux"
+            value={key === 'brush' ? paint.brushFlow : paint.eraserFlow}
+            suffix="%"
+            min={1}
+            max={100}
+            onCommit={(v) => setPaint(key === 'brush' ? { brushFlow: v } : { eraserFlow: v })}
+            testID="opt-brush-flow"
+          />
+        ) : null}
+        <WSelect
+          label="Pointe"
+          value={paint.brushTip === 'square' ? 'Carrée' : 'Ronde'}
+          width={84}
+          testID="opt-brush-tip"
+          entries={[
+            { type: 'item', label: 'Ronde', checked: paint.brushTip === 'round', onPress: () => setPaint({ brushTip: 'round' }) },
+            { type: 'item', label: 'Carrée', checked: paint.brushTip === 'square', onPress: () => setPaint({ brushTip: 'square' }) },
+          ]}
+        />
+        {key !== 'pencil' ? (
+          <>
+            <PaintField label="Espacement" value={paint.brushSpacing} suffix="%" min={1} max={200} onCommit={(v) => setPaint({ brushSpacing: v })} testID="opt-brush-spacing" />
+            <PaintField label="Lissage" value={paint.brushSmoothing} suffix="%" min={0} max={100} onCommit={(v) => setPaint({ brushSmoothing: v })} testID="opt-brush-smoothing" />
+          </>
+        ) : null}
         {key !== 'eraser' ? (
           <WSelect
             label="Mode"
@@ -238,7 +288,7 @@ export function OptionsBar() {
           />
         ) : null}
         <Divider vertical />
-        <WText dim>{key === 'eraser' ? 'Efface le calque de pixels actif' : 'Peint sur le calque de pixels actif (créé au besoin)'}</WText>
+        <WText dim>{key === 'eraser' ? 'Efface le calque actif (une image est convertie en pixels)' : 'Peint sur le calque de pixels actif (créé au besoin) ; pression du stylet prise en compte'}</WText>
       </>
     );
   } else if (key === 'slice') {
@@ -308,8 +358,14 @@ export function OptionsBar() {
         ) : (
           <>
             <PaintField label="Tolérance" value={paint.tolerance} min={0} max={255} onCommit={(v) => setPaint({ tolerance: v })} testID="opt-tolerance" />
-            {key !== 'quick-select' ? <WCheckbox label="Pixels contigus" checked={paint.contiguous} onChange={(v) => setPaint({ contiguous: v })} /> : null}
-            <WCheckbox label="Tous les calques" checked={paint.sampleAll} onChange={(v) => setPaint({ sampleAll: v })} />
+            {key !== 'quick-select' ? <WCheckbox label="Pixels contigus" checked={paint.contiguous} onChange={(v) => setPaint({ contiguous: v })} testID="opt-contiguous" /> : null}
+            {key === 'magic-eraser' || key === 'paint-bucket' ? (
+              <>
+                <WCheckbox label="Lissage" checked={paint.antialias} onChange={(v) => setPaint({ antialias: v })} testID="opt-antialias" />
+                <PaintField label="Opacité" value={paint.fillOpacity} suffix="%" min={1} max={100} onCommit={(v) => setPaint({ fillOpacity: v })} testID="opt-fill-opacity" />
+              </>
+            ) : null}
+            <WCheckbox label="Tous les calques" checked={paint.sampleAll} onChange={(v) => setPaint({ sampleAll: v })} testID="opt-sample-all" />
           </>
         )}
       </>
@@ -317,13 +373,17 @@ export function OptionsBar() {
   } else if (key === 'gradient') {
     content = (
       <>
-        <WIconButton icon="gradient-horizontal" label="Dégradé linéaire" active={paint.gradientKind === 'linear'} onPress={() => setPaint({ gradientKind: 'linear' })} />
-        <WIconButton icon="circle-double" label="Dégradé radial" active={paint.gradientKind === 'radial'} onPress={() => setPaint({ gradientKind: 'radial' })} />
+        {GRADIENT_KINDS.map((g) => (
+          <WIconButton key={g.kind} icon={g.icon} label={g.label} active={paint.gradientKind === g.kind} onPress={() => setPaint({ gradientKind: g.kind })} testID={`opt-gradient-${g.kind}`} />
+        ))}
         <Divider vertical />
         <View style={[styles.chip, { backgroundColor: foreground }]} />
         <WText dim>→</WText>
-        <View style={[styles.chip, { backgroundColor: background }]} />
-        <WText dim>Glissez pour tracer le dégradé (dans la sélection s’il y en a une).</WText>
+        <View style={[styles.chip, paint.gradientTransparent ? styles.chipTransparent : { backgroundColor: background }]} />
+        <WCheckbox label="Vers transparent" checked={paint.gradientTransparent} onChange={(v) => setPaint({ gradientTransparent: v })} />
+        <WCheckbox label="Inverser" checked={paint.gradientReverse} onChange={(v) => setPaint({ gradientReverse: v })} />
+        <PaintField label="Opacité" value={paint.gradientOpacity} suffix="%" min={1} max={100} onCommit={(v) => setPaint({ gradientOpacity: v })} />
+        <WText dim>Glissez du point de départ au point d’arrivée (dans la sélection s’il y en a une).</WText>
       </>
     );
   } else if (key === 'eyedropper') {
@@ -350,7 +410,9 @@ export function OptionsBar() {
         <TextButton label="Recadrer sur la sélection" disabled={!document.selection} onPress={tools.cropToSelection} />
       </>
     );
-  } else if (key === 'move') {
+  } else if (key === 'move' && layer?.type !== 'text') {
+    const shape = layer?.type === 'shape' ? layer : undefined;
+    const objectEditable = !!layer && !layer.locked && !isDocumentWide(layer);
     content = (
       <>
         <WCheckbox label="Sélection auto :" checked={autoSelect} onChange={setAutoSelect} testID="opt-auto-select" />
@@ -362,7 +424,58 @@ export function OptionsBar() {
         />
         <WCheckbox label="Afficher les options de transformation" checked={showControls} onChange={setShowControls} testID="opt-transform-controls" />
         <Divider vertical />
-        <GeometryFields layer={layer} onCommit={update} />
+        <GeometryFields
+          layer={layer}
+          onCommit={(patch) => {
+            // Proportions verrouillées : la largeur entraîne la hauteur, et inversement.
+            if (lockRatio && layer && patch.width !== undefined && !('height' in patch)) return update({ width: patch.width, height: Math.max(1, (layer.height * patch.width) / layer.width) });
+            if (lockRatio && layer && patch.height !== undefined && !('width' in patch)) return update({ height: patch.height, width: Math.max(1, (layer.width * patch.height) / layer.height) });
+            return update(patch);
+          }}
+        />
+        <WIconButton icon={lockRatio ? 'link-variant' : 'link-variant-off'} label="Conserver les proportions" active={lockRatio} onPress={() => setLockRatio(!lockRatio)} testID="opt-lock-ratio" />
+        <WNumberField
+          label="Opacité"
+          value={Math.round((layer?.opacity ?? 1) * 100)}
+          suffix="%"
+          width={58}
+          editable={!!layer && !layer.locked}
+          onCommit={(v) => (v < 0 || v > 100 ? 'Entre 0 et 100 %.' : update({ opacity: v / 100 }))}
+          testID="opt-opacity"
+        />
+        <WIconButton icon="flip-horizontal" label="Symétrie horizontale du calque" disabled={!objectEditable} onPress={() => layer && tools.flipLayer(layer.id, 'horizontal')} testID="opt-flip-h" />
+        <WIconButton icon="flip-vertical" label="Symétrie verticale du calque" disabled={!objectEditable} onPress={() => layer && tools.flipLayer(layer.id, 'vertical')} testID="opt-flip-v" />
+        {shape ? (
+          <>
+            <Divider vertical />
+            <ColorChip
+              label="Remplissage"
+              color={shape.fill}
+              disabled={!objectEditable}
+              onApply={() => actions.setStyle(shape.id, { color: foreground })}
+              onPick={(hex) => actions.setStyle(shape.id, { color: hex })}
+            />
+            <ColorChip
+              label="Contour"
+              color={shape.stroke?.color ?? '#000000'}
+              disabled={!objectEditable}
+              onApply={() => actions.setStyle(shape.id, { stroke: { color: foreground, width: shape.stroke?.width || 2 } })}
+              onPick={(hex) => actions.setStyle(shape.id, { stroke: { color: hex, width: shape.stroke?.width || 2 } })}
+            />
+            <WNumberField
+              label="Épaisseur"
+              value={shape.stroke?.width ?? 0}
+              suffix="px"
+              width={56}
+              editable={objectEditable}
+              onCommit={(w) => actions.setStyle(shape.id, { stroke: { color: shape.stroke?.color ?? '#000000', width: w } })}
+              testID="opt-shape-stroke-width"
+            />
+            {shape.shape === 'rounded-rectangle' ? (
+              <WNumberField label="Coins" value={shape.cornerRadius ?? 0} suffix="px" width={56} editable={objectEditable} onCommit={(cornerRadius) => actions.setStyle(shape.id, { cornerRadius })} testID="opt-corner-radius" />
+            ) : null}
+          </>
+        ) : null}
         <Divider vertical />
         {ALIGN.map((a) => (
           <WIconButton key={a.edge} icon={a.icon} label={a.label} disabled={!layer || layer.locked} onPress={() => layer && actions.align(layer.id, a.edge)} />
@@ -413,7 +526,7 @@ export function OptionsBar() {
         </WText>
       </>
     );
-  } else if (key === 'type-horizontal' || key === 'type-vertical' || key === 'type-mask') {
+  } else if (key === 'type-horizontal' || key === 'type-vertical' || key === 'type-mask' || (key === 'move' && layer?.type === 'text')) {
     const text = layer?.type === 'text' ? layer : undefined;
     const off = !text || text.locked;
     content = (
@@ -447,8 +560,26 @@ export function OptionsBar() {
           />
         ))}
         <Divider vertical />
-        <ColorChip label="Couleur" color={text?.color ?? foreground} disabled={off} onApply={() => text && actions.setStyle(text.id, { color: foreground })} />
-        {!text ? <WText dim>Touchez l’outil pour ajouter un texte ; sélectionnez un texte pour le modifier.</WText> : null}
+        <ColorChip
+          label="Couleur du texte"
+          color={text?.color ?? foreground}
+          disabled={off}
+          onApply={() => text && actions.setStyle(text.id, { color: foreground })}
+          onPick={(hex) => (text ? actions.setStyle(text.id, { color: hex }) : null)}
+        />
+        {text ? (
+          <>
+            <WIconButton icon="format-italic" label="Italique" active={!!text.italic} disabled={off} onPress={() => actions.setStyle(text.id, { italic: !text.italic })} />
+            <WIconButton icon="format-underline" label="Souligné" active={!!text.underline} disabled={off} onPress={() => actions.setStyle(text.id, { underline: !text.underline })} />
+            <WIconButton icon="format-text-rotation-vertical" label="Texte vertical" active={!!text.vertical} disabled={off} onPress={() => actions.setStyle(text.id, { vertical: !text.vertical })} />
+            <WNumberField label="Interlignage" value={Math.round((text.lineHeight ?? 1.2) * 100)} suffix="%" width={60} editable={!off} onCommit={(v) => actions.setStyle(text.id, { lineHeight: v / 100 })} testID="opt-line-height" />
+            <WNumberField label="Approche" value={text.letterSpacing ?? 0} suffix="px" width={56} editable={!off} onCommit={(letterSpacing) => actions.setStyle(text.id, { letterSpacing })} testID="opt-letter-spacing" />
+            <WNumberField label="Angle" value={text.rotation} suffix="°" width={56} editable={!off && !text.locks.position} onCommit={(rotation) => actions.update(text.id, { rotation })} testID="opt-text-angle" />
+            <TextButton label="Modifier le texte…" disabled={off} onPress={() => useWorkspaceStore.getState().setTextEditId(text.id)} testID="opt-edit-text" />
+          </>
+        ) : (
+          <WText dim>Touchez la toile pour ajouter un texte ; touchez un texte pour le modifier.</WText>
+        )}
       </>
     );
   } else if (key.startsWith('shape-')) {
@@ -556,6 +687,7 @@ const styles = StyleSheet.create({
   right: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, borderLeftWidth: 1, borderLeftColor: ws.divider, height: '100%' },
   content: { alignItems: 'center', gap: 10, paddingHorizontal: 10 },
   group: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chipTransparent: { width: 22, height: 22, borderRadius: 3, borderWidth: 1, borderColor: ws.border, borderStyle: 'dashed' },
   chip: { width: 22, height: 22, borderRadius: 3, borderWidth: 1, borderColor: ws.border },
   miniChip: { width: 14, height: 14, borderRadius: 2, borderWidth: 1, borderColor: ws.border },
   applyButton: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 26, paddingHorizontal: 6, borderRadius: 3, backgroundColor: ws.input, borderWidth: 1, borderColor: ws.border },

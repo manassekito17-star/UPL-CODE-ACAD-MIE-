@@ -398,7 +398,17 @@ export function LayersPanel() {
         ) : null}
         {/* Un document créé sur fond transparent n'a pas d'arrière-plan. */}
         {!filtering && document.background !== 'transparent' ? (
-          <View style={styles.row} accessible accessibilityLabel={`Arrière-plan : ${BACKGROUND_LABELS[document.background]}, verrouillé`} testID="layer-background">
+          // Le choisir désactive les calques : les outils de pixels (gomme, gomme magique, pinceau…)
+          // le convertissent alors en calque modifiable.
+          <Pressable
+            style={[styles.row, !selectedId && styles.rowSelected]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: !selectedId }}
+            accessibilityLabel={`Arrière-plan : ${BACKGROUND_LABELS[document.background]}, verrouillé`}
+            accessibilityHint="Le choisir pour le gommer ou le peindre : il devient alors un calque."
+            onPress={() => useEditorUiStore.getState().selectLayer(null)}
+            testID="layer-background"
+          >
             <View style={styles.eye}>
               <Icon name="eye-outline" size={16} color={ws.textDim} />
             </View>
@@ -411,7 +421,7 @@ export function LayersPanel() {
             <View style={styles.lock}>
               <Icon name="lock" size={14} color={ws.textDim} />
             </View>
-          </View>
+          </Pressable>
         ) : null}
       </ScrollView>
 

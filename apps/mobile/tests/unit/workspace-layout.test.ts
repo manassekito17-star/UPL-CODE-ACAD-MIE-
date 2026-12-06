@@ -90,6 +90,7 @@ describe('disposition : relecture', () => {
       userPalettes: [{ name: 'Ma palette', colors: [] }],
       activePalette: 'Essentiels',
       toolPresets: [],
+      recentColors: [],
     });
     const data = JSON.parse(json);
     data.saved.push({ name: DEFAULT_WORKSPACE, layout: live }, { name: 'Atelier', layout: live }, { name: '', layout: live }, { name: 'Sans disposition' });

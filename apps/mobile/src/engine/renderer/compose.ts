@@ -1,6 +1,6 @@
 import { BlendMode as SkBlendMode, Skia, TileMode, type SkCanvas, type SkColorFilter, type SkPaint, type SkShader } from '@shopify/react-native-skia';
 
-import type { Adjustment, BlendMode, GradientDef, GradientLayer, Layer } from '@/engine/layers';
+import type { Adjustment, BlendMode, GradientDef, GradientLayer, GradientStop, Layer } from '@/engine/layers';
 
 /**
  * Briques de composition partagées par l'écran et l'export : modes de
@@ -246,4 +246,54 @@ export function drawDocumentWideLayer(canvas: SkCanvas, layer: Layer, width: num
   if (layer.type === 'fill') paint.setColor(stopColor(layer.color, contentAlpha(layer)));
   else paint.setShader(gradientShader((layer as GradientLayer).gradient, width, height));
   canvas.drawRect(bounds, paint);
+}
+
+/**
+ * Dégradé entre deux points (outil Dégradé) : linéaire de A vers B, radial
+ * de centre A et de rayon AB, angulaire autour de A (départ dans la
+ * direction AB), réfléchi (symétrique autour de A), losange (centré en A).
+ */
+export function pointGradientShader(
+  kind: GradientDef['kind'],
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  stops: readonly GradientStop[],
+): SkShader {
+  const colors = stops.map((s) => stopColor(s.color, s.opacity));
+  const positions = stops.map((s) => s.offset);
+  const len = Math.max(1, Math.hypot(to.x - from.x, to.y - from.y));
+  const dx = (to.x - from.x) / len;
+  const dy = (to.y - from.y) / len;
+  switch (kind) {
+    case 'linear':
+      return Skia.Shader.MakeLinearGradient(Skia.Point(from.x, from.y), Skia.Point(to.x, to.y), colors, positions, TileMode.Clamp);
+    case 'reflected': {
+      // De B' (symétrique de B par rapport à A) à B : la rampe va du bout vers A puis repart.
+      const mirrored = [...stops].reverse().map((s) => ({ ...s, offset: (1 - s.offset) / 2 }));
+      const forward = stops.map((s) => ({ ...s, offset: 0.5 + s.offset / 2 }));
+      const all = [...mirrored, ...forward];
+      return Skia.Shader.MakeLinearGradient(
+        Skia.Point(from.x - (to.x - from.x), from.y - (to.y - from.y)),
+        Skia.Point(to.x, to.y),
+        all.map((s) => stopColor(s.color, s.opacity)),
+        all.map((s) => s.offset),
+        TileMode.Clamp,
+      );
+    }
+    case 'radial':
+      return Skia.Shader.MakeRadialGradient(Skia.Point(from.x, from.y), len, colors, positions, TileMode.Clamp);
+    case 'angle': {
+      const m = Skia.Matrix();
+      m.translate(from.x, from.y);
+      m.rotate(Math.atan2(dy, dx));
+      m.translate(-from.x, -from.y);
+      return Skia.Shader.MakeSweepGradient(from.x, from.y, colors, positions, TileMode.Clamp, m);
+    }
+    case 'diamond': {
+      diamondEffect ??= Skia.RuntimeEffect.Make(DIAMOND_SKSL);
+      const ramp = Skia.Shader.MakeLinearGradient(Skia.Point(0, 0), Skia.Point(1, 0), colors, positions, TileMode.Clamp);
+      if (!diamondEffect) return ramp;
+      return diamondEffect.makeShaderWithChildren([from.x, from.y, dx, dy, len], [ramp]);
+    }
+  }
 }

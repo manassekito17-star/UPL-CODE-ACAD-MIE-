@@ -57,7 +57,7 @@ export interface PaintSettings {
   contiguous: boolean;
   /** Analyser tous les calques visibles (sinon le calque actif). */
   sampleAll: boolean;
-  gradientKind: 'linear' | 'radial';
+  gradientKind: 'linear' | 'radial' | 'angle' | 'reflected' | 'diamond';
   /** Lasso magnétique : rayon de recherche des bords (px). */
   edgeRadius: number;
   /** Outils de retouche : intensité (1 à 100 %). */
@@ -66,6 +66,20 @@ export interface PaintSettings {
   brushMode: BlendMode;
   /** Contour progressif appliqué aux nouvelles sélections (px). */
   selectionFeather: number;
+  /** Pinceau : flux (1 à 100 %), espacement (% du diamètre), lissage (%), pointe. */
+  brushFlow: number;
+  brushSpacing: number;
+  brushSmoothing: number;
+  brushTip: 'round' | 'square';
+  /** Gomme : flux (1 à 100 %). */
+  eraserFlow: number;
+  /** Gomme magique et pot de peinture : bords lissés, opacité (1 à 100 %). */
+  antialias: boolean;
+  fillOpacity: number;
+  /** Dégradé : opacité (%), inversion, seconde couleur transparente. */
+  gradientOpacity: number;
+  gradientReverse: boolean;
+  gradientTransparent: boolean;
 }
 
 export const DEFAULT_PAINT: PaintSettings = {
@@ -84,7 +98,25 @@ export const DEFAULT_PAINT: PaintSettings = {
   strength: 50,
   brushMode: 'normal',
   selectionFeather: 0,
+  brushFlow: 100,
+  brushSpacing: 10,
+  brushSmoothing: 0,
+  brushTip: 'round',
+  eraserFlow: 100,
+  antialias: true,
+  fillOpacity: 100,
+  gradientOpacity: 100,
+  gradientReverse: false,
+  gradientTransparent: false,
 };
+
+export interface ColorPickerRequest {
+  id: number;
+  title: string;
+  initial: string;
+  /** Applique la couleur validée ; renvoie un message d'erreur ou null. */
+  apply: (hex: string) => string | null;
+}
 
 export interface UserPalette {
   name: string;
@@ -123,6 +155,7 @@ export interface WorkspaceState extends WorkspaceLayout {
   foreground: string;
   background: string;
   setForeground: (color: string) => void;
+  setBackground: (color: string) => void;
   swapColors: () => void;
   resetColors: () => void;
 
@@ -231,6 +264,16 @@ export interface WorkspaceState extends WorkspaceLayout {
   /** Calque de texte en cours de saisie (fenêtre d'édition avec clavier), ou null. */
   textEditId: string | null;
   setTextEditId: (id: string | null) => void;
+  /** Sélecteur de couleurs ouvert : titre, couleur de départ, application à la validation. */
+  colorPicker: ColorPickerRequest | null;
+  openColorPicker: (request: Omit<ColorPickerRequest, 'id'>) => void;
+  closeColorPicker: () => void;
+  /** Couleurs récentes (validées dans le sélecteur), gardées sur l'appareil. */
+  recentColors: readonly string[];
+  setRecentColors: (colors: readonly string[]) => void;
+  /** Barre d'options : proportions conservées en modifiant largeur ou hauteur. */
+  lockRatio: boolean;
+  setLockRatio: (on: boolean) => void;
   /** Traitement lourd en cours (réglage, filtre, fusion…) : libellé affiché, ou null. */
   busyLabel: string | null;
   setBusyLabel: (label: string | null) => void;
@@ -316,6 +359,9 @@ const initialState = {
   userPalettes: [{ name: 'Ma palette', colors: [] }] as readonly UserPalette[],
   activePalette: 'Essentiels',
   busyLabel: null as string | null,
+  lockRatio: true,
+  colorPicker: null as ColorPickerRequest | null,
+  recentColors: [] as readonly string[],
   textEditId: null as string | null,
   historySource: null as GraphicDocument | null,
   colorSamplers: [] as readonly { x: number; y: number }[],
@@ -340,6 +386,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   setShowTransformControls: (showTransformControls) => set({ showTransformControls }),
 
   setForeground: (color) => set({ foreground: color }),
+  setBackground: (color) => set({ background: color }),
   swapColors: () => set((s) => ({ foreground: s.background, background: s.foreground })),
   resetColors: () => set({ foreground: DEFAULT_FOREGROUND, background: DEFAULT_BACKGROUND }),
 
@@ -453,6 +500,10 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   setUserPalettes: (userPalettes) => set({ userPalettes }),
   setActivePalette: (activePalette) => set({ activePalette }),
   setBusyLabel: (busyLabel) => set({ busyLabel }),
+  setLockRatio: (lockRatio) => set({ lockRatio }),
+  openColorPicker: (request) => set({ colorPicker: { ...request, id: Date.now() } }),
+  closeColorPicker: () => set({ colorPicker: null }),
+  setRecentColors: (recentColors) => set({ recentColors }),
   setTextEditId: (textEditId) => set({ textEditId }),
   setHistorySource: (historySource) => set({ historySource }),
   setQuickMask: (quickMask) => set({ quickMask }),
