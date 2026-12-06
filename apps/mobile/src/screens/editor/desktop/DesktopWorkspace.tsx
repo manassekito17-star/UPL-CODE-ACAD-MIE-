@@ -21,6 +21,7 @@ import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { ws, wsMetrics } from '@/theme';
 
+import { CanvasHistoryButtons } from './CanvasHistoryButtons';
 import { DocTabs, StatusBar, showDocument } from './DocChrome';
 import { Dock, PanelColumn } from './Dock';
 import { StudioDialogs } from './StudioDialogs';
@@ -166,6 +167,7 @@ export function DesktopWorkspace({ document }: { document: GraphicDocument }) {
                   {...toolProps}
                 />
               </RulersFrame>
+              <CanvasHistoryButtons documentId={document.id} />
             </View>
             {panelsHidden ? null : phone ? <PanelColumn /> : <Dock width={breakpoint === 'expanded' ? wsMetrics.dockWidth : wsMetrics.dockWidthMedium} />}
           </View>

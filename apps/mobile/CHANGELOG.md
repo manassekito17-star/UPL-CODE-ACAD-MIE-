@@ -5,6 +5,11 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Boutons Annuler et Rétablir sur la toile
+
+- Espace studio (téléphone, tablette, ordinateur) : deux boutons ↶ Annuler et ↷ Rétablir en bas à gauche de la toile, à portée de doigt. Ils sont grisés quand il n'y a rien à annuler ou à rétablir, et leur description indique l'action concernée (« Annuler : Gomme »). Avant, il fallait ouvrir le panneau Historique ou le menu Édition, ou utiliser Ctrl+Z.
+- Tests : Jest (grisés, annulent, rétablissent) ; parcours `e2e/parcours-telephone-gomme.js` (iPhone 13, au toucher : gomme, Annuler rend la photo, Rétablir refait la gomme).
+
 ### Gommes sur téléphone : elles agissent sur la photo
 
 - Retour utilisateur (vidéo sur iPhone) : sans calque sélectionné, un geste de gomme commencé sur le fond blanc effaçait l'arrière-plan **sous** la photo, et la photo ne bougeait pas. Les gommes (gomme, gomme magique, gomme d'arrière-plan) et la retouche agissent désormais sur le calque visible le plus haut que traverse le geste. Ce calque devient actif et un message l'annonce.

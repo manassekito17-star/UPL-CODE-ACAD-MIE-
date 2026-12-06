@@ -966,3 +966,21 @@ describe('sélecteur de couleur professionnel', () => {
     expect((layers()[0] as ShapeLayer).fill.toUpperCase()).not.toBe('#FF8800');
   });
 });
+
+describe('boutons Annuler et Rétablir de la toile', () => {
+  it('grisés sans historique ; annulent et rétablissent une action', async () => {
+    await openStudio();
+    expect(screen.getByTestId('canvas-undo')).toBeDisabled();
+    expect(screen.getByTestId('canvas-redo')).toBeDisabled();
+    await addRectangle();
+    expect(layers()).toHaveLength(1);
+    expect(screen.getByTestId('canvas-undo')).toBeEnabled();
+    await fireEvent.press(screen.getByTestId('canvas-undo'));
+    expect(layers()).toHaveLength(0);
+    expect(screen.getByTestId('canvas-undo')).toBeDisabled();
+    expect(screen.getByTestId('canvas-redo')).toBeEnabled();
+    await fireEvent.press(screen.getByTestId('canvas-redo'));
+    expect(layers()).toHaveLength(1);
+    expect(screen.getByTestId('canvas-redo')).toBeDisabled();
+  });
+});

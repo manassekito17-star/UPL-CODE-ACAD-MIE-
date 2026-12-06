@@ -4,6 +4,7 @@
 // sélectionné, geste de gomme commencé sur le fond blanc et passant sur la
 // photo. Avant correction : la gomme effaçait l'arrière-plan sous la photo
 // (traits sombres à côté), la photo restait intacte, aucun message visible.
+// Ensuite : boutons Annuler et Rétablir de la toile (tactile).
 // Usage : node e2e/parcours-telephone-gomme.js <export web> <dossier de sortie> [url]
 const { chromium, devices } = require('playwright');
 const http = require('http'); const fs = require('fs'); const path = require('path');
@@ -66,8 +67,23 @@ const server = http.createServer((req, res) => {
     return { avant: before, après: after, horsPhoto: outside, titre: t1, message: notice.trim() };
   });
 
-  await step('2-gomme-magique-sans-calque', async () => {
-    await page.keyboard.press('Control+z'); await page.waitForTimeout(900);
+  await step('2-bouton-annuler', async () => {
+    const target = [cx + 10, cy + 15];
+    const undo = page.getByTestId('canvas-undo'); const redo = page.getByTestId('canvas-redo');
+    if (!(await undo.isVisible())) throw new Error('bouton Annuler absent');
+    await undo.tap(); await page.waitForTimeout(1200);
+    const undone = await screenColor(...target);
+    await redo.tap(); await page.waitForTimeout(1200);
+    const redone = await screenColor(...target);
+    await undo.tap(); await page.waitForTimeout(1200);
+    const box = await undo.boundingBox();
+    await page.screenshot({ path: path.join(out, 'telephone-annuler.png') });
+    if (white(undone)) throw new Error('Annuler n’a pas rendu la photo');
+    if (!white(redone)) throw new Error('Rétablir n’a pas refait la gomme : ' + redone);
+    return { annulé: undone, rétabli: redone, bouton: `${Math.round(box.width)} × ${Math.round(box.height)} px en (${Math.round(box.x)}, ${Math.round(box.y)})` };
+  });
+
+  await step('3-gomme-magique-sans-calque', async () => {
     await deselect();
     await page.getByTestId('tool-eraser').click({ delay: 900 }); await page.waitForTimeout(250);
     await page.getByTestId('tool-flyout').getByRole('menuitem', { name: 'Gomme magique', exact: true }).click(); await page.waitForTimeout(300);
