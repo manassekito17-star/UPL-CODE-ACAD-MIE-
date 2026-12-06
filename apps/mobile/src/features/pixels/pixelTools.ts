@@ -35,6 +35,8 @@ import {
   retouchStroke,
   type ClipboardImage,
   type RetouchKind,
+  editableLayerAt,
+  seeing,
 } from '@/engine/pixels/operations';
 import type { RenderResources } from '@/engine/renderer';
 import { combineSelection, lassoPath, setSelection } from '@/engine/selection';
@@ -111,15 +113,54 @@ let conversionNotice: string | null = null;
  * sans calque actif, l'arrière-plan devient un calque). Un calque qui ne
  * peut pas l'être (texte, forme…) est refusé avec une explication.
  */
-function withEditableLayer(d: GraphicDocument, resources: RenderResources, ctx: { images: ImageLookup; sink: TileSink }, edit: (d: GraphicDocument, id: string) => GraphicDocument): GraphicDocument {
-  const target = resolvePixelTarget(d, selectedId(), resources, ctx, createLocalId('layer'));
+function withEditableLayer(
+  d: GraphicDocument,
+  resources: RenderResources,
+  ctx: { images: ImageLookup; sink: TileSink },
+  edit: (d: GraphicDocument, id: string) => GraphicDocument,
+  path?: readonly { x: number; y: number }[],
+): GraphicDocument {
+  // Gommes et retouche : on agit sur ce qui est visible sous le doigt. Sans
+  // cela, sans calque actif (ou avec un calque caché ou vide à cet endroit),
+  // l'outil modifiait un calque invisible et rien ne changeait à l'écran.
+  const selected = selectedId();
+  const hit = path ? topLayerAlong(d, path, seeing(resources, ctx).images) : null;
+  const switched = hit && hit !== selected ? hit : null;
+  const target = resolvePixelTarget(d, switched ?? selected, resources, ctx, createLocalId('layer'));
+  const notes: string[] = [];
+  if (switched) {
+    const name = findLayer(d, switched)?.name ?? 'ce calque';
+    const before = selected ? findLayer(d, selected) : undefined;
+    notes.push(before ? `Action sur « ${name} », le calque visible sous le doigt (« ${before.name} » n’y a rien de visible).` : `Action sur « ${name} », le calque visible sous le doigt.`);
+    createdLayer = target.id;
+  }
   if (target.change === 'background-converted') {
     createdLayer = target.id;
-    conversionNotice = 'L’arrière-plan est devenu un calque de pixels (« Arrière-plan ») pour pouvoir être modifié.';
+    notes.push('L’arrière-plan est devenu un calque de pixels (« Arrière-plan ») pour pouvoir être modifié.');
   } else if (target.change === 'image-rasterized') {
-    conversionNotice = 'Le calque image a été converti en calque de pixels pour pouvoir être modifié.';
+    notes.push('Le calque image a été converti en calque de pixels pour pouvoir être modifié.');
   }
+  conversionNotice = notes.length ? notes.join(' ') : null;
   return edit(target.doc, target.id);
+}
+
+/**
+ * Calque le plus haut que le trajet du doigt traverse (32 points au plus) :
+ * un geste commencé sur le fond et qui passe sur la photo agit sur la photo.
+ */
+function topLayerAlong(d: GraphicDocument, path: readonly { x: number; y: number }[], images: ImageLookup): string | null {
+  const step = Math.max(1, Math.ceil(path.length / 32));
+  let best: string | null = null;
+  let bestIndex = -1;
+  for (let i = 0; i < path.length; i += step) {
+    const id = editableLayerAt(d, path[i] as { x: number; y: number }, images);
+    const index = id ? d.layers.findIndex((l) => l.id === id) : -1;
+    if (index > bestIndex) {
+      best = id;
+      bestIndex = index;
+    }
+  }
+  return best;
 }
 
 /** Après une action réussie : sélectionne le calque de pixels qu'elle a créé, s'il y en a un. */
@@ -215,8 +256,12 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
     const brush = { color: '#000000', size: p.brushSize, hardness: p.brushHardness / 100, opacity: p.brushOpacity / 100, spacing: p.brushSpacing, smoothing: p.brushSmoothing, tip: p.brushTip };
     deps.run(
       (x) =>
-        withEditableLayer(x, resources, ctx, (y, id) =>
-          retouchStroke(y, id, kind, points, brush, { strength: p.strength, sourceOffset: offset, foreground: st.foreground, background: st.background }, resources, ctx),
+        withEditableLayer(
+          x,
+          resources,
+          ctx,
+          (y, id) => retouchStroke(y, id, kind, points, brush, { strength: p.strength, sourceOffset: offset, foreground: st.foreground, background: st.background }, resources, ctx),
+          points,
         ),
       RETOUCH_LABELS[kind],
     );
@@ -232,8 +277,12 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
       if (points.length === 0) return;
       deps.run(
         (x) =>
-          withEditableLayer(x, resources, ctx, (y, id) =>
-            backgroundEraseStroke(y, id, points, { color: '#000000', size: p.eraserSize, hardness: p.eraserHardness / 100, opacity: p.eraserOpacity / 100 }, p.tolerance, resources, ctx),
+          withEditableLayer(
+            x,
+            resources,
+            ctx,
+            (y, id) => backgroundEraseStroke(y, id, points, { color: '#000000', size: p.eraserSize, hardness: p.eraserHardness / 100, opacity: p.eraserOpacity / 100 }, p.tolerance, resources, ctx),
+            points,
           ),
         'Gomme d’arrière-plan',
       );
@@ -272,6 +321,7 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
               true,
               ctx,
             ),
+            points,
           ),
         'Gomme',
       );
@@ -289,11 +339,17 @@ export function pixelToolStroke(input: PixelDeps, tool: ToolId, stroke: ToolStro
       let ratio = -1;
       const ok = deps.run(
         (x) =>
-          withEditableLayer(x, resources, ctx, (y, id) => {
-            const out = magicErase(y, id, stroke, opts, resources, ctx);
-            ratio = out.erasedRatio;
-            return out.doc;
-          }),
+          withEditableLayer(
+            x,
+            resources,
+            ctx,
+            (y, id) => {
+              const out = magicErase(y, id, stroke, opts, resources, ctx);
+              ratio = out.erasedRatio;
+              return out.doc;
+            },
+            [stroke],
+          ),
         'Gomme magique',
       );
       if (ok && ratio === 0) deps.setNotice('Gomme magique : aucun pixel à effacer à cet endroit (déjà transparent ?).');

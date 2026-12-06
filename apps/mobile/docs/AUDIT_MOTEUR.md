@@ -15,6 +15,18 @@ Ces causes ont été reproduites dans le navigateur avant correction : couleur
 | 3 | Trouvée pendant les tests navigateur, après la correction 1. Après conversion d'un calque, ses nouvelles tuiles n'étaient visibles que dans le contexte de pixels (`ctx.images`). La lecture des pixels passait par les ressources de rendu figées avant le geste. | Calque converti lu comme vide : « aucun pixel à effacer ». Le test Jest ne le voyait pas, car les deux tables d'images y étaient le même objet. Il les sépare désormais et échoue sans la correction (5 tests). |
 | 4 | Gomme magique codée comme « sélection de couleur + effacement » sans réglages propres. | Pas de lissage, pas d'opacité ; aucune alerte sur un effacement massif. |
 
+### Retour utilisateur (vidéo sur iPhone) : « ça ne réagit pas sur l'image »
+
+| # | Cause | Effet visible |
+|---|---|---|
+| 5 | Sans calque sélectionné (titre « Arrière-plan »), la gomme prenait l'arrière-plan blanc **sous** la photo. Elle choisissait son calque d'après le premier point du geste, et le geste commençait sur le fond blanc à côté de la photo. | La photo restait intacte. Seuls des traits sombres apparaissaient à côté d'elle, là où le fond était gommé. |
+| 6 | Sur téléphone, en espace studio, les messages des outils ne s'affichaient que dans le panneau Calques, replié. | Aucune explication à l'écran. |
+
+Corrections :
+- Les gommes et la retouche agissent sur le calque **visible le plus haut que traverse le geste** (`editableLayerAt`, `topLayerAlong`). Le calque visé devient le calque actif, et un message le dit.
+- Un bandeau de message s'affiche sur la toile du téléphone (`ToolNotice`).
+- Parcours `e2e/parcours-telephone-gomme.js` (iPhone 13, tactile) : il rejoue la vidéo et échouait avant la correction.
+
 ## 2. Moteur commun
 
 Fichiers : `engine/pixels/operations.ts` et `features/pixels/pixelTools.ts`.

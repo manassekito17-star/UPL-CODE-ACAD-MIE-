@@ -26,6 +26,7 @@ import { EffectDialogs } from '@/features/tools/EffectDialogs';
 import { TextEditDialog } from '@/features/tools/TextEditDialog';
 import { BusyOverlay } from '@/features/tools/BusyOverlay';
 import { ColorPickerDialog } from '@/features/color/ColorPickerDialog';
+import { ToolNotice } from '@/features/tools/ToolNotice';
 
 import { loadWorkspaces } from '@/features/workspace/workspacePersistence';
 
@@ -64,6 +65,8 @@ export function EditorScreen({ projectId }: EditorScreenProps) {
   return (
     <RenderResourcesProvider layers={document.layers}>
       {studio ? <DesktopWorkspace document={document} /> : <CompactWorkspace document={document} />}
+      {/* Téléphone en espace studio : le panneau Calques (qui affiche les messages) y est replié. */}
+      {studio && phone ? <ToolNotice /> : null}
       <ExportDialog />
       <LayerDialogs document={document} />
       <SaveAsDialog document={document} />

@@ -256,3 +256,24 @@ describe('dégradés de l’outil', () => {
     expect(Math.abs((read(diamond, 70, 50)[0] as number) - (read(diamond, 50, 70)[0] as number))).toBeLessThanOrEqual(3);
   });
 });
+
+describe('calque visible sous le doigt', () => {
+  it('photo au-dessus de l’arrière-plan : la photo dans son cadre, l’arrière-plan ailleurs, un trait au-dessus', () => {
+    const m = memory();
+    let doc = docs.createDocument({ width: 200, height: 200, background: 'white', name: 'Pile' }, { id: 'd', now: 1 });
+    doc = ops.backgroundToLayer(doc, 'bg', m.ctx).doc;
+    m.store.set('img://p', Skia.Surface.Make(100, 100)!.makeImageSnapshot());
+    const asset = { uri: 'img://p', width: 100, height: 100, originalUri: 'img://p', originalWidth: 100, originalHeight: 100, fileName: null };
+    doc = layers.addLayer(doc, { ...layers.createImageLayer(doc, asset, 'img'), x: 50, y: 50, width: 100, height: 100 });
+    doc = layers.addLayer(doc, layers.createPixelLayer(doc, 'trait'));
+    doc = ops.paintStroke(doc, 'trait', [{ x: 60, y: 100 }, { x: 140, y: 100 }], { color: '#000000', size: 10, hardness: 1, opacity: 1 }, false, m.ctx);
+    expect(ops.editableLayerAt(doc, { x: 100, y: 100 }, m.store)).toBe('trait');
+    expect(ops.editableLayerAt(doc, { x: 100, y: 70 }, m.store)).toBe('img');
+    expect(ops.editableLayerAt(doc, { x: 10, y: 10 }, m.store)).toBe('bg');
+    // Calque masqué : ignoré.
+    expect(ops.editableLayerAt({ ...doc, layers: doc.layers.map((l) => (l.id === 'img' ? { ...l, visible: false } : l)) }, { x: 100, y: 70 }, m.store)).toBe('bg');
+    // Fond transparent, rien sous le doigt.
+    const empty = docs.createDocument({ width: 50, height: 50, background: 'transparent', name: 'Vide' }, { id: 'e', now: 1 });
+    expect(ops.editableLayerAt(empty, { x: 5, y: 5 }, m.store)).toBeNull();
+  });
+});

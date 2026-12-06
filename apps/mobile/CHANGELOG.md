@@ -5,6 +5,12 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Gommes sur téléphone : elles agissent sur la photo
+
+- Retour utilisateur (vidéo sur iPhone) : sans calque sélectionné, un geste de gomme commencé sur le fond blanc effaçait l'arrière-plan **sous** la photo, et la photo ne bougeait pas. Les gommes (gomme, gomme magique, gomme d'arrière-plan) et la retouche agissent désormais sur le calque visible le plus haut que traverse le geste. Ce calque devient actif et un message l'annonce.
+- Sur téléphone, les messages des outils s'affichent désormais en bandeau sur la toile. Avant, ils n'apparaissaient que dans le panneau Calques, replié.
+- Tests : 491 Jest ; nouveau parcours `e2e/parcours-telephone-gomme.js` (iPhone 13, tactile).
+
 ### Moteur d'outils : les outils modifient vraiment l'image (voir docs/AUDIT_MOTEUR.md)
 
 - **Cause trouvée et corrigée** : les outils de pixels n'acceptaient que les calques de pixels. Une photo importée (calque image) et l'arrière-plan du document (qui n'est pas un calque) n'étaient donc jamais modifiés : la gomme magique ne supprimait rien. Un calque converti pendant le geste était en plus lu comme vide.

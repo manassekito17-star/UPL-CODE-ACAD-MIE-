@@ -4,6 +4,7 @@ import type { GraphicDocument } from '@/engine/documents';
 import {
   LayerError,
   PIXEL_TILE_SIZE,
+  containsPoint,
   createPixelLayer,
   descendantIds,
   findLayer,
@@ -919,4 +920,37 @@ export function magicErase(
     { clip: inside, erase: true, antialias: options.antialias },
   );
   return { doc: replaceLayer(doc, next), erasedRatio: opaque > 0 ? erased / opaque : 0 };
+}
+
+/**
+ * Calque modifiable (pixels ou image) réellement visible sous le point du
+ * document : le plus haut des calques affichés qui a de la matière à cet
+ * endroit (pixel non transparent ; image : dans son cadre). Les calques
+ * texte, forme, réglage… sont ignorés (ils ne se gomment pas). Null si aucun.
+ */
+export function editableLayerAt(doc: GraphicDocument, point: { x: number; y: number }, images: ImageLookup): string | null {
+  for (let i = doc.layers.length - 1; i >= 0; i -= 1) {
+    const layer = doc.layers[i];
+    if (!layer || !isEffectivelyVisible(doc, layer.id) || layer.opacity <= 0) continue;
+    if (layer.type === 'image') {
+      if (containsPoint(layer, point.x, point.y)) return layer.id;
+    } else if (layer.type === 'pixel') {
+      if (pixelAlphaAt(layer, point, images) > 8) return layer.id;
+    }
+  }
+  return null;
+}
+
+/** Opacité (0 à 255) d'un calque de pixels au point du document. */
+export function pixelAlphaAt(layer: PixelLayer, point: { x: number; y: number }, images: ImageLookup): number {
+  const m = docToPixelMatrix(layer);
+  const lx = Math.floor((m[0] ?? 1) * point.x + (m[1] ?? 0) * point.y + (m[2] ?? 0));
+  const ly = Math.floor((m[3] ?? 0) * point.x + (m[4] ?? 1) * point.y + (m[5] ?? 0));
+  if (lx < 0 || ly < 0 || lx >= layer.pixelWidth || ly >= layer.pixelHeight) return 0;
+  const T = PIXEL_TILE_SIZE;
+  const uri = layer.tiles[`${Math.floor(lx / T)},${Math.floor(ly / T)}`];
+  const tile = uri ? images.get(uri) : undefined;
+  if (!tile) return 0;
+  const px = tile.readPixels(lx % T, ly % T, { width: 1, height: 1, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul });
+  return px ? (px[3] ?? 0) : 0;
 }
