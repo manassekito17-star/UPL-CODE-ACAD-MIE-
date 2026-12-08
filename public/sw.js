@@ -16,8 +16,8 @@ const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const DATA_API = new RegExp(`^/api/(projects|programs)(/${UUID})?$`);
 /** Page d'un projet ou d'un programme précis : gardée avec son adresse complète. */
 function userPageKey(url) {
-  if (url.pathname === "/ide" && new RegExp(`^${UUID}$`).test(url.searchParams.get("projet") ?? "")) return `/ide?projet=${url.searchParams.get("projet")}`;
-  if (url.pathname === "/editeur" && new RegExp(`^${UUID}$`).test(url.searchParams.get("programme") ?? "")) return `/editeur?programme=${url.searchParams.get("programme")}`;
+  if (url.pathname === "/ide" && new RegExp(`^${UUID}$`).test(url.searchParams.get("projet") || "")) return `/ide?projet=${url.searchParams.get("projet")}`;
+  if (url.pathname === "/editeur" && new RegExp(`^${UUID}$`).test(url.searchParams.get("programme") || "")) return `/editeur?programme=${url.searchParams.get("programme")}`;
   return null;
 }
 
@@ -43,7 +43,7 @@ async function dataFirst(request, event) {
     if (res.ok) event.waitUntil(put(DATA, key, res.clone()));
     if (res.status === 401 || res.status === 403) event.waitUntil(clearUserData());
     return res;
-  } catch {
+  } catch (_e) {
     const hit = await caches.match(key, { cacheName: DATA });
     if (!hit) return offlineJson("Pas de connexion Internet : ce contenu n'a pas encore été gardé sur cet appareil.");
     const headers = new Headers(hit.headers);
@@ -67,10 +67,10 @@ const SITE_PAGES = [
   { path: "/formations", name: "Langages de programmation", info: "Python, HTML, CSS, C, Java, JavaScript, algorithmique…", icon: "📚" },
 ];
 // Au-delà de ce délai sans réponse du serveur, la page « connexion trop lente » propose où aller.
-const SLOW_MS = 8_000;
+const SLOW_MS = 8000;
 // Éditeurs déjà gardés sur l'appareil : si le réseau ne répond pas vite, la copie s'ouvre tout de suite
 // (et se met à jour en arrière-plan) : pas d'attente ni de forfait consommé pour rien.
-const EDITOR_FAST_MS = 2_500;
+const EDITOR_FAST_MS = 2500;
 const CDN_PREFIXES = [
   "https://cdn.jsdelivr.net/npm/monaco-editor@",
   "https://cdn.jsdelivr.net/npm/pyodide@",
@@ -132,7 +132,7 @@ async function savedFiles() {
     try {
       const list = (await r.json())[field];
       return Array.isArray(list) ? list : [];
-    } catch {
+    } catch (_e) {
       return [];
     }
   };
@@ -143,20 +143,20 @@ async function savedFiles() {
     if (await pages.match(`/ide?projet=${p.id}`)) rows.push({ href: `/ide?projet=${p.id}`, name: p.name || "Sans titre", tool: "ZENTECH IDE", date: p.updated_at });
   for (const p of await read("/api/projects?type=larp", "projects"))
     if (await data.match(`/api/projects/${p.id}`)) rows.push({ href: `/flow/classique?projet=${p.id}`, name: p.name || "Sans titre", tool: "Interface LARP", date: p.updated_at });
-  return rows.sort((a, b) => String(b.date ?? "").localeCompare(String(a.date ?? "")));
+  return rows.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
 }
 
 const shortDate = (d) => {
   try {
     return new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-  } catch {
+  } catch (_e) {
     return "";
   }
 };
 
 async function offlineHtml(reason = "hors_ligne") {
   const cache = await caches.open(PAGES);
-  const mark = async (e) => ({ ...e, ready: Boolean(await cache.match(e.path)) });
+  const mark = async (e) => Object.assign({}, e, { ready: Boolean(await cache.match(e.path)) });
   const rows = await Promise.all(EDITORS.map(mark));
   const site = await Promise.all(SITE_PAGES.map(mark));
   const ready = rows.filter((r) => r.ready);
@@ -223,7 +223,7 @@ async function page(request, event) {
   let fromOutside = true;
   try {
     fromOutside = !request.referrer || new URL(request.referrer).origin !== self.location.origin;
-  } catch {
+  } catch (_e) {
     /* adresse illisible : extérieure */
   }
   const portal = url.pathname === "/" && !url.search && fromOutside;
@@ -249,9 +249,9 @@ async function page(request, event) {
     clearTimeout(timer);
     if (res !== TIMEOUT) return res;
     // La réponse du réseau, si elle arrive, met la copie à jour pour la prochaine fois.
-    event?.waitUntil(network.catch(() => undefined));
+    if (event) event.waitUntil(network.catch(() => undefined));
     return copy || (await saved()) || (await choices("lent"));
-  } catch {
+  } catch (_e) {
     clearTimeout(timer);
     return copy || (await saved()) || (await choices("hors_ligne"));
   }
@@ -306,7 +306,7 @@ self.addEventListener("message", (e) => {
             const isData = sameOrigin && DATA_API.test(url.pathname);
             const isPage = sameOrigin && (OFFLINE_PAGES.includes(url.pathname) || Boolean(userKey));
             const cacheName = isData ? DATA : CDN_PREFIXES.some((p) => url.href.startsWith(p)) ? CDN : isPage ? PAGES : STATIC;
-            const key = isData ? url.pathname + url.search : userKey ?? (isPage ? url.pathname : withoutHash(url.href));
+            const key = isData ? url.pathname + url.search : userKey !== null ? userKey : isPage ? url.pathname : withoutHash(url.href);
             if (!isPage && !isData && (await caches.match(key))) {
               ok++;
               continue;
@@ -316,7 +316,7 @@ self.addEventListener("message", (e) => {
               await (await caches.open(cacheName)).put(key, res);
               ok++;
             }
-          } catch {
+          } catch (_e) {
             /* fichier ignoré : il sera mis en cache à sa prochaine utilisation */
           }
         }
