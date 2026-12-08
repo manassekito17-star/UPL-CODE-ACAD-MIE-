@@ -46,6 +46,7 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "acorn": "^8.19.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
     "sql.js": "1.13.0",
@@ -56,5 +57,13 @@
   },
   "overrides": {
     "dompurify": "3.4.17"
-  }
+  },
+  "browserslist": [
+    "chrome >= 64",
+    "edge >= 79",
+    "firefox >= 67",
+    "safari >= 12",
+    "ios_saf >= 12",
+    "samsung >= 9"
+  ]
 }

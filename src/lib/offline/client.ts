@@ -57,7 +57,8 @@ function trackWorkers(): () => string[] {
       }
       if (u.origin !== location.origin) continue;
       files.add(u.pathname);
-      for (const m of decodeURIComponent(u.hash).matchAll(/\/_next\/static\/[^"',\]\s]+/g)) files.add(m[0]);
+      // (Sans « matchAll », absent des anciens navigateurs.)
+      for (const m of decodeURIComponent(u.hash).match(/\/_next\/static\/[^"',\]\s]+/g) || []) files.add(m);
     }
     return [...files];
   };
