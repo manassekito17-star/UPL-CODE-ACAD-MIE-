@@ -5,6 +5,19 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Menus complétés (voir docs/AUDIT_MENUS.md)
+
+- **Filtre** : cinq nouveaux filtres réels (Flou radial, Tourbillon, Ondulation, Sphérisation, Sépia), menu classé par rubriques, et case **Aperçu** dans les boîtes de filtres et de réglages. L'effet est calculé sur la toile ; Annuler le retire de l'historique.
+- **Sélection** : Lisser… et Bordure…
+- **Édition** : Coller sur place, et rotation du calque (180°, 90° horaire, 90° antihoraire).
+- **Calque** : Appliquer le masque (les pixels masqués deviennent transparents).
+- **Texte** : Barré et Justifier, enregistrés dans le projet.
+- **Affichage** : Ajuster à la largeur, Ajuster à la hauteur.
+- **Fenêtre** : liste des documents ouverts.
+- **Aide** : Guide de démarrage, et Signaler un problème… (informations à copier ; rien n'est envoyé).
+- Défaut corrigé avant publication : les filtres de distorsion rendaient les bords partiellement transparents.
+- Tests : 512 Jest, dont `tests/integration/menus-engine.test.ts` (17 tests sur le vrai moteur Skia). Nouveau parcours navigateur `e2e/parcours-menus.js` : les 15 étapes du scénario obligatoire, plus 4 cas d'erreur.
+
 ### Boutons Annuler et Rétablir sur la toile
 
 - Espace studio (téléphone, tablette, ordinateur) : deux boutons ↶ Annuler et ↷ Rétablir en bas à gauche de la toile, à portée de doigt. Ils sont grisés quand il n'y a rien à annuler ou à rétablir, et leur description indique l'action concernée (« Annuler : Gomme »). Avant, il fallait ouvrir le panneau Historique ou le menu Édition, ou utiliser Ctrl+Z.

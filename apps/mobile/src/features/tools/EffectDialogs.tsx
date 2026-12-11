@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText, DialogFrame, Icon, TextField } from '@/components/ui';
 import type { AdjustKind, AdjustParams, FilterKind, FilterParams } from '@/engine/adjust';
 import type { GraphicDocument } from '@/engine/documents';
+import { currentState } from '@/engine/history';
 import { findLayer, normalizeHexColor, type LayerEffects } from '@/engine/layers';
+import { useDocumentStore } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { colors, spacing } from '@/theme';
@@ -68,16 +70,38 @@ export const ADJUST_DEFS: Record<AdjustKind, { label: string; hint?: string; fie
   equalize: { label: 'Égaliser', fields: [] },
 };
 
-export const FILTER_DEFS: Record<FilterKind, { label: string; fields: Field[] }> = {
-  'gaussian-blur': { label: 'Flou gaussien', fields: [f('radius', 'Rayon', 1, 100, 4, 'px')] },
-  'motion-blur': { label: 'Flou directionnel', fields: [f('angle', 'Angle', -180, 180, 0, '°'), f('distance', 'Distance', 1, 200, 10, 'px')] },
-  'unsharp-mask': { label: 'Accentuation', fields: [f('amount', 'Gain', 1, 500, 100, '%'), f('radius', 'Rayon', 1, 50, 2, 'px')] },
-  'reduce-noise': { label: 'Réduction du bruit', fields: [] },
-  'add-noise': { label: 'Ajout de bruit', fields: [f('amount', 'Quantité', 1, 100, 10, '%')] },
-  mosaic: { label: 'Mosaïque', fields: [f('cell', 'Taille des cellules', 2, 200, 10, 'px')] },
-  emboss: { label: 'Estampage', fields: [] },
-  'find-edges': { label: 'Contours', fields: [] },
+export type FilterGroup = 'Flou' | 'Netteté' | 'Bruit' | 'Distorsion' | 'Pixellisation' | 'Esthétiques' | 'Correction';
+
+/** Filtres, dans l'ordre et par catégorie du menu Filtre. */
+export const FILTER_DEFS: Record<FilterKind, { label: string; group: FilterGroup; fields: Field[] }> = {
+  'gaussian-blur': { label: 'Flou gaussien', group: 'Flou', fields: [f('radius', 'Rayon', 1, 100, 4, 'px')] },
+  'motion-blur': { label: 'Flou directionnel', group: 'Flou', fields: [f('angle', 'Angle', -180, 180, 0, '°'), f('distance', 'Distance', 1, 200, 10, 'px')] },
+  'radial-blur': { label: 'Flou radial', group: 'Flou', fields: [f('amount', 'Intensité', 1, 100, 20, '%')] },
+  'unsharp-mask': { label: 'Accentuation', group: 'Netteté', fields: [f('amount', 'Gain', 1, 500, 100, '%'), f('radius', 'Rayon', 1, 50, 2, 'px')] },
+  'add-noise': { label: 'Ajout de bruit', group: 'Bruit', fields: [f('amount', 'Quantité', 1, 100, 10, '%')] },
+  'reduce-noise': { label: 'Réduction du bruit', group: 'Bruit', fields: [] },
+  twirl: { label: 'Tourbillon', group: 'Distorsion', fields: [f('angle', 'Angle', -999, 999, 90, '°')] },
+  wave: { label: 'Ondulation', group: 'Distorsion', fields: [f('amount', 'Amplitude', 1, 200, 10, 'px'), f('wavelength', 'Longueur d’onde', 2, 1000, 60, 'px')] },
+  spherize: { label: 'Sphérisation', group: 'Distorsion', fields: [f('amount', 'Intensité', -100, 100, 50, '%')] },
+  mosaic: { label: 'Mosaïque', group: 'Pixellisation', fields: [f('cell', 'Taille des cellules', 2, 200, 10, 'px')] },
+  emboss: { label: 'Estampage', group: 'Esthétiques', fields: [] },
+  'find-edges': { label: 'Contours', group: 'Esthétiques', fields: [] },
+  sepia: { label: 'Sépia', group: 'Correction', fields: [f('amount', 'Intensité', 1, 100, 100, '%')] },
 };
+
+/**
+ * Aperçu sur la toile : l'effet est réellement appliqué (même calcul que OK),
+ * puis retiré de l'historique si l'utilisateur annule ou change un réglage.
+ * L'état de départ est retrouvé par identité, pas par position, pour rester
+ * juste quand l'historique atteint sa limite et perd ses plus anciens états.
+ */
+export function revertToState(documentId: string, base: unknown): boolean {
+  const store = useDocumentStore.getState();
+  const history = store.histories[documentId];
+  if (!history || currentState(history).doc === base) return false;
+  const index = history.states.findIndex((st) => st.doc === base);
+  return index >= 0 ? store.deleteHistoryFrom(documentId, index + 1) : false;
+}
 
 function FieldsBody({
   title,
@@ -86,6 +110,7 @@ function FieldsBody({
   onSubmit,
   onClose,
   testID,
+  documentId,
 }: {
   title: string;
   hint?: string;
@@ -93,24 +118,66 @@ function FieldsBody({
   onSubmit: (values: Record<string, number>) => void;
   onClose: () => void;
   testID: string;
+  documentId: string;
 }) {
   const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(fields.map((x) => [x.key, String(x.initial)])));
   const [error, setError] = useState<string | undefined>(undefined);
-  const submit = () => {
+  const [previewing, setPreviewing] = useState(false);
+  const base = useRef<unknown>(undefined);
+  if (base.current === undefined) {
+    const history = useDocumentStore.getState().histories[documentId];
+    base.current = history ? currentState(history).doc : null;
+  }
+  const read = (): Record<string, number> | null => {
     const out: Record<string, number> = {};
     for (const x of fields) {
       const v = parse(values[x.key] ?? '');
       if (!(v >= x.min && v <= x.max)) {
         setError(`${x.label} : entre ${x.min} et ${x.max}.`);
-        return;
+        return null;
       }
       out[x.key] = v;
     }
+    setError(undefined);
+    return out;
+  };
+  const revert = () => revertToState(documentId, base.current);
+  const submit = () => {
+    // L'aperçu affiché correspond aux réglages en cours (tout changement l'annule) : on le garde.
+    if (previewing) {
+      onClose();
+      return;
+    }
+    const out = read();
+    if (!out) return;
     onSubmit(out);
     onClose();
   };
+  const cancel = () => {
+    revert();
+    onClose();
+  };
+  const togglePreview = () => {
+    if (previewing) {
+      revert();
+      setPreviewing(false);
+      return;
+    }
+    const out = read();
+    if (!out) return;
+    revert();
+    onSubmit(out);
+    setPreviewing(true);
+  };
+  const change = (key: string, text: string) => {
+    setValues((v) => ({ ...v, [key]: text }));
+    if (previewing) {
+      revert();
+      setPreviewing(false);
+    }
+  };
   return (
-    <DialogFrame title={title} confirmLabel="OK" onConfirm={submit} onCancel={onClose} testID={testID}>
+    <DialogFrame title={title} confirmLabel="OK" onConfirm={submit} onCancel={cancel} testID={testID}>
       <AppText variant="caption" tone="secondary">
         {hint ? `${hint} ` : ''}Calque de pixels actif, dans la sélection s’il y en a une.
       </AppText>
@@ -122,7 +189,7 @@ function FieldsBody({
                 label={x.label}
                 suffix={x.suffix}
                 value={values[x.key] ?? ''}
-                onChangeText={(t) => setValues((v) => ({ ...v, [x.key]: t }))}
+                onChangeText={(t) => change(x.key, t)}
                 keyboardType="numbers-and-punctuation"
                 selectTextOnFocus
                 testID={`${testID}-${x.key}`}
@@ -131,6 +198,7 @@ function FieldsBody({
           ))}
         </View>
       </ScrollView>
+      <Toggle label={previewing ? 'Aperçu affiché sur la toile' : 'Aperçu'} value={previewing} onChange={togglePreview} testID={`${testID}-preview`} />
       {error ? <AppText style={styles.error}>{error}</AppText> : null}
     </DialogFrame>
   );
@@ -159,9 +227,9 @@ export function toAdjustParams(kind: AdjustKind, v: Record<string, number>, fore
   }
 }
 
-function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ label, value, onChange, testID }: { label: string; value: boolean; onChange: (v: boolean) => void; testID?: string }) {
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: value }} accessibilityLabel={label} onPress={() => onChange(!value)} style={styles.toggle}>
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: value }} accessibilityLabel={label} onPress={() => onChange(!value)} style={styles.toggle}>
       <Icon name={value ? 'checkbox-marked' : 'checkbox-blank-outline'} size={20} color={colors.textPrimary} />
       <AppText>{label}</AppText>
     </Pressable>
@@ -277,6 +345,7 @@ export function EffectDialogs({ document }: { document: GraphicDocument }) {
             onSubmit={(vals) => tools.pixels.adjust(adjust, toAdjustParams(adjust, vals, foreground, background), ADJUST_DEFS[adjust].label)}
             onClose={close}
             testID="adjust-dialog"
+            documentId={document.id}
           />
         ) : null}
       </Modal>
@@ -288,6 +357,7 @@ export function EffectDialogs({ document }: { document: GraphicDocument }) {
             onSubmit={(vals) => tools.pixels.filter(filter, { ...(vals as FilterParams), seed: Date.now() % 100000 }, FILTER_DEFS[filter].label)}
             onClose={close}
             testID="filter-dialog"
+            documentId={document.id}
           />
         ) : null}
       </Modal>

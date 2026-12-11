@@ -80,11 +80,12 @@ const TEXT_ALIGN: Record<TextLayer['align'], TextAlign> = {
   left: TextAlign.Left,
   center: TextAlign.Center,
   right: TextAlign.Right,
+  justify: TextAlign.Justify,
 };
 
 /** Champs du texte utiles à la mise en page. */
 export type TextLayout = Pick<TextLayer, 'text' | 'fontSize' | 'color' | 'align' | 'bold' | 'width'> &
-  Partial<Pick<TextLayer, 'fontFamily' | 'italic' | 'underline' | 'lineHeight' | 'letterSpacing' | 'vertical' | 'kerning' | 'wordSpacing'>>;
+  Partial<Pick<TextLayer, 'fontFamily' | 'italic' | 'underline' | 'strikethrough' | 'lineHeight' | 'letterSpacing' | 'vertical' | 'kerning' | 'wordSpacing'>>;
 
 /** Texte vertical : une lettre par ligne (les retours à la ligne séparent les colonnes par une ligne vide). */
 export function verticalText(text: string): string {
@@ -103,7 +104,9 @@ export function layoutText(layer: TextLayout, fonts: SkTypefaceFontProvider | nu
       fontFamilies: [layer.fontFamily ?? TEXT_FONT_FAMILY, TEXT_FONT_FAMILY],
       fontSize: layer.fontSize,
       fontStyle: { weight: layer.bold ? 700 : 400, slant: layer.italic ? FontSlant.Italic : FontSlant.Upright },
-      ...(layer.underline ? { decoration: TextDecoration.Underline, decorationColor: Skia.Color(layer.color), decorationThickness: 1 } : {}),
+      ...(layer.underline || layer.strikethrough
+        ? { decoration: (layer.underline ? TextDecoration.Underline : 0) | (layer.strikethrough ? TextDecoration.LineThrough : 0), decorationColor: Skia.Color(layer.color), decorationThickness: 1 }
+        : {}),
       ...(layer.lineHeight ? { heightMultiplier: layer.lineHeight } : {}),
       ...(layer.letterSpacing ? { letterSpacing: layer.letterSpacing } : {}),
       ...(layer.wordSpacing ? { wordSpacing: layer.wordSpacing } : {}),

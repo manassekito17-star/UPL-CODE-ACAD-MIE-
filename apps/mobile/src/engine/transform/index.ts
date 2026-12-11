@@ -165,6 +165,19 @@ export function flipImage(doc: GraphicDocument, axis: 'horizontal' | 'vertical')
   return { ...doc, layers, guides, selection: transformSelection(doc.selection, m), lastSelection: transformSelection(doc.lastSelection, m) };
 }
 
+/** Rotation d'un calque autour de son centre (90° horaire, 180°, 90° antihoraire…). */
+export function rotateLayer(doc: GraphicDocument, id: string, degrees: number): GraphicDocument {
+  const index = doc.layers.findIndex((l) => l.id === id);
+  const layer = doc.layers[index];
+  if (!layer) throw new LayerError('Calque introuvable.', 'not-found');
+  if (layer.type === 'group') throw new LayerError('Un groupe n’a pas de géométrie propre : faites pivoter ses calques, ou l’image entière.', 'invalid');
+  if (isDocumentWide(layer)) throw new LayerError('Ce calque couvre tout le document : utilisez Image › Rotation de l’image.', 'invalid');
+  if (isEffectivelyLocked(doc, id) || layer.locks.position) throw new LayerError('Calque verrouillé : déverrouillez-le pour le transformer.', 'locked');
+  const layers = doc.layers.slice();
+  layers[index] = { ...layer, rotation: normalizeRotation(layer.rotation + degrees) } as Layer;
+  return { ...doc, layers };
+}
+
 /** Symétrie d'un calque (autour de son centre). */
 export function flipLayer(doc: GraphicDocument, id: string, axis: 'horizontal' | 'vertical'): GraphicDocument {
   const index = doc.layers.findIndex((l) => l.id === id);

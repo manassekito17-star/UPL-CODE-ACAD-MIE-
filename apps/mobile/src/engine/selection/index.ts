@@ -119,6 +119,32 @@ export function growSelection(current: string, radius: number, doc: DocSize): st
   return toSvg(Skia.Path.MakeFromOp(grown, documentRect(doc), PathOp.Intersect));
 }
 
+/**
+ * Bordure : une bande de `width` pixels centrée sur le contour de la
+ * sélection (Sélection › Modifier › Bordure), limitée au document.
+ */
+export function borderSelection(current: string, width: number, doc: DocSize): string | null {
+  const path = selectionPath(current);
+  if (!path || width <= 0) return current;
+  const band = Skia.Path.Stroke(path, { width, join: StrokeJoin.Round });
+  if (!band) return null;
+  return toSvg(Skia.Path.MakeFromOp(band, documentRect(doc), PathOp.Intersect));
+}
+
+/**
+ * Lisser : ouverture puis fermeture de rayon `radius` (contracter-dilater,
+ * puis dilater-contracter). Retire les pointes et les îlots plus petits que
+ * le rayon, bouche les petits trous et arrondit les angles.
+ */
+export function smoothSelection(current: string, radius: number, doc: DocSize): string | null {
+  if (radius <= 0) return current;
+  const shrunk = growSelection(current, -radius, doc);
+  const opened = shrunk ? growSelection(shrunk, radius, doc) : null;
+  if (!opened) return null;
+  const grown = growSelection(opened, radius, doc);
+  return grown ? growSelection(grown, -radius, doc) : null;
+}
+
 /** Boîte englobante (en pixels entiers, limitée au document), ou null. */
 export function selectionBounds(current: string | null | undefined, doc: DocSize): { x: number; y: number; width: number; height: number } | null {
   if (!current) return null;

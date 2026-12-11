@@ -302,7 +302,20 @@ export function applyAdjustment(data: Rgba, kind: AdjustKind, p: AdjustParams): 
 // Filtres (voisinage)
 // ---------------------------------------------------------------------------
 
-export type FilterKind = 'gaussian-blur' | 'motion-blur' | 'unsharp-mask' | 'reduce-noise' | 'add-noise' | 'mosaic' | 'emboss' | 'find-edges';
+export type FilterKind =
+  | 'gaussian-blur'
+  | 'motion-blur'
+  | 'radial-blur'
+  | 'unsharp-mask'
+  | 'reduce-noise'
+  | 'add-noise'
+  | 'mosaic'
+  | 'emboss'
+  | 'find-edges'
+  | 'twirl'
+  | 'wave'
+  | 'spherize'
+  | 'sepia';
 
 export interface FilterParams {
   radius?: number;
@@ -313,6 +326,8 @@ export interface FilterParams {
   cell?: number;
   /** Graine du bruit (reproductible). */
   seed?: number;
+  /** Ondulation : longueur d'onde en pixels. */
+  wavelength?: number;
 }
 
 /** Flou gaussien séparable (approximé par trois flous en boîte), sur RGBA prémultiplié par l'alpha. */
@@ -530,11 +545,150 @@ export function applyFilter(data: Rgba, w: number, h: number, kind: FilterKind, 
       }
       return out;
     }
+    case 'radial-blur': {
+      // Flou radial (zoom) : moyenne le long du rayon vers le centre du calque.
+      const k = Math.min(1, Math.max(0.01, (p.amount ?? 20) / 100)) * 0.5;
+      const cx = (w - 1) / 2;
+      const cy = (h - 1) / 2;
+      const n = 16;
+      return remap(data, w, h, n, (x, y, t, outPt) => {
+        const f = 1 - k * t;
+        outPt[0] = cx + (x - cx) * f;
+        outPt[1] = cy + (y - cy) * f;
+      });
+    }
+    case 'twirl': {
+      // Tourbillon : rotation d'autant plus forte qu'on est près du centre.
+      const turn = ((p.angle ?? 90) * Math.PI) / 180;
+      const cx = (w - 1) / 2;
+      const cy = (h - 1) / 2;
+      const R = Math.min(w, h) / 2;
+      return remap(data, w, h, 1, (x, y, _t, outPt) => {
+        const dx = x - cx;
+        const dy = y - cy;
+        const d = Math.hypot(dx, dy);
+        if (d >= R) {
+          outPt[0] = x;
+          outPt[1] = y;
+          return;
+        }
+        const a = -turn * (1 - d / R);
+        outPt[0] = cx + dx * Math.cos(a) - dy * Math.sin(a);
+        outPt[1] = cy + dx * Math.sin(a) + dy * Math.cos(a);
+      });
+    }
+    case 'wave': {
+      // Ondulation : décalage sinusoïdal (amplitude, longueur d'onde).
+      const A = Math.max(0, p.amount ?? 10);
+      const L = Math.max(2, p.wavelength ?? 60);
+      return remap(data, w, h, 1, (x, y, _t, outPt) => {
+        outPt[0] = x + A * Math.sin((2 * Math.PI * y) / L);
+        outPt[1] = y + A * Math.sin((2 * Math.PI * x) / L);
+      });
+    }
+    case 'spherize': {
+      // Sphérisation : > 0 bombe le centre, < 0 le pince (disque inscrit).
+      const k = Math.min(1, Math.max(-1, (p.amount ?? 50) / 100));
+      const exp = k >= 0 ? 1 + k : 1 / (1 - k);
+      const cx = (w - 1) / 2;
+      const cy = (h - 1) / 2;
+      const R = Math.min(w, h) / 2;
+      return remap(data, w, h, 1, (x, y, _t, outPt) => {
+        const dx = x - cx;
+        const dy = y - cy;
+        const d = Math.hypot(dx, dy) / R;
+        if (d >= 1 || d === 0) {
+          outPt[0] = x;
+          outPt[1] = y;
+          return;
+        }
+        const f = Math.pow(d, exp) / d;
+        outPt[0] = cx + dx * f;
+        outPt[1] = cy + dy * f;
+      });
+    }
+    case 'sepia': {
+      const amt = Math.min(1, Math.max(0, (p.amount ?? 100) / 100));
+      const out = new Uint8ClampedArray(data.length);
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i]!;
+        const g = data[i + 1]!;
+        const b = data[i + 2]!;
+        out[i] = r + (Math.min(255, 0.393 * r + 0.769 * g + 0.189 * b) - r) * amt;
+        out[i + 1] = g + (Math.min(255, 0.349 * r + 0.686 * g + 0.168 * b) - g) * amt;
+        out[i + 2] = b + (Math.min(255, 0.272 * r + 0.534 * g + 0.131 * b) - b) * amt;
+        out[i + 3] = data[i + 3]!;
+      }
+      return out;
+    }
     case 'emboss':
       return convolve3(data, w, h, [-2, -1, 0, -1, 1, 1, 0, 1, 2], 0);
     case 'find-edges':
       return convolve3(data, w, h, [-1, -1, -1, -1, 8, -1, -1, -1, -1], 0);
     default:
       return new Uint8ClampedArray(data);
+  }
+}
+
+/**
+ * Déformation par lecture inverse : pour chaque pixel de sortie, `source`
+ * donne le point lu dans l'image (échantillonnage bilinéaire, couleurs
+ * prémultipliées par l'alpha). Avec `samples` > 1, moyenne de plusieurs
+ * lectures (t de 0 à 1), pour les flous de mouvement.
+ */
+function remap(
+  data: Rgba,
+  w: number,
+  h: number,
+  samples: number,
+  source: (x: number, y: number, t: number, out: [number, number]) => void,
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(data.length);
+  const pt: [number, number] = [0, 0];
+  const acc = [0, 0, 0, 0];
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      acc[0] = acc[1] = acc[2] = acc[3] = 0;
+      for (let s = 0; s < samples; s += 1) {
+        source(x, y, samples === 1 ? 0 : s / (samples - 1), pt);
+        bilinear(data, w, h, pt[0], pt[1], acc);
+      }
+      const o = (y * w + x) * 4;
+      const alpha = acc[3]! / samples;
+      if (alpha <= 0) continue;
+      out[o] = acc[0]! / samples / (alpha / 255);
+      out[o + 1] = acc[1]! / samples / (alpha / 255);
+      out[o + 2] = acc[2]! / samples / (alpha / 255);
+      out[o + 3] = alpha;
+    }
+  }
+  return out;
+}
+
+/** Ajoute à `acc` la couleur prémultipliée lue en (fx, fy) ; hors de l'image : bord répété (pas de transparence ajoutée). */
+function bilinear(data: Rgba, w: number, h: number, sx: number, sy: number, acc: number[]): void {
+  const fx = Math.min(w - 1, Math.max(0, sx));
+  const fy = Math.min(h - 1, Math.max(0, sy));
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const tx = fx - x0;
+  const ty = fy - y0;
+  for (let j = 0; j < 2; j += 1) {
+    const yy = y0 + j;
+    if (yy < 0 || yy >= h) continue;
+    const wy = j === 0 ? 1 - ty : ty;
+    for (let i = 0; i < 2; i += 1) {
+      const xx = x0 + i;
+      if (xx < 0 || xx >= w) continue;
+      const wgt = (i === 0 ? 1 - tx : tx) * wy;
+      if (wgt === 0) continue;
+      const q = (yy * w + xx) * 4;
+      const a = data[q + 3]!;
+      const k = (a / 255) * wgt;
+      acc[0]! += data[q]! * k;
+      acc[1]! += data[q + 1]! * k;
+      acc[2]! += data[q + 2]! * k;
+      acc[3]! += a * wgt;
+    }
   }
 }

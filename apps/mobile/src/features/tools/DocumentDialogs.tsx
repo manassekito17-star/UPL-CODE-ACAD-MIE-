@@ -471,6 +471,32 @@ export function DocumentDialogs({ document }: { document: GraphicDocument }) {
           )
         : null}
       {modal(
+        'smooth',
+        <SingleFieldBody
+          title="Lisser la sélection"
+          label="Rayon"
+          suffix="px"
+          initial="10"
+          hint="Arrondit les angles et retire les îlots plus petits que le rayon."
+          onSubmit={(v) => tools.smooth(parse(v))}
+          onClose={close}
+          testID="smooth-dialog"
+        />,
+      )}
+      {modal(
+        'border',
+        <SingleFieldBody
+          title="Bordure de la sélection"
+          label="Largeur"
+          suffix="px"
+          initial="10"
+          hint="Remplace la sélection par une bande centrée sur son bord."
+          onSubmit={(v) => tools.border(parse(v))}
+          onClose={close}
+          testID="border-dialog"
+        />,
+      )}
+      {modal(
         'feather',
         <SingleFieldBody
           title="Contour progressif"

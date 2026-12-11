@@ -26,6 +26,7 @@ import {
   paintMaskTiles,
   selectionToMaskTiles,
   addLayerMask,
+  applyLayerMask,
   applyPixelFunction,
   deleteLayerMask,
   paintMaskStroke,
@@ -525,15 +526,17 @@ export function pixelCommands(input: PixelDeps) {
         const copied = copySelection(d, selectedId(), false, deps.resources());
         if (deps.run((x) => clearSelection(x, selectedId() ?? '', ctx()), 'Couper')) clipboard = copied;
       }),
-    paste: () => {
+    paste: (inPlace = false) => {
       if (!clipboard) {
         deps.setNotice('Le presse-papiers est vide : copiez d’abord une zone.');
         return;
       }
       const clip = clipboard;
       const id = createLocalId('layer');
-      if (deps.run((x) => pasteImage(x, clip, id, tileSink, selectedId()), 'Coller')) useEditorUiStore.getState().selectLayer(id);
+      const label = inPlace ? 'Coller sur place' : 'Coller';
+      if (deps.run((x) => pasteImage(x, clip, id, tileSink, selectedId(), inPlace), label)) useEditorUiStore.getState().selectLayer(id);
     },
+    hasClipboard: () => clipboard !== null,
     clear: () => deps.run((x) => withEditableLayer(x, deps.resources(), ctx(), (y, id) => clearSelection(y, id, ctx())), 'Effacer'),
     fill: (color: string, opacity = 1) => deps.run((x) => withPaintLayer(x, (y, id) => fillSelection(y, id, color, ctx(), opacity)), 'Remplir'),
     stroke: (color: string, width: number) => deps.run((x) => strokeSelection(x, selectedId() ?? '', color, width, ctx()), 'Contour'),
@@ -558,6 +561,10 @@ export function pixelCommands(input: PixelDeps) {
     deleteMask: (id: string) => {
       ws().setMaskEditing(false);
       return deps.run((x) => deleteLayerMask(x, id), 'Supprimer le masque de fusion');
+    },
+    applyMask: (id: string) => {
+      ws().setMaskEditing(false);
+      return heavy('Appliquer le masque de fusion', () => deps.run((x) => applyLayerMask(x, id, ctx()), 'Appliquer le masque de fusion'));
     },
     setMaskEnabled: (id: string, enabled: boolean) => deps.run((x) => setLayerMaskEnabled(x, id, enabled), enabled ? 'Activer le masque de fusion' : 'Désactiver le masque de fusion'),
     setEffects: (id: string, effects: LayerEffects | null) => deps.run((x) => setLayerEffects(x, id, effects), 'Style de calque'),

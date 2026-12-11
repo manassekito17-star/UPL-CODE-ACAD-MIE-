@@ -57,6 +57,8 @@ import {
   FIT_PADDING,
   NO_INSETS,
   clampPan,
+  clampScale,
+  fitToAxis,
   fitToViewport,
   isFitted,
   panBy,
@@ -77,6 +79,8 @@ import { drawGestureOf, oneFingerMovesView, pickDragLayer, type DrawGesture, typ
 /** Commandes de la vue, appelées par les boutons de zoom de l'interface. */
 export interface CanvasController {
   fitToScreen: () => void;
+  /** Affichage › Ajuster à la largeur / à la hauteur de la zone visible. */
+  fitToAxis: (axis: 'width' | 'height') => void;
   zoomBy: (factor: number) => void;
   setZoomPercent: (percent: number) => void;
   /** Centre la vue sur le point (x, y) du document, sans changer le zoom. */
@@ -967,6 +971,11 @@ export function DocumentCanvas({
       const settle = (t: ViewTransform) => clampPan(t, docSize.get(), view.get());
       return {
         fitToScreen: () => apply(fitToViewport(docSize.get(), view.get(), FIT_PADDING, fitInsets.get()), true),
+        fitToAxis: (axis) => {
+          const target = fitToAxis(docSize.get(), view.get(), axis, FIT_PADDING, fitInsets.get());
+          const clamped = clampScale(target.scale, limits.get());
+          apply(clamped === target.scale ? target : settle(zoomTo(current(), clamped, center(), limits.get())), true);
+        },
         zoomBy: (factor) => apply(settle(zoomAt(current(), factor, center(), limits.get())), true),
         setZoomPercent: (percent) =>
           apply(settle(zoomTo(current(), scaleForPercent(percent, pixelRatio), center(), limits.get())), true),

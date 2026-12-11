@@ -10,7 +10,9 @@ import { finishPen, isVectorTool, pendingPenSvg, vectorCommands, vectorToolStrok
 import { nodesInDocument } from '@/engine/vector';
 import {
   combineSelection,
+  borderSelection,
   growSelection,
+  smoothSelection,
   invertSelection,
   lassoPath,
   marqueePath,
@@ -20,7 +22,7 @@ import {
   setSelection,
   type MarqueeKind,
 } from '@/engine/selection';
-import { cropDocument, flipImage, flipLayer, resizeCanvas, resizeImage, rotateImage, type Anchor } from '@/engine/transform';
+import { cropDocument, flipImage, flipLayer, resizeCanvas, resizeImage, rotateImage, rotateLayer, type Anchor } from '@/engine/transform';
 import { useLayerActions, type LayerActions } from '@/features/layers/useLayerActions';
 import { useDocumentStore } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
@@ -58,6 +60,10 @@ export interface DocumentTools {
   invert: () => void;
   /** Dilater (> 0) ou contracter (< 0) de n pixels ; renvoie l'erreur ou null. */
   grow: (radius: number) => string | null;
+  /** Sélection › Modifier › Lisser : arrondit les angles et retire les petits îlots. */
+  smooth: (radius: number) => string | null;
+  /** Sélection › Modifier › Bordure : bande de la largeur donnée centrée sur le bord. */
+  border: (width: number) => string | null;
   closePolygon: () => void;
   cancelPolygon: () => void;
   applyCrop: () => void;
@@ -68,6 +74,8 @@ export interface DocumentTools {
   rotateImage: (degrees: 90 | 180 | 270) => void;
   flipImage: (axis: 'horizontal' | 'vertical') => void;
   flipLayer: (id: string, axis: 'horizontal' | 'vertical') => void;
+  /** Édition › Transformation du calque : rotation autour du centre du calque. */
+  rotateLayer: (id: string, degrees: 90 | 180 | 270) => void;
   clearSlices: () => void;
   /** Mode Masque : entrer ou sortir. */
   toggleQuickMask: () => void;
@@ -237,6 +245,24 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
         if (!Number.isFinite(radius) || radius === 0 || Math.abs(radius) > 1000) return 'Entre 1 et 1000 px.';
         return runForField((x) => (x.selection ? setSelection(x, growSelection(x.selection, radius, x)) : x), radius > 0 ? 'Dilater la sélection' : 'Contracter la sélection');
       },
+      smooth: (radius) => {
+        if (!Number.isFinite(radius) || radius < 1 || radius > 500) return 'Entre 1 et 500 px.';
+        if (!doc()?.selection) return 'Rien n’est sélectionné.';
+        return runForField((x) => {
+          const next = x.selection ? smoothSelection(x.selection, radius, x) : null;
+          if (!next) throw new LayerError('Lisser : la sélection est plus étroite que le rayon et disparaîtrait. Choisissez un rayon plus petit.', 'invalid');
+          return setSelection(x, next);
+        }, 'Lisser la sélection');
+      },
+      border: (width) => {
+        if (!Number.isFinite(width) || width < 1 || width > 1000) return 'Entre 1 et 1000 px.';
+        if (!doc()?.selection) return 'Rien n’est sélectionné.';
+        return runForField((x) => {
+          const next = x.selection ? borderSelection(x.selection, width, x) : null;
+          if (!next) throw new LayerError('Bordure : impossible de tracer la bande autour de cette sélection.', 'invalid');
+          return setSelection(x, next);
+        }, 'Bordure de la sélection');
+      },
       closePolygon: () => {
         const points = ws().polygonPoints;
         ws().setPolygonPoints([]);
@@ -299,6 +325,9 @@ export function createDocumentTools({ documentId, controller, mutate, setNotice,
       },
       toggleQuickMask: () => toggleQuickMask(pixelDeps),
       vector: { ...vectorCommands(vectorDeps), finishPen: (closed) => finishPen(vectorDeps, closed), cancelPen: () => ws().setPenNodes([]) },
+      rotateLayer: (id, degrees) => {
+        run((x) => rotateLayer(x, id, degrees), degrees === 180 ? 'Rotation du calque 180°' : degrees === 90 ? 'Rotation du calque 90° horaire' : 'Rotation du calque 90° antihoraire');
+      },
       flipLayer: (id, axis) => {
         run((x) => flipLayer(x, id, axis), axis === 'horizontal' ? 'Symétrie axe vertical' : 'Symétrie axe horizontal');
       },

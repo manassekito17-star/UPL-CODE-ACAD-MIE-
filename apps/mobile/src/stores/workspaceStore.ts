@@ -41,7 +41,7 @@ export {
 } from './workspaceLayout';
 
 /** Espace de travail fourni par l'application (disposition par défaut). */
-export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract' | 'feather' | 'colorRange' | 'fill' | 'stroke' | 'saveSelection' | 'textMask' | 'skew' | 'perspective' | 'distort' | 'adjust' | 'filter' | 'layerStyle' | 'toolPreset' | 'newPalette';
+export type DocumentDialog = 'imageSize' | 'canvasSize' | 'grow' | 'contract' | 'smooth' | 'border' | 'feather' | 'colorRange' | 'fill' | 'stroke' | 'saveSelection' | 'textMask' | 'skew' | 'perspective' | 'distort' | 'adjust' | 'filter' | 'layerStyle' | 'toolPreset' | 'newPalette';
 
 export interface PaintSettings {
   brushSize: number;
@@ -247,8 +247,8 @@ export interface WorkspaceState extends WorkspaceLayout {
   adjustKind: string | null;
   setAdjustKind: (kind: string | null) => void;
   /** Recherche, guide des outils, personnalisation de la barre d'outils. */
-  studioDialog: 'search' | 'guide' | 'toolbar' | null;
-  setStudioDialog: (dialog: 'search' | 'guide' | 'toolbar' | null) => void;
+  studioDialog: 'search' | 'guide' | 'toolbar' | 'start' | 'diagnostic' | null;
+  setStudioDialog: (dialog: 'search' | 'guide' | 'toolbar' | 'start' | 'diagnostic' | null) => void;
   /** Échantillonneur de couleurs : points (au plus 4). */
   colorSamplers: readonly { x: number; y: number }[];
   setColorSamplers: (points: readonly { x: number; y: number }[]) => void;
@@ -354,7 +354,7 @@ const initialState = {
   cloneOffset: null as { dx: number; dy: number } | null,
   maskEditing: false,
   adjustKind: null as string | null,
-  studioDialog: null as 'search' | 'guide' | 'toolbar' | null,
+  studioDialog: null as 'search' | 'guide' | 'toolbar' | 'start' | 'diagnostic' | null,
   hiddenFamilies: [] as readonly string[],
   userPalettes: [{ name: 'Ma palette', colors: [] }] as readonly UserPalette[],
   activePalette: 'Essentiels',

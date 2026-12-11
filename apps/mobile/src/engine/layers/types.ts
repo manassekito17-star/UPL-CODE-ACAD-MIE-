@@ -145,7 +145,7 @@ export interface VectorNode {
   outY?: number;
 }
 
-export type TextAlignment = 'left' | 'center' | 'right';
+export type TextAlignment = 'left' | 'center' | 'right' | 'justify';
 
 /**
  * Texte éditable (jamais aplati en image). Le texte revient à la ligne dans la
@@ -164,6 +164,8 @@ export interface TextLayer extends LayerBase {
   fontFamily: TextFont;
   italic?: boolean;
   underline?: boolean;
+  /** Barré. */
+  strikethrough?: boolean;
   /** Interlignage : multiple de la taille (absent : celui de la police). */
   lineHeight?: number;
   /** Approche : espace ajouté entre les lettres, en pixels du document. */

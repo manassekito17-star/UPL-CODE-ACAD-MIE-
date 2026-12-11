@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import Constants from 'expo-constants';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { Icon } from '@/components/ui';
 import { WCheckbox, WText } from '@/components/workspace/ui';
+import { useDocumentStore } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { ws, wsMetrics } from '@/theme';
 
 import { TOOL_FAMILIES, isUsable, toolMode } from '../toolFamilies';
 import { useMenus } from './useMenus';
+import { useWorkspace } from './WorkspaceContext';
 
 /**
  * Boîtes de l'espace studio (phase 7) : recherche dans l'application (toutes
@@ -140,11 +143,63 @@ function ToolbarBody() {
   );
 }
 
+/** Aide › Guide de démarrage : les étapes d'un premier document, avec les commandes réelles. */
+const START_STEPS: readonly [string, string][] = [
+  ['Créer ou ouvrir', 'Fichier › Nouveau… (format, fond) ou Fichier › Ouvrir… pour un projet ou une image.'],
+  ['Importer une image', 'Fichier › Importer › Image comme nouveau calque… : elle devient un calque à part.'],
+  ['Travailler en calques', 'Calque › Nouveau calque › Calque ; le panneau Calques règle ordre, visibilité, opacité et mode de fusion.'],
+  ['Sélectionner', 'Outils de sélection de la barre d’outils, ou menu Sélection (Tout, Plage de couleurs, Dilater, Lisser…).'],
+  ['Peindre et retoucher', 'Pinceau, gommes, pot de peinture, dégradé : ils agissent sur le calque actif, dans la sélection.'],
+  ['Corriger et filtrer', 'Image › Réglages et menu Filtre : cochez « Aperçu » pour voir le résultat avant de valider.'],
+  ['Annuler', 'Boutons ↶ ↷ en bas de la toile, Édition › Annuler ou le panneau Historique.'],
+  ['Enregistrer et exporter', 'Fichier › Enregistrer garde les calques ; Fichier › Exporter sous… produit PNG, JPEG ou WebP, et Fichier › Exporter en PDF un PDF.'],
+];
+
+function StartBody() {
+  return (
+    <ScrollView style={styles.list} testID="start-guide">
+      {START_STEPS.map(([title, text], i) => (
+        <View key={title} style={styles.section}>
+          <WText style={styles.title}>
+            {i + 1}. {title}
+          </WText>
+          <WText dim>{text}</WText>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+/** Aide › Informations pour signaler un problème : texte sélectionnable à joindre au signalement. */
+function DiagnosticBody() {
+  const { document } = useWorkspace();
+  const history = useDocumentStore((s) => s.histories[document.id]);
+  const { width, height } = useWindowDimensions();
+  const agent = Platform.OS === 'web' && typeof navigator !== 'undefined' ? navigator.userAgent : `${Platform.OS} ${String(Platform.Version)}`;
+  const lines = [
+    `ZENORA DESIGN ${Constants.expoConfig?.version ?? 'version inconnue'}`,
+    `Plateforme : ${agent}`,
+    `Fenêtre : ${Math.round(width)} × ${Math.round(height)} points`,
+    `Document : ${document.width} × ${document.height} px, ${document.layers.length} calque(s)`,
+    `Historique : ${history ? `${history.index + 1} / ${history.states.length} états` : 'indisponible'}`,
+    `Dernière action : ${history?.states[history.index]?.label ?? '—'}`,
+  ];
+  return (
+    <View style={styles.section} testID="diagnostic">
+      <WText dim style={styles.small}>
+        Sélectionnez et copiez ces informations, puis joignez-les à votre description du problème (étapes pour le reproduire, capture d’écran). Aucune donnée n’est envoyée automatiquement.
+      </WText>
+      <TextInput style={[styles.input, styles.diagnostic]} value={lines.join('\n')} multiline editable={false} selectTextOnFocus testID="diagnostic-text" />
+    </View>
+  );
+}
+
 export function StudioDialogs() {
   const dialog = useWorkspaceStore((s) => s.studioDialog);
   const setDialog = useWorkspaceStore((s) => s.setStudioDialog);
   const close = () => setDialog(null);
-  const title = dialog === 'guide' ? 'Guide des outils' : dialog === 'toolbar' ? 'Modifier la barre d’outils' : '';
+  const title =
+    dialog === 'guide' ? 'Guide des outils' : dialog === 'toolbar' ? 'Modifier la barre d’outils' : dialog === 'start' ? 'Guide de démarrage' : dialog === 'diagnostic' ? 'Signaler un problème' : '';
   return (
     <Modal visible={dialog !== null} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Fermer">
@@ -159,7 +214,7 @@ export function StudioDialogs() {
                   <Icon name="close" size={18} color={ws.text} />
                 </Pressable>
               </View>
-              {dialog === 'guide' ? <GuideBody /> : <ToolbarBody />}
+              {dialog === 'guide' ? <GuideBody /> : dialog === 'start' ? <StartBody /> : dialog === 'diagnostic' ? <DiagnosticBody /> : <ToolbarBody />}
             </View>
           )}
         </Pressable>
@@ -182,4 +237,5 @@ const styles = StyleSheet.create({
   title: { fontWeight: '600' },
   guideRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
   small: { fontSize: wsMetrics.smallFontSize },
+  diagnostic: { height: 150, paddingVertical: 8, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
 });

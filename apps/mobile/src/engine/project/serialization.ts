@@ -244,7 +244,7 @@ function parseLayer(raw: unknown, index: number): Layer {
       text: str(raw, 'text', where),
       fontSize: num(raw, 'fontSize', where),
       color: color(raw, 'color', where),
-      align: oneOf<TextAlignment>(raw, 'align', ['left', 'center', 'right'], where),
+      align: oneOf<TextAlignment>(raw, 'align', ['left', 'center', 'right', 'justify'], where),
       bold: bool(raw, 'bold', where),
       fontFamily: oneOf(raw, 'fontFamily', TEXT_FONTS, where),
       ...optionalTextFields(raw, where),
@@ -353,13 +353,13 @@ function parsePathFields(raw: Record<string, unknown>, where: string) {
 
 /** Sélection et dernière sélection (facultatives) : contours SVG. */
 function optionalTextFields(raw: Record<string, unknown>, where: string) {
-  const out: { italic?: boolean; underline?: boolean; vertical?: boolean; lineHeight?: number; letterSpacing?: number; kerning?: boolean; wordSpacing?: number } = {};
+  const out: { italic?: boolean; underline?: boolean; strikethrough?: boolean; vertical?: boolean; lineHeight?: number; letterSpacing?: number; kerning?: boolean; wordSpacing?: number } = {};
   if (raw.kerning === false) out.kerning = false;
   if (raw.wordSpacing !== undefined) {
     if (typeof raw.wordSpacing !== 'number' || !(raw.wordSpacing >= -50 && raw.wordSpacing <= 500)) throw new InvalidProject(`${where} : espacement des mots invalide.`);
     out.wordSpacing = raw.wordSpacing;
   }
-  for (const k of ['italic', 'underline', 'vertical'] as const) {
+  for (const k of ['italic', 'underline', 'strikethrough', 'vertical'] as const) {
     if (raw[k] === undefined) continue;
     if (typeof raw[k] !== 'boolean') throw new InvalidProject(`${where} : « ${k} » invalide.`);
     if (raw[k]) out[k] = true;

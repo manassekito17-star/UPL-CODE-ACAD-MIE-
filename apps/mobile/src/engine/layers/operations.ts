@@ -304,6 +304,7 @@ export interface LayerStylePatch {
   fontFamily?: TextFont;
   italic?: boolean;
   underline?: boolean;
+  strikethrough?: boolean;
   lineHeight?: number;
   letterSpacing?: number;
   vertical?: boolean;
@@ -320,7 +321,7 @@ export interface LayerStylePatch {
 }
 
 const SHAPE_ONLY: readonly (keyof LayerStylePatch)[] = ['filled', 'stroke', 'cornerRadius', 'sides'];
-const TEXT_ONLY: readonly (keyof LayerStylePatch)[] = ['text', 'fontSize', 'align', 'bold', 'fontFamily', 'italic', 'underline', 'lineHeight', 'letterSpacing', 'vertical', 'kerning', 'wordSpacing'];
+const TEXT_ONLY: readonly (keyof LayerStylePatch)[] = ['text', 'fontSize', 'align', 'bold', 'fontFamily', 'italic', 'underline', 'strikethrough', 'lineHeight', 'letterSpacing', 'vertical', 'kerning', 'wordSpacing'];
 
 /**
  * Modifie le style d'un calque (couleur, texte, taille, alignement, gras).
@@ -398,6 +399,7 @@ export function updateLayerStyle(doc: GraphicDocument, id: string, patch: LayerS
         ...(patch.fontFamily !== undefined ? { fontFamily: patch.fontFamily } : {}),
         ...(patch.italic !== undefined ? { italic: patch.italic } : {}),
         ...(patch.underline !== undefined ? { underline: patch.underline } : {}),
+        ...(patch.strikethrough !== undefined ? { strikethrough: patch.strikethrough } : {}),
         ...(patch.lineHeight !== undefined ? { lineHeight: patch.lineHeight } : {}),
         ...(patch.letterSpacing !== undefined ? { letterSpacing: patch.letterSpacing } : {}),
         ...(patch.vertical !== undefined ? { vertical: patch.vertical } : {}),

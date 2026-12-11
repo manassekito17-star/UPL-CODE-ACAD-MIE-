@@ -359,13 +359,17 @@ export function copySelection(doc: GraphicDocument, id: string | null, merged: b
   return { image, x: bounds.x, y: bounds.y };
 }
 
-/** Coller : nouveau calque de pixels avec l'image, à sa position d'origine (centrée si elle sort du document). */
-export function pasteImage(doc: GraphicDocument, clip: ClipboardImage, newId: string, sink: TileSink, aboveId?: string | null): GraphicDocument {
+/** Coller : nouveau calque de pixels avec l'image, à sa position d'origine (centrée si elle sort du document, sauf « sur place »). */
+export function pasteImage(doc: GraphicDocument, clip: ClipboardImage, newId: string, sink: TileSink, aboveId?: string | null, inPlace = false): GraphicDocument {
   const w = clip.image.width();
   const h = clip.image.height();
   const inside = clip.x >= 0 && clip.y >= 0 && clip.x + w <= doc.width && clip.y + h <= doc.height;
-  const x = inside ? clip.x : Math.round((doc.width - w) / 2);
-  const y = inside ? clip.y : Math.round((doc.height - h) / 2);
+  // Coller sur place : toujours à la position d'origine, quitte à rogner ce qui dépasse.
+  if (inPlace && (clip.x >= doc.width || clip.y >= doc.height || clip.x + w <= 0 || clip.y + h <= 0)) {
+    throw new LayerError('Coller sur place : la zone copiée est hors de ce document. Utilisez Coller.', 'invalid');
+  }
+  const x = inside || inPlace ? clip.x : Math.round((doc.width - w) / 2);
+  const y = inside || inPlace ? clip.y : Math.round((doc.height - h) / 2);
   const surface = Skia.Surface.Make(doc.width, doc.height);
   if (!surface) throw new Error('Mémoire insuffisante.');
   surface.getCanvas().drawImage(clip.image, x, y);
@@ -522,6 +526,44 @@ export function setLayerMaskEnabled(doc: GraphicDocument, id: string, enabled: b
   const layer = editableLayer(doc, id);
   if (!layer.mask) return doc;
   return replaceLayer(doc, { ...layer, mask: { ...layer.mask, enabled } });
+}
+
+/**
+ * Calque › Masque de fusion › Appliquer : les pixels masqués deviennent
+ * réellement transparents, puis le masque est retiré (une seule étape
+ * d'historique). Réservé aux calques de pixels.
+ */
+export function applyLayerMask(doc: GraphicDocument, id: string, ctx: PixelContext): GraphicDocument {
+  const found = findLayer(doc, id);
+  if (!found?.mask) throw new LayerError('Ce calque n’a pas de masque de fusion à appliquer.', 'invalid');
+  if (found.type !== 'pixel') throw new LayerError(`« ${found.name} » n’est pas un calque de pixels : pixellisez-le d’abord (Calque › Pixelliser), le masque sera conservé.`, 'invalid');
+  if (!found.mask.enabled) throw new LayerError('Le masque est désactivé : activez-le avant de l’appliquer.', 'invalid');
+  const layer = editableLayer(doc, id) as PixelLayer;
+  if (layer.locks.pixels) throw new LayerError('Pixels verrouillés : déverrouillez le calque pour appliquer le masque.', 'locked');
+  const surface = Skia.Surface.Make(layer.pixelWidth, layer.pixelHeight);
+  if (!surface) throw new Error('Mémoire insuffisante.');
+  const canvas = surface.getCanvas();
+  canvas.drawImage(imageFromPixels(layerPixels(layer, ctx.images), layer.pixelWidth, layer.pixelHeight), 0, 0);
+  const dstIn = Skia.Paint();
+  dstIn.setBlendMode(BlendMode.DstIn);
+  canvas.saveLayer(dstIn);
+  canvas.concat(docToPixelMatrix(layer));
+  for (const [key, uri] of Object.entries(found.mask.tiles)) {
+    const image = ctx.images.get(uri);
+    if (!image) {
+      surface.dispose();
+      throw new LayerError('Masque pas encore chargé : réessayez dans un instant.', 'invalid');
+    }
+    const [col, row] = key.split(',').map(Number) as [number, number];
+    canvas.drawImage(image, col * PIXEL_TILE_SIZE, row * PIXEL_TILE_SIZE);
+  }
+  canvas.restore();
+  surface.flush();
+  const image = surface.makeImageSnapshot();
+  surface.dispose();
+  const next = { ...layer, tiles: imageToTiles(image, ctx.sink) } as PixelLayer;
+  delete (next as Partial<PixelLayer>).mask;
+  return replaceLayer(doc, next);
 }
 
 /** Peindre dans le masque : couleur claire = révéler, foncée = masquer. */

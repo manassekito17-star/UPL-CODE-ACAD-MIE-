@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { ADJUSTMENT_NAMES, COLOR_LABELS, TEXT_FONTS, findLayer, isEffectivelyLocked } from '@/engine/layers';
+import { ADJUSTMENT_NAMES, COLOR_LABELS, TEXT_FONTS, findLayer, isDocumentWide, isEffectivelyLocked } from '@/engine/layers';
 import { COLOR_LABEL_NAMES , blendEntries } from './panels/LayersPanel';
 import { DEFAULT_EXPORT, exportLayers, exportPdf, exportSelection, exportSlices, type FileResult } from '@/engine/renderer';
 import { selectionBounds } from '@/engine/selection';
@@ -189,6 +189,7 @@ export function useMenus(): MenuDef[] {
         { type: 'item', label: 'Copier', right: k('edit.copy'), disabled: !layer, onPress: () => tools.pixels.copy(false) },
         { type: 'item', label: 'Copier avec fusion', right: k('edit.copyMerged'), onPress: () => tools.pixels.copy(true) },
         { type: 'item', label: 'Coller', right: k('edit.paste'), onPress: () => tools.pixels.paste() },
+        { type: 'item', label: 'Coller sur place', onPress: () => tools.pixels.paste(true) },
         { type: 'item', label: 'Effacer', disabled: !hasSelection || layer?.type !== 'pixel', onPress: () => tools.pixels.clear() },
         sep,
         { type: 'item', label: 'Remplir…', right: k('edit.fill'), onPress: () => ws.setDocumentDialog('fill') },
@@ -215,6 +216,20 @@ export function useMenus(): MenuDef[] {
             label,
             disabled: !layer || isEffectivelyLocked(document, layer.id),
             onPress: () => layer && tools.flipLayer(layer.id, axis),
+          }),
+        ),
+        ...(
+          [
+            ['Rotation 180°', 180],
+            ['Rotation 90° horaire', 90],
+            ['Rotation 90° antihoraire', 270],
+          ] as const
+        ).map(
+          ([label, degrees]): MenuEntry => ({
+            type: 'item',
+            label,
+            disabled: !layer || layer.type === 'group' || isDocumentWide(layer) || isEffectivelyLocked(document, layer.id),
+            onPress: () => layer && tools.rotateLayer(layer.id, degrees),
           }),
         ),
         { type: 'item', label: 'Inclinaison…', disabled: !layer || layer.locked, onPress: () => ws.setDocumentDialog('skew') },
@@ -321,6 +336,7 @@ export function useMenus(): MenuDef[] {
           onPress: () => layer?.mask && tools.pixels.setMaskEnabled(layer.id, !layer.mask.enabled),
         },
         { type: 'item', label: 'Peindre dans le masque', checked: ws.maskEditing, disabled: !layer?.mask, onPress: () => ws.setMaskEditing(!ws.maskEditing) },
+        { type: 'item', label: 'Appliquer le masque', disabled: !layer?.mask || layer.type !== 'pixel' || layer.mask.enabled === false, onPress: () => layer && tools.pixels.applyMask(layer.id) },
         { type: 'item', label: 'Supprimer le masque', disabled: !layer?.mask, onPress: () => layer && tools.pixels.deleteMask(layer.id) },
         sep,
         {
@@ -371,11 +387,12 @@ export function useMenus(): MenuDef[] {
         },
         { type: 'item', label: 'Italique', checked: !!text?.italic, disabled: !text || text.locked, onPress: () => text && actions.setStyle(text.id, { italic: !text.italic }) },
         { type: 'item', label: 'Souligné', checked: !!text?.underline, disabled: !text || text.locked, onPress: () => text && actions.setStyle(text.id, { underline: !text.underline }) },
+        { type: 'item', label: 'Barré', checked: !!text?.strikethrough, disabled: !text || text.locked, onPress: () => text && actions.setStyle(text.id, { strikethrough: !text.strikethrough }) },
         sep,
-        ...(['left', 'center', 'right'] as const).map(
+        ...(['left', 'center', 'right', 'justify'] as const).map(
           (align): MenuEntry => ({
             type: 'item',
-            label: { left: 'Aligner à gauche', center: 'Centrer', right: 'Aligner à droite' }[align],
+            label: { left: 'Aligner à gauche', center: 'Centrer', right: 'Aligner à droite', justify: 'Justifier' }[align],
             checked: text?.align === align,
             disabled: !text || text.locked,
             onPress: () => text && actions.setStyle(text.id, { align }),
@@ -401,6 +418,8 @@ export function useMenus(): MenuDef[] {
         { type: 'header', label: 'Modifier' },
         { type: 'item', label: 'Dilater…', disabled: !hasSelection, onPress: () => ws.setDocumentDialog('grow') },
         { type: 'item', label: 'Contracter…', disabled: !hasSelection, onPress: () => ws.setDocumentDialog('contract') },
+        { type: 'item', label: 'Lisser…', disabled: !hasSelection, onPress: () => ws.setDocumentDialog('smooth') },
+        { type: 'item', label: 'Bordure…', disabled: !hasSelection, onPress: () => ws.setDocumentDialog('border') },
         { type: 'item', label: 'Contour progressif…', right: k('select.feather'), disabled: !hasSelection, onPress: () => ws.setDocumentDialog('feather') },
         sep,
         { type: 'item', label: 'Mémoriser la sélection…', disabled: !hasSelection, onPress: () => ws.setDocumentDialog('saveSelection') },
@@ -411,9 +430,13 @@ export function useMenus(): MenuDef[] {
     {
       title: 'Filtre',
       entries: [
-        ...(Object.keys(FILTER_DEFS) as FilterKind[]).map(
-          (kind): MenuEntry => ({ type: 'item', label: `${FILTER_DEFS[kind].label}${FILTER_DEFS[kind].fields.length ? '…' : ''}`, disabled: !pixelEditable, onPress: () => openFilter(kind) }),
-        ),
+        ...(Object.keys(FILTER_DEFS) as FilterKind[]).flatMap((kind, index, all): MenuEntry[] => {
+          const def = FILTER_DEFS[kind];
+          const item: MenuEntry = { type: 'item', label: `${def.label}${def.fields.length ? '…' : ''}`, disabled: !pixelEditable, onPress: () => openFilter(kind) };
+          const previous = index > 0 ? all[index - 1] : undefined;
+          const first = !previous || FILTER_DEFS[previous].group !== def.group;
+          return first ? [{ type: 'header', label: def.group }, item] : [item];
+        }),
         sep,
         {
           type: 'item',
@@ -429,6 +452,8 @@ export function useMenus(): MenuDef[] {
         { type: 'item', label: 'Zoom avant', icon: 'magnify-plus-outline', right: k('view.zoomIn'), onPress: () => controller.current?.zoomBy(ZOOM_STEP) },
         { type: 'item', label: 'Zoom arrière', icon: 'magnify-minus-outline', right: k('view.zoomOut'), onPress: () => controller.current?.zoomBy(1 / ZOOM_STEP) },
         { type: 'item', label: 'Ajuster à l’écran', icon: 'fit-to-screen-outline', right: k('view.fit'), onPress: () => controller.current?.fitToScreen() },
+        { type: 'item', label: 'Ajuster à la largeur', onPress: () => controller.current?.fitToAxis('width') },
+        { type: 'item', label: 'Ajuster à la hauteur', onPress: () => controller.current?.fitToAxis('height') },
         { type: 'item', label: '100 %', right: k('view.actual'), onPress: () => controller.current?.setZoomPercent(100) },
         sep,
         { type: 'item', label: 'Règles', studioOnly: true, right: k('view.rulers'), checked: ws.rulersVisible, onPress: ws.toggleRulers },
@@ -471,6 +496,12 @@ export function useMenus(): MenuDef[] {
           }),
         ),
         sep,
+        { type: 'header', label: 'Documents ouverts' },
+        ...(ws.openDocuments.includes(document.id) ? ws.openDocuments : [...ws.openDocuments, document.id])
+          .map((id) => documents[id])
+          .filter((d): d is NonNullable<typeof d> => !!d)
+          .map((d): MenuEntry => ({ type: 'item', label: d.name, checked: d.id === document.id, onPress: () => showDocument(d.id) })),
+        sep,
         { type: 'header', label: 'Espace de travail' },
         {
           type: 'item',
@@ -498,8 +529,11 @@ export function useMenus(): MenuDef[] {
       entries: [
         { type: 'item', label: 'À propos de ZENORA DESIGN', onPress: () => router.push('/settings') },
         { type: 'item', label: 'Raccourcis clavier…', icon: 'keyboard-outline', right: k('help.shortcuts'), onPress: () => useShortcutHelp.getState().setOpen(true) },
+        { type: 'item', label: 'Guide de démarrage', onPress: () => ws.setStudioDialog('start') },
         { type: 'item', label: 'Guide des outils', icon: 'book-open-variant', onPress: () => ws.setStudioDialog('guide') },
         { type: 'item', label: 'Rechercher…', icon: 'magnify', right: k('help.search'), onPress: () => ws.setStudioDialog('search') },
+        sep,
+        { type: 'item', label: 'Signaler un problème…', onPress: () => ws.setStudioDialog('diagnostic') },
       ],
     },
   ];

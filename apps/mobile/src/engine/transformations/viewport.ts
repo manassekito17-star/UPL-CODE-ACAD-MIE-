@@ -86,6 +86,30 @@ export function fitToViewport(
 }
 
 /**
+ * Ajuste le document à la largeur (ou à la hauteur) de la zone libre. Sur
+ * l'autre axe, le document est centré s'il tient, sinon son bord haut (ou
+ * gauche) est placé au début de la zone libre.
+ */
+export function fitToAxis(
+  doc: Size,
+  view: Size,
+  axis: 'width' | 'height',
+  padding: number = FIT_PADDING,
+  insets: Insets = NO_INSETS,
+): ViewTransform {
+  'worklet';
+  const freeW = view.width - insets.left - insets.right;
+  const freeH = view.height - insets.top - insets.bottom;
+  const scale = axis === 'width' ? Math.max(1, freeW - padding * 2) / doc.width : Math.max(1, freeH - padding * 2) / doc.height;
+  const place = (free: number, size: number, start: number) => (size <= free - padding * 2 ? start + (free - size) / 2 : start + padding);
+  return {
+    scale,
+    x: place(freeW, doc.width * scale, insets.left),
+    y: place(freeH, doc.height * scale, insets.top),
+  };
+}
+
+/**
  * Bornes du zoom. On peut dézoomer jusqu'au quart de l'ajustement et zoomer
  * jusqu'à 32 pixels écran (physiques) par pixel du document.
  */

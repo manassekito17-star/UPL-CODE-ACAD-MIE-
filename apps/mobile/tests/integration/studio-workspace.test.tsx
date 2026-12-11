@@ -984,3 +984,81 @@ describe('boutons Annuler et Rétablir de la toile', () => {
     expect(screen.getByTestId('canvas-redo')).toBeDisabled();
   });
 });
+
+describe('menus complétés (audit des menus)', () => {
+  it('Filtre classé par catégories, avec les nouveaux filtres ; Sélection › Lisser et Bordure suivent la sélection', async () => {
+    await openStudio();
+    await openMenu('Filtre');
+    const dropdown = within(screen.getByTestId('menu-dropdown'));
+    for (const group of ['Flou', 'Netteté', 'Bruit', 'Distorsion', 'Pixellisation', 'Esthétiques', 'Correction']) expect(dropdown.getByText(group)).toBeTruthy();
+    for (const label of ['Flou radial…', 'Tourbillon…', 'Ondulation…', 'Sphérisation…', 'Sépia…']) expect(menuItem(label)).toBeEnabled();
+    await fireEvent.press(menuItem('Tourbillon…'));
+    expect(screen.getByTestId('filter-dialog-angle')).toBeTruthy();
+    expect(screen.getByTestId('filter-dialog-preview')).toBeTruthy();
+    await fireEvent.press(button('Annuler'));
+    expect(useWorkspaceStore.getState().documentDialog).toBeNull();
+
+    await openMenu('Sélection');
+    expect(menuItem('Lisser…')).toBeDisabled();
+    expect(menuItem('Bordure…')).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText('Fermer le menu', { includeHiddenElements: true }));
+    // Le moteur simulé de Skia ne calcule pas de contour : sélection posée directement (le calcul réel est testé dans menus-engine.test.ts).
+    await act(async () => void useDocumentStore.getState().mutateDocument(docId, (d) => ({ ...d, selection: 'M0 0 L100 0 L100 100 Z' }), 'Sélection'));
+    await openMenu('Sélection');
+    expect(menuItem('Bordure…')).toBeEnabled();
+    await fireEvent.press(menuItem('Bordure…'));
+    expect(useWorkspaceStore.getState().documentDialog).toBe('border');
+    expect(screen.getByTestId('border-dialog')).toBeTruthy();
+  });
+
+  it('Aperçu d’un filtre : retiré de l’historique quand on annule (revertToState)', async () => {
+    const { revertToState } = jest.requireActual('@/features/tools/EffectDialogs') as typeof import('@/features/tools/EffectDialogs');
+    await openStudio();
+    await addRectangle();
+    const history = () => useDocumentStore.getState().histories[docId]!;
+    const base = history().states[history().index]!.doc;
+    const count = history().states.length;
+    await addRectangle(); // tient lieu de l'aperçu appliqué
+    expect(layers()).toHaveLength(2);
+    await act(async () => void revertToState(docId, base));
+    expect(layers()).toHaveLength(1);
+    expect(history().states).toHaveLength(count); // pas d'état « Rétablir » fantôme
+    expect(revertToState(docId, base)).toBe(false); // déjà revenu : rien à faire
+  });
+
+  it('Édition, Texte, Affichage, Fenêtre et Aide : nouvelles commandes branchées', async () => {
+    await openStudio();
+    await addRectangle();
+    await openMenu('Édition');
+    expect(menuItem('Coller sur place')).toBeEnabled();
+    await fireEvent.press(menuItem('Rotation 90° horaire'));
+    expect(layers()[0]!.rotation).toBe(90);
+    await openMenu('Calque');
+    expect(menuItem('Appliquer le masque')).toBeDisabled(); // pas de masque
+    await openMenu('Texte');
+    expect(menuItem('Barré')).toBeDisabled(); // pas de texte actif
+    expect(menuItem('Justifier')).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText('Fermer le menu', { includeHiddenElements: true }));
+    await openMenu('Calque');
+    await fireEvent.press(menuItem('Texte'));
+    await openMenu('Texte');
+    await fireEvent.press(menuItem('Barré'));
+    await openMenu('Texte');
+    await fireEvent.press(menuItem('Justifier'));
+    expect(layers().find((l) => l.type === 'text')).toMatchObject({ strikethrough: true, align: 'justify' });
+    await openMenu('Affichage');
+    expect(menuItem('Ajuster à la largeur')).toBeEnabled();
+    expect(menuItem('Ajuster à la hauteur')).toBeEnabled();
+    await fireEvent.press(screen.getByLabelText('Fermer le menu', { includeHiddenElements: true }));
+    await openMenu('Fenêtre');
+    expect(menuItem('Affiche')).toBeTruthy(); // documents ouverts
+    await fireEvent.press(screen.getByLabelText('Fermer le menu', { includeHiddenElements: true }));
+    await openMenu('Aide');
+    await fireEvent.press(menuItem('Guide de démarrage'));
+    expect(screen.getByTestId('start-guide')).toBeTruthy();
+    await act(async () => useWorkspaceStore.getState().setStudioDialog(null));
+    await openMenu('Aide');
+    await fireEvent.press(menuItem('Signaler un problème…'));
+    expect(screen.getByTestId('diagnostic-text').props.value).toMatch(/Document : 1000 × 500 px, 2 calque\(s\)/);
+  });
+});

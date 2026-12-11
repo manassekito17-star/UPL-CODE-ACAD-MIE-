@@ -6,6 +6,7 @@ export {
   clampPan,
   clampScale,
   documentToScreen,
+  fitToAxis,
   fitToViewport,
   isFitted,
   panBy,
