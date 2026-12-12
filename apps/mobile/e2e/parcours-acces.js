@@ -14,11 +14,11 @@ const server = http.createServer((req, res) => {
   let p = path.join(root, decodeURIComponent(req.url.split('?')[0]));
   if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(root, 'index.html');
   res.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res);
-}).listen(8804, async () => {
+}).listen(8806, async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await pw[engine].launch(); const errors = []; const r = {}; let fails = 0;
   const check = (name, ok, detail) => { r[name] = { ok, detail }; if (!ok) fails++; console.log((ok ? 'OK  ' : 'ÉCHEC ') + name + (detail ? ' — ' + detail : '')); };
-  const base = remote || 'http://localhost:8804/';
+  const base = remote || 'http://localhost:8806/';
   const phone = engine === 'webkit' ? pw.devices['iPhone 13'] : pw.devices['Pixel 7'];
   const ctx = await browser.newContext({ ...phone });
   const page = await ctx.newPage();
