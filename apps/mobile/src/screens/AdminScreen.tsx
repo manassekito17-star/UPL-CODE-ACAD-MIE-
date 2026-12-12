@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Logo } from '@/components/brand/Logo';
@@ -12,6 +12,7 @@ import {
   adminSignIn,
   adminSignOut,
   currentAdminEmail,
+  deleteRegistrant,
   listRegistrants,
 } from '@/services/access/admin';
 import { filterRegistrants, summarize, toCsv, type Registrant } from '@/services/access/adminStats';
@@ -202,7 +203,33 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
+/** Demande de confirmation (fenêtre du navigateur sur le web, alerte native ailleurs). */
+function confirmDelete(r: Registrant): Promise<boolean> {
+  const text = `Supprimer l’inscription de ${r.prenom} ${r.nom} (${r.telephone}) ? Cette action est définitive.`;
+  if (Platform.OS === 'web') return Promise.resolve(typeof window !== 'undefined' && window.confirm(text));
+  return new Promise((resolve) =>
+    Alert.alert('Supprimer l’inscription', text, [
+      { text: 'Annuler', style: 'cancel', onPress: () => resolve(false) },
+      { text: 'Supprimer', style: 'destructive', onPress: () => resolve(true) },
+    ]),
+  );
+}
+
 function Dashboard({ email, list, loadedAt, onReload, onSignOut }: { email: string; list: Registrant[]; loadedAt: Date; onReload: () => void; onSignOut: () => void }) {
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string>();
+  const remove = async (r: Registrant) => {
+    if (!(await confirmDelete(r))) return;
+    setDeleting(r.id);
+    setDeleteError(undefined);
+    try {
+      await deleteRegistrant(r.id);
+      onReload();
+    } catch (e) {
+      setDeleteError(message(e));
+      setDeleting(null);
+    }
+  };
   const { width } = useWindowDimensions();
   const wide = width >= 900;
   const [query, setQuery] = useState('');
@@ -288,6 +315,11 @@ function Dashboard({ email, list, loadedAt, onReload, onSignOut }: { email: stri
             </Pressable>
           ))}
         </ScrollView>
+        {deleteError ? (
+          <AppText tone="danger" accessibilityRole="alert" testID="admin-delete-error">
+            {deleteError}
+          </AppText>
+        ) : null}
         <AppText variant="caption" tone="secondary" testID="admin-count">
           {shown.length} inscrit{shown.length > 1 ? 's' : ''} affiché{shown.length > 1 ? 's' : ''}
         </AppText>
@@ -309,6 +341,14 @@ function Dashboard({ email, list, loadedAt, onReload, onSignOut }: { email: stri
                 {formatDate(r.creeLe)}
               </AppText>
             </View>
+            <Button
+              label={deleting === r.id ? 'Suppression…' : 'Supprimer'}
+              variant="ghost"
+              onPress={() => void remove(r)}
+              disabled={deleting !== null}
+              accessibilityLabel={`Supprimer ${r.prenom} ${r.nom}`}
+              testID="admin-delete"
+            />
           </View>
         ))}
       </View>

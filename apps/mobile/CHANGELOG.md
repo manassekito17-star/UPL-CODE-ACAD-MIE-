@@ -12,6 +12,7 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 - Données dans un stockage Vercel Blob **privé** (`zenora-inscriptions`), lisible seulement par le serveur. Un appareil qui corrige son profil ne crée pas de doublon.
 - Page `/admin` : à la première visite, formulaire « Créer le compte administrateur » (code, e-mail, mot de passe, confirmation) ; ensuite, connexion par e-mail et mot de passe. Session expirée → retour à la connexion.
 - `@supabase/supabase-js` retiré (plus utilisé). Les inscriptions déjà faites dans l'ancien projet Supabase restent dans ce projet en pause.
+- Page admin : bouton « Supprimer » sur chaque inscrit (avec confirmation), pour retirer les essais ou les doublons.
 - Service worker v19 : les appels `/api/` ne passent jamais par le cache.
 
 ### Page d'accueil des liens et inscription obligatoire

@@ -85,3 +85,12 @@ export async function listRegistrants(): Promise<Registrant[]> {
     creeLe: i.creeLe,
   }));
 }
+
+/** Supprime une inscription (vérifié par le serveur avec le jeton). */
+export async function deleteRegistrant(id: string): Promise<void> {
+  const session = readSession();
+  if (!session) throw new AdminError('Session expirée. Reconnectez-vous.');
+  const r = await appelApi<{ supprime: string }>('admin/inscrits', { method: 'DELETE', body: { id }, jeton: session.jeton });
+  if (r.status === 401) accessStorage.remove(SESSION_KEY);
+  if (!r.data) throw explain(r.status, r.erreur);
+}

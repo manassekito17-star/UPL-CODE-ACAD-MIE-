@@ -4,7 +4,7 @@
 import { GET as etat } from '../../api/admin/etat';
 import { POST as configuration } from '../../api/admin/configuration';
 import { POST as connexion } from '../../api/admin/connexion';
-import { GET as inscrits } from '../../api/admin/inscrits';
+import { DELETE as supprimer, GET as inscrits } from '../../api/admin/inscrits';
 import { POST as inscription } from '../../api/inscription';
 
 // Stockage Vercel Blob simulé en mémoire (même comportement d'écrasement).
@@ -19,6 +19,9 @@ jest.mock('@vercel/blob', () => ({
   get: jest.fn(async (pathname: string) =>
     mockStore.has(pathname) ? { statusCode: 200, stream: new Response(mockStore.get(pathname)).body } : null,
   ),
+  del: jest.fn(async (pathname: string) => {
+    mockStore.delete(pathname);
+  }),
   list: jest.fn(async ({ prefix }: { prefix: string }) => ({
     blobs: [...mockStore.keys()].filter((k) => k.startsWith(prefix)).map((pathname) => ({ pathname })),
     hasMore: false,
@@ -114,6 +117,14 @@ describe('administration', () => {
     expect(list.status).toBe(200);
     const body = (await list.json()) as { inscrits: { prenom: string }[] };
     expect(body.inscrits.map((i) => i.prenom)).toEqual(['Grâce']);
+
+    const delReq = (b: unknown, auth?: string) =>
+      new Request('https://exemple.test/api', { method: 'DELETE', body: JSON.stringify(b), headers: auth ? { authorization: auth } : {} });
+    expect((await supprimer(delReq({ id: valide.id }))).status).toBe(401);
+    expect((await supprimer(delReq({ id: '../admin/compte' }, `Bearer ${jeton}`))).status).toBe(400);
+    expect((await supprimer(delReq({ id: valide.id }, `Bearer ${jeton}`))).status).toBe(200);
+    expect(mockStore.has(`inscrits/${valide.id}.json`)).toBe(false);
+    expect(mockStore.has('admin/compte.json')).toBe(true);
   });
 
   it('refuse un jeton signé avec un autre secret ou expiré', async () => {

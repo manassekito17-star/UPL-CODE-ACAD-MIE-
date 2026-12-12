@@ -1,4 +1,4 @@
-import { get, list, put } from '@vercel/blob';
+import { del, get, list, put } from '@vercel/blob';
 
 /**
  * Stockage Vercel Blob privé (magasin « zenora-inscriptions »). Lecture et
@@ -44,4 +44,8 @@ export async function lireTous<T>(paths: readonly string[], parLot = 25): Promis
     for (const v of lot) if (v) out.push(v);
   }
   return out;
+}
+
+export async function supprimer(pathname: string): Promise<void> {
+  await del(pathname);
 }

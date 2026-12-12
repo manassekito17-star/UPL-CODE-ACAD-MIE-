@@ -102,6 +102,30 @@ describe('page d’administration', () => {
     expect(screen.getByText('1 inscrit affiché')).toBeTruthy();
   });
 
+  it('supprime une inscription après confirmation puis recharge la liste', async () => {
+    storage.accessStorage.set('zenora.admin.jeton', JSON.stringify(session));
+    let list = [inscrit('1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed', 'Grâce', 'Kinshasa'), inscrit('2', 'Jean', 'Lualaba')];
+    let deleted: unknown = null;
+    routes['admin/inscrits'] = (init) => {
+      if (init.body) {
+        deleted = JSON.parse(init.body);
+        list = list.slice(1);
+        return { status: 200, body: { supprime: 'ok' } };
+      }
+      return { status: 200, body: { inscrits: list } };
+    };
+    const alert = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation((...args: unknown[]) => {
+      const buttons = args[2] as { text: string; onPress?: () => void }[];
+      buttons.find((b) => b.text === 'Supprimer')?.onPress?.();
+    });
+    await renderRouter(appDir, { initialUrl: '/admin' });
+    expect(await screen.findByTestId('admin-dashboard')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Supprimer Grâce Test' }));
+    expect(await screen.findByText('1 inscrit affiché')).toBeTruthy();
+    expect(deleted).toEqual({ id: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed' });
+    alert.mockRestore();
+  });
+
   it('revient à la connexion si la session a expiré côté serveur', async () => {
     storage.accessStorage.set('zenora.admin.jeton', JSON.stringify(session));
     routes['admin/inscrits'] = () => ({ status: 401, body: { erreur: 'Session expirée. Reconnectez-vous.' } });
