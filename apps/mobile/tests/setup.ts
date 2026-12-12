@@ -88,3 +88,39 @@ jest.mock('@/services/projects/packageFiles', () => {
     },
   };
 });
+
+// Accès (inscription obligatoire) : stockage en mémoire. Par défaut une
+// personne est déjà inscrite, pour que les tests d'interface ouvrent
+// directement l'application ; tests/integration/access.test.tsx vide ce
+// stockage pour tester la page d'accueil et le formulaire.
+jest.mock('@/services/access/storage', () => {
+  const seeded = () =>
+    new Map<string, string>([
+      [
+        'zenora.acces.profil',
+        JSON.stringify({
+          id: '00000000-0000-4000-8000-000000000001',
+          nom: 'Test',
+          prenom: 'Jest',
+          poste: 'Testeur',
+          province: 'Kinshasa',
+          telephone: '+243812345678',
+          consentementLe: '2026-12-12T00:00:00.000Z',
+        }),
+      ],
+    ]);
+  let map = seeded();
+  return {
+    accessStorage: {
+      get: (key: string) => map.get(key) ?? null,
+      set: (key: string, value: string) => void map.set(key, value),
+      remove: (key: string) => void map.delete(key),
+    },
+    __clear: () => {
+      map = new Map();
+    },
+    __reseed: () => {
+      map = seeded();
+    },
+  };
+});

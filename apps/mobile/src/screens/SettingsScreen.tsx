@@ -1,8 +1,9 @@
 import Constants from 'expo-constants';
 import { Platform, StyleSheet, View } from 'react-native';
 
-import { AppText, Panel, Screen, SegmentedControl, type SegmentOption } from '@/components/ui';
+import { AppText, Button, Panel, Screen, SegmentedControl, type SegmentOption } from '@/components/ui';
 import { APP_NAME } from '@/constants/app';
+import { useAccessStore } from '@/features/access/accessStore';
 import { setAutoSave, usePersistenceStore } from '@/features/persistence';
 import { spacing } from '@/theme';
 
@@ -25,6 +26,8 @@ const AUTOSAVE_OPTIONS: readonly SegmentOption<'off' | '30' | '60' | '300'>[] = 
 export function SettingsScreen() {
   const version = Constants.expoConfig?.version ?? 'inconnue';
   const autoSave = usePersistenceStore((s) => s.preferences.autoSaveSeconds);
+  const profile = useAccessStore((s) => s.profile);
+  const signOut = useAccessStore((s) => s.signOut);
   return (
     <Screen testID="settings-screen">
       <Panel title="Application">
@@ -47,10 +50,27 @@ export function SettingsScreen() {
         </AppText>
       </Panel>
 
+      {profile ? (
+        <Panel title="Compte">
+          <Row label="Inscrit" value={`${profile.prenom} ${profile.nom}`} />
+          <Row label="Poste" value={profile.poste} />
+          <Row label="Province" value={profile.province} />
+          <Row label="Téléphone" value={profile.telephone} />
+          <Button
+            label="Se déconnecter de cet appareil"
+            variant="secondary"
+            hint="Vos projets restent sur l’appareil ; l’inscription sera redemandée."
+            onPress={() => void signOut()}
+            testID="settings-sign-out"
+          />
+        </Panel>
+      ) : null}
+
       <Panel title="Confidentialité">
         <AppText tone="secondary">
-          Aucun compte n’est nécessaire. Vos projets et vos photos restent sur cet appareil : l’application
-          n’envoie rien sur Internet et ne collecte aucune donnée d’utilisation.
+          Seules vos informations d’inscription (nom, prénom, poste, province, téléphone) sont enregistrées sur notre
+          serveur, pour gérer votre accès. Vos projets et vos photos restent sur cet appareil : ils ne sont jamais
+          envoyés, et l’application ne collecte aucune donnée d’utilisation.
         </AppText>
       </Panel>
     </Screen>

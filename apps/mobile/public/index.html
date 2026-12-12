@@ -6,6 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
     <title>%WEB_TITLE%</title>
     <meta name="description" content="ZENORA DESIGN — éditeur graphique : calques, textes, formes, images, export PNG, JPEG et WebP. Vos projets restent sur votre appareil." />
+    <!-- Aperçu du lien (WhatsApp, Facebook, SMS…). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ZENORA DESIGN" />
+    <meta property="og:title" content="ZENORA DESIGN — retouchez vos photos sur votre téléphone" />
+    <meta property="og:description" content="Studio graphique gratuit dans le navigateur : calques, flou, netteté, couleurs, texte et export. Aucune installation." />
+    <meta property="og:image" content="https://zenora-design.vercel.app/apercu-lien.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- Application web installable : manifeste, icônes, couleur de la barre du système. -->
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#1E1E1E" />
@@ -33,6 +42,77 @@
         flex: 1;
       }
     </style>
+    <script>
+      // Compatibilité des téléphones (ES5, exécuté avant l'application) :
+      // 1. complète les fonctions récentes absentes des anciens navigateurs ;
+      // 2. affiche un message clair au lieu d'une page vide si le navigateur
+      //    ne peut pas faire tourner l'éditeur ou si le démarrage échoue.
+      (function () {
+        function define(target, name, fn) {
+          if (target && !target[name]) {
+            try { Object.defineProperty(target, name, { value: fn, writable: true, configurable: true }); } catch (e) { target[name] = fn; }
+          }
+        }
+        var AP = Array.prototype;
+        define(AP, 'findLast', function (cb, self) { for (var i = this.length - 1; i >= 0; i--) if (cb.call(self, this[i], i, this)) return this[i]; return undefined; });
+        define(AP, 'findLastIndex', function (cb, self) { for (var i = this.length - 1; i >= 0; i--) if (cb.call(self, this[i], i, this)) return i; return -1; });
+        function at(n) { n = Math.trunc(n) || 0; if (n < 0) n += this.length; return n < 0 || n >= this.length ? undefined : this[n]; }
+        define(AP, 'at', at);
+        define(String.prototype, 'at', function (n) { return at.call(String(this), n); });
+        if (typeof Int8Array !== 'undefined') define(Object.getPrototypeOf(Int8Array.prototype), 'at', at);
+        define(Object, 'hasOwn', function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); });
+        if (!window.requestIdleCallback) {
+          window.requestIdleCallback = function (cb) { var start = Date.now(); return setTimeout(function () { cb({ didTimeout: false, timeRemaining: function () { return Math.max(0, 50 - (Date.now() - start)); } }); }, 1); };
+          window.cancelIdleCallback = function (id) { clearTimeout(id); };
+        }
+        if (!window.structuredClone) {
+          window.structuredClone = function (v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); };
+        }
+
+        function show(title, detail) {
+          if (document.getElementById('zenora-compat')) return;
+          var box = document.createElement('div');
+          box.id = 'zenora-compat';
+          box.setAttribute('role', 'alert');
+          box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:16px;background:#22252C;color:#fff;font:15px/1.45 system-ui,sans-serif;border-top:2px solid #F5B841';
+          box.innerHTML = '<strong style="display:block;font-size:16px;margin-bottom:6px">' + title + '</strong>' + detail +
+            '<div style="margin-top:8px;color:#A5AAB5">Conseil : ouvrez le lien dans Google Chrome ou Safari à jour (pas dans le navigateur intégré de WhatsApp ou Facebook : menu ⋮ puis « Ouvrir dans le navigateur »).</div>';
+          (document.body || document.documentElement).appendChild(box);
+        }
+        window.__zenoraCompat = show;
+
+        var missing = [];
+        if (typeof WebAssembly !== 'object') missing.push('WebAssembly');
+        try {
+          var c = document.createElement('canvas');
+          if (!(c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl'))) missing.push('WebGL');
+        } catch (e) { missing.push('WebGL'); }
+        if (missing.length) {
+          window.addEventListener('DOMContentLoaded', function () {
+            show('Ce navigateur ne peut pas afficher l’éditeur', 'Il lui manque : ' + missing.join(', ') + '. Mettez à jour le navigateur ou le système du téléphone (Android 8 / iOS 15.4 au minimum), ou activez l’accélération matérielle.');
+          });
+        }
+
+        var started = false;
+        window.addEventListener('error', function (event) {
+          if (started) return;
+          if (event && event.target && event.target.tagName === 'SCRIPT') {
+            show('Le chargement a échoué', 'Un fichier de l’application n’a pas pu être téléchargé. Vérifiez votre connexion puis rechargez la page.');
+          } else if (event && /SyntaxError/.test(String(event.message))) {
+            show('Navigateur trop ancien', 'Ce navigateur ne comprend pas le code de l’application. Mettez à jour le navigateur ou le système du téléphone (Android 8 / iOS 15.4 au minimum).');
+          }
+        }, true);
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && root.children.length > 0) { started = true; return; }
+          show('Le démarrage est très lent ou a échoué', 'Rechargez la page. Si rien ne s’affiche, mettez à jour le navigateur ou le système du téléphone.');
+        }, 25000);
+        var watch = setInterval(function () {
+          var root = document.getElementById('root');
+          if (root && root.children.length > 0) { started = true; clearInterval(watch); }
+        }, 500);
+      })();
+    </script>
     <script>
       // Hors ligne : le service worker garde l'application en cache après la première visite.
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

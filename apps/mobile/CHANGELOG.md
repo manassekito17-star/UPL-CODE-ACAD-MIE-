@@ -5,6 +5,20 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Page d'accueil des liens et inscription obligatoire
+
+- Toute personne qui ouvre un lien de ZENORA DESIGN, quelle que soit l'adresse, arrive sur une page d'accueil. Celle-ci explique à quoi sert le lien, présente les outils réels et les étapes, et montre un diaporama de photos de personnes qui retouchent sur téléphone (illustrations générées par IA, signalées en bas de page). Elle s'affiche avant le chargement du moteur graphique, donc vite.
+- **Inscription obligatoire** avant l'éditeur : nom, prénom, poste, province (liste des 26 provinces de la RDC) et numéro de téléphone (normalisé au format +243), avec une case de consentement. Les erreurs sont indiquées champ par champ. Si le serveur est injoignable, un message clair s'affiche et l'on reste sur le formulaire. Après l'inscription, l'application s'ouvre à l'adresse du lien reçu ; à la visite suivante, on entre directement.
+- Données : table Supabase `zenora_profils`. Chaque personne ne peut lire et modifier que son propre profil (règles RLS). Les inscriptions ZENORA ne créent pas de compte dans l'académie : le déclencheur `handle_new_user` les ignore (métadonnée `app = 'zenora'`). Les photos et les projets ne sont toujours pas envoyés.
+- **Paramètres** : panneau Compte (nom, poste, province, téléphone) et bouton « Se déconnecter de cet appareil ». Le texte de confidentialité est mis à jour : il disait qu'aucun compte n'était nécessaire.
+- **Connexion Google** : pas encore proposée. L'adresse du site doit d'abord être autorisée dans Supabase (Authentication › URL Configuration).
+- **Aperçu des liens** (WhatsApp, Facebook, SMS) : titre, description et image.
+- **Anciens téléphones** : des compléments (polyfills) sont chargés avant l'application : `findLast`, `findLastIndex`, `at`, `Object.hasOwn`, `requestIdleCallback`, `structuredClone`. Si le navigateur ne peut pas faire tourner l'éditeur (pas de WebAssembly ni de WebGL, code non compris, fichier non téléchargé, démarrage bloqué), un message en français explique quoi faire au lieu d'une page vide. Il conseille notamment d'ouvrir le lien hors du navigateur intégré de WhatsApp ou Facebook.
+- Tests :
+  - Jest : `tests/unit/access-profile.test.ts` et `tests/integration/access.test.tsx`.
+  - Nouveau parcours `e2e/parcours-acces.js`, sous Chromium et WebKit, contre le vrai serveur ; les comptes de test sont supprimés ensuite.
+  - Les parcours de l'éditeur enregistrent un profil de test avant le chargement (`e2e/acces-test.js`).
+
 ### Menus complétés (voir docs/AUDIT_MENUS.md)
 
 - **Filtre** : cinq nouveaux filtres réels (Flou radial, Tourbillon, Ondulation, Sphérisation, Sépia), menu classé par rubriques, et case **Aperçu** dans les boîtes de filtres et de réglages. L'effet est calculé sur la toile ; Annuler le retire de l'historique.

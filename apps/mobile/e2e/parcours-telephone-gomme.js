@@ -17,6 +17,7 @@ const server = http.createServer((req, res) => {
 }).listen(8804, async () => {
   const browser = await chromium.launch(); const errors = []; const r = {};
   const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 });
+  await require('./acces-test').inscrire(ctx);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });

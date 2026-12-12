@@ -14,6 +14,7 @@ const server = http.createServer((req, res) => {
 }).listen(8790, async () => {
   const browser = await chromium.launch(); const errors = []; const r = {};
   const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, acceptDownloads: true });
+  await require('./acces-test').inscrire(ctx);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
