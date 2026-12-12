@@ -67,7 +67,8 @@ const SITE_PAGES = [
   { path: "/formations", name: "Langages de programmation", info: "Python, HTML, CSS, C, Java, JavaScript, algorithmique…", icon: "📚" },
 ];
 // Au-delà de ce délai sans réponse du serveur, la page « connexion trop lente » propose où aller.
-const SLOW_MS = 8000;
+// (Assez long pour un réseau 3G faible : avec Internet, le site doit s'ouvrir normalement.)
+const SLOW_MS = 15000;
 // Éditeurs déjà gardés sur l'appareil : si le réseau ne répond pas vite, la copie s'ouvre tout de suite
 // (et se met à jour en arrière-plan) : pas d'attente ni de forfait consommé pour rien.
 const EDITOR_FAST_MS = 2500;
@@ -170,11 +171,12 @@ async function offlineHtml(reason = "hors_ligne") {
   const fileLink = (f) =>
     `<a class="carte fichier" href="${esc(f.href)}" data-fichier><span class="icone">📄</span><span><b>${esc(f.name)}</b><small>${esc(f.tool)}${f.date ? ` · ${esc(shortDate(f.date))}` : ""}</small></span></a>`;
   const files = saved.length ? `<h2>Mes fichiers sauvegardés (${saved.length})</h2><div data-testid="fichiers-hors-ligne">${saved.map(fileLink).join("")}</div>` : "";
-  const slow = reason === "lent";
-  const title = slow ? "La connexion est trop lente" : "Pas de connexion Internet";
+  // Le téléphone dit être connecté : on ne parle pas de « hors ligne » (le site n'a simplement pas répondu).
+  const slow = reason === "lent" || self.navigator.onLine !== false;
+  const title = reason === "lent" ? "La connexion est trop lente" : slow ? "Le site ne répond pas pour le moment" : "Pas de connexion Internet";
   const intro = slow
-    ? "Le site met trop de temps à répondre (forfait épuisé ou réseau faible ?). Choisissez où aller : les pages gardées sur cet appareil s'ouvrent tout de suite."
-    : "Votre forfait est peut-être épuisé ou le réseau est coupé. Choisissez où aller : les pages gardées sur cet appareil s'ouvrent sans Internet.";
+    ? "Le site met trop de temps à répondre (forfait épuisé ou réseau faible ?). La page se rouvre toute seule dès que le site répond. En attendant, les pages gardées sur cet appareil s'ouvrent tout de suite."
+    : "Votre forfait est peut-être épuisé ou le réseau est coupé. La page se rouvre toute seule au retour d'Internet. En attendant, les pages gardées sur cet appareil s'ouvrent sans Internet.";
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1020"><title>${title} — ZENTECH</title>
 <style>
 *{box-sizing:border-box}
@@ -206,7 +208,32 @@ h2{font-size:15px;margin:24px 0 8px;color:#fff;text-transform:none}
 ${site.map((r) => card(r, r.icon)).join("")}
 <h2>${ready.length ? "Éditeurs disponibles sans Internet" : "Éditeurs"}</h2>
 ${rows.map((r) => card(r, "⌨️")).join("")}${files}${later}
-</main></body></html>`;
+</main>
+<script>
+// Dès que le site répond de nouveau, la page demandée se rouvre toute seule (plus de page « hors ligne » avec Internet).
+(function () {
+  var busy = false;
+  function essai() {
+    if (busy || navigator.onLine === false || document.visibilityState === "hidden") return;
+    busy = true;
+    fetch("/api/version", { cache: "no-store" })
+      .then(function (r) {
+        // Au plus 3 rechargements de suite (pas de boucle si la page elle-même reste trop lente).
+        var n = 0;
+        try { n = Number(sessionStorage.getItem("zt:reessai") || 0); } catch (e) {}
+        if (r.ok && n < 3) {
+          try { sessionStorage.setItem("zt:reessai", String(n + 1)); } catch (e) {}
+          location.reload();
+        }
+      })
+      .catch(function () {})
+      .then(function () { busy = false; });
+  }
+  setInterval(essai, 4000);
+  window.addEventListener("online", essai);
+  document.addEventListener("visibilitychange", essai);
+})();
+</script></body></html>`;
 }
 
 async function page(request, event) {
@@ -233,7 +260,10 @@ async function page(request, event) {
     if (offlineOk && !url.search) await put(PAGES, key, res.clone());
     if (userKey) await put(PAGES, userKey, res.clone());
   };
-  const network = fetch(portal ? new Request("/bienvenue", { credentials: "include" }) : request).then(async (res) => {
+  // Coupure passagère (passage Wi-Fi / données mobiles) : un second essai avant d'annoncer « pas de connexion ».
+  const get = () => fetch(portal ? new Request("/bienvenue", { credentials: "include" }) : request);
+  const retry = () => new Promise((resolve) => setTimeout(resolve, 1500)).then(get);
+  const network = get().catch((err) => (self.navigator.onLine === false ? Promise.reject(err) : retry())).then(async (res) => {
     await keep(res);
     return res;
   });

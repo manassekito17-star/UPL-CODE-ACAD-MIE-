@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/polyfills";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { autoPrepareOffline, keepSavedFilesOffline, registerServiceWorker } from "@/lib/offline/client";
@@ -12,6 +13,12 @@ import { appOf, DEFAULT_START, readResume, remember, target, writeResume } from 
  */
 export function RegisterServiceWorker({ loggedIn = false }: { loggedIn?: boolean }) {
   useEffect(() => {
+    // Page ouverte normalement : le compteur de nouveaux essais de la page « hors ligne » repart à zéro.
+    try {
+      sessionStorage.removeItem("zt:reessai");
+    } catch {
+      /* stockage indisponible */
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Retour d'Internet : les éditeurs qui manquent encore sont téléchargés automatiquement.
     const onOnline = () => {

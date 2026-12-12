@@ -225,3 +225,19 @@ test("tableau de bord : « Garder les éditeurs sur cet appareil », puis édite
   await expect(page.locator(".monaco-editor").first()).toBeVisible({ timeout: 30_000 });
   await context.setOffline(false);
 });
+
+test("retour d'Internet : la page « Pas de connexion » se rouvre toute seule sur la page demandée", async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await page.goto("/guide");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await context.setOffline(true);
+  await page.goto("/formations").catch(() => undefined);
+  await expect(page.getByTestId("page-hors-ligne")).toBeVisible();
+  await expect(page.getByText("Pas de connexion Internet")).toBeVisible();
+  // Internet revient : sans rien toucher, la vraie page s'ouvre (plus de page « hors ligne »).
+  await context.setOffline(false);
+  await expect(page.getByTestId("page-hors-ligne")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/formations$/);
+});
