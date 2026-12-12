@@ -15,7 +15,7 @@
       "destination": "/installer/index.html"
     },
     {
-      "source": "/((?!_expo/|assets/|icons/|installer/|sw\\.js|manifest\\.json|canvaskit\\.wasm|favicon\\.ico).*)",
+      "source": "/((?!api/|_expo/|assets/|icons/|installer/|sw\\.js|manifest\\.json|canvaskit\\.wasm|favicon\\.ico).*)",
       "destination": "/index.html"
     }
   ],

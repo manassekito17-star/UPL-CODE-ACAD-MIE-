@@ -2,34 +2,41 @@ import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import { useAccessStore } from '@/features/access/accessStore';
 
-// Supabase simulé : connexion, contrôle des droits et liste des inscrits.
-const mockSignIn = jest.fn();
-const mockGetSession = jest.fn();
-const mockRpc = jest.fn();
-const mockRange = jest.fn();
-jest.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({
-    auth: { signInWithPassword: mockSignIn, getSession: mockGetSession, signOut: jest.fn(async () => ({ error: null })) },
-    rpc: (name: string) => mockRpc(name),
-    from: () => ({ select: () => ({ order: () => ({ range: (a: number, b: number) => mockRange(a, b) }) }) }),
-  }),
-}));
+// Le serveur (/api/admin/*) est simulé selon l'adresse appelée.
+type Route = (init: { body?: string; headers?: Record<string, string> }) => { status: number; body: unknown };
+let routes: Record<string, Route> = {};
+const calls: string[] = [];
+const realFetch = global.fetch;
 
-const storage = jest.requireMock('@/services/access/storage') as { __clear: () => void; __reseed: () => void };
+const storage = jest.requireMock('@/services/access/storage') as {
+  accessStorage: { get: (k: string) => string | null; set: (k: string, v: string) => void };
+  __clear: () => void;
+  __reseed: () => void;
+};
 const appDir = 'src/app';
-const row = (id: string, prenom: string, province: string) => ({
-  id, nom: 'Test', prenom, poste: 'Graphiste', province, telephone: '+243812345678', cree_le: new Date().toISOString(),
+const inscrit = (id: string, prenom: string, province: string) => ({
+  id, nom: 'Test', prenom, poste: 'Graphiste', province, telephone: '+243812345678', plateforme: 'web', creeLe: new Date().toISOString(),
 });
 
 beforeEach(() => {
   storage.__clear();
   useAccessStore.setState({ profile: null, screen: 'accueil' });
-  mockGetSession.mockReset().mockResolvedValue({ data: { session: null } });
-  mockSignIn.mockReset();
-  mockRpc.mockReset();
-  mockRange.mockReset();
+  calls.length = 0;
+  routes = { 'admin/etat': () => ({ status: 200, body: { configure: true } }) };
+  global.fetch = jest.fn(async (url: string, init: { body?: string; headers?: Record<string, string> } = {}) => {
+    const path = url.replace(/^.*\/api\//, '');
+    calls.push(path);
+    const route = routes[path];
+    const { status, body } = route ? route(init) : { status: 404, body: { erreur: 'introuvable' } };
+    return { ok: status >= 200 && status < 300, status, json: async () => body };
+  }) as unknown as typeof fetch;
 });
-afterAll(() => storage.__reseed());
+afterAll(() => {
+  global.fetch = realFetch;
+  storage.__reseed();
+});
+
+const session = { email: 'admin@exemple.com', jeton: 'jeton-test', expire: Date.now() + 3600_000 };
 
 describe('page d’administration', () => {
   it('est accessible sans inscription et demande e-mail et mot de passe', async () => {
@@ -38,33 +45,51 @@ describe('page d’administration', () => {
     expect(screen.queryByTestId('welcome-screen')).toBeNull();
   });
 
-  it('affiche une erreur claire si le mot de passe est faux', async () => {
-    mockSignIn.mockResolvedValue({ data: { user: null }, error: { message: 'Invalid login credentials', status: 400 } });
+  it('affiche le message du serveur si le mot de passe est faux', async () => {
+    routes['admin/connexion'] = () => ({ status: 401, body: { erreur: 'E-mail ou mot de passe incorrect.' } });
     await renderRouter(appDir, { initialUrl: '/admin' });
     await fireEvent.changeText(await screen.findByTestId('admin-email'), 'admin@exemple.com');
     await fireEvent.changeText(screen.getByTestId('admin-password'), 'mauvais');
     await fireEvent.press(screen.getByTestId('admin-submit'));
     expect(await screen.findByText('E-mail ou mot de passe incorrect.')).toBeTruthy();
+    expect(calls).not.toContain('admin/inscrits');
   });
 
-  it('refuse un compte qui n’est pas administrateur (décision du serveur)', async () => {
-    mockSignIn.mockResolvedValue({ data: { user: { email: 'autre@exemple.com' } }, error: null });
-    mockRpc.mockResolvedValue({ data: false, error: null });
+  it('propose la création du compte à la première utilisation et ouvre ensuite la liste', async () => {
+    routes['admin/etat'] = () => ({ status: 200, body: { configure: false } });
+    let sent: Record<string, unknown> = {};
+    routes['admin/configuration'] = (init) => {
+      sent = JSON.parse(init.body ?? '{}') as Record<string, unknown>;
+      return { status: 201, body: session };
+    };
+    routes['admin/inscrits'] = (init) =>
+      init.headers?.Authorization === 'Bearer jeton-test'
+        ? { status: 200, body: { inscrits: [inscrit('1', 'Grâce', 'Kinshasa')] } }
+        : { status: 401, body: { erreur: 'Session expirée. Reconnectez-vous.' } };
     await renderRouter(appDir, { initialUrl: '/admin' });
-    await fireEvent.changeText(await screen.findByTestId('admin-email'), 'autre@exemple.com');
-    await fireEvent.changeText(screen.getByTestId('admin-password'), 'secret');
-    await fireEvent.press(screen.getByTestId('admin-submit'));
-    expect(await screen.findByTestId('admin-refused')).toBeTruthy();
-    expect(mockRange).not.toHaveBeenCalled();
+    await fireEvent.changeText(await screen.findByTestId('admin-setup-code'), 'code-123');
+    await fireEvent.changeText(screen.getByTestId('admin-setup-email'), 'admin@exemple.com');
+    await fireEvent.changeText(screen.getByTestId('admin-setup-password'), 'motdepasse-long');
+    await fireEvent.changeText(screen.getByTestId('admin-setup-confirm'), 'autre-chose');
+    await fireEvent.press(screen.getByTestId('admin-setup-submit'));
+    expect(screen.getByText('Les deux mots de passe ne sont pas identiques.')).toBeTruthy();
+    expect(calls).not.toContain('admin/configuration');
+
+    await fireEvent.changeText(screen.getByTestId('admin-setup-confirm'), 'motdepasse-long');
+    await fireEvent.press(screen.getByTestId('admin-setup-submit'));
+    expect(await screen.findByTestId('admin-dashboard')).toBeTruthy();
+    expect(sent).toEqual({ code: 'code-123', email: 'admin@exemple.com', motDePasse: 'motdepasse-long' });
+    expect(screen.getAllByTestId('admin-row')).toHaveLength(1);
   });
 
   it('montre les inscrits, les statistiques, la recherche et le filtre de province', async () => {
-    mockGetSession.mockResolvedValue({ data: { session: { user: { email: 'admin@exemple.com' } } } });
-    mockRpc.mockResolvedValue({ data: true, error: null });
-    mockRange.mockResolvedValue({ data: [row('1', 'Grâce', 'Kinshasa'), row('2', 'Jean', 'Lualaba'), row('3', 'Aline', 'Kinshasa')], error: null });
+    storage.accessStorage.set('zenora.admin.jeton', JSON.stringify(session));
+    routes['admin/inscrits'] = () => ({
+      status: 200,
+      body: { inscrits: [inscrit('1', 'Grâce', 'Kinshasa'), inscrit('2', 'Jean', 'Lualaba'), inscrit('3', 'Aline', 'Kinshasa')] },
+    });
     await renderRouter(appDir, { initialUrl: '/admin' });
     expect(await screen.findByTestId('admin-dashboard')).toBeTruthy();
-    expect(mockRpc).toHaveBeenCalledWith('zenora_est_admin');
     expect(screen.getByLabelText('Inscrits au total : 3')).toBeTruthy();
     expect(screen.getByLabelText('Aujourd’hui : 3')).toBeTruthy();
     expect(screen.getAllByTestId('admin-row')).toHaveLength(3);
@@ -75,5 +100,13 @@ describe('page d’administration', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Lualaba' }));
     expect(screen.getAllByTestId('admin-row')).toHaveLength(1);
     expect(screen.getByText('1 inscrit affiché')).toBeTruthy();
+  });
+
+  it('revient à la connexion si la session a expiré côté serveur', async () => {
+    storage.accessStorage.set('zenora.admin.jeton', JSON.stringify(session));
+    routes['admin/inscrits'] = () => ({ status: 401, body: { erreur: 'Session expirée. Reconnectez-vous.' } });
+    await renderRouter(appDir, { initialUrl: '/admin' });
+    expect(await screen.findByTestId('admin-sign-in')).toBeTruthy();
+    expect(screen.getByText('Session expirée. Reconnectez-vous.')).toBeTruthy();
   });
 });

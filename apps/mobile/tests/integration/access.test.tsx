@@ -2,17 +2,10 @@ import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-li
 
 import { useAccessStore } from '@/features/access/accessStore';
 
-// Supabase est simulé : on vérifie ce que l'application lui envoie.
-const mockSignIn = jest.fn();
-const mockGetSession = jest.fn();
-const mockUpsert = jest.fn();
-const mockSignOut = jest.fn(async () => ({ error: null }));
-jest.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({
-    auth: { signInAnonymously: mockSignIn, getSession: mockGetSession, signOut: mockSignOut },
-    from: (table: string) => ({ upsert: (row: unknown, opts: unknown) => mockUpsert(table, row, opts) }),
-  }),
-}));
+// Le serveur (/api/inscription) est simulé : on vérifie ce que l'application lui envoie.
+const mockFetch = jest.fn();
+const realFetch = global.fetch;
+const reply = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 
 const storage = jest.requireMock('@/services/access/storage') as {
   accessStorage: { get: (k: string) => string | null };
@@ -25,12 +18,12 @@ const appDir = 'src/app';
 beforeEach(() => {
   storage.__clear();
   useAccessStore.setState({ profile: null, screen: 'accueil' });
-  mockSignIn.mockReset();
-  mockGetSession.mockReset().mockResolvedValue({ data: { session: null } });
-  mockUpsert.mockReset().mockResolvedValue({ error: null });
+  mockFetch.mockReset();
+  global.fetch = mockFetch as unknown as typeof fetch;
 });
 
 afterAll(() => {
+  global.fetch = realFetch;
   storage.__reseed();
 });
 
@@ -61,35 +54,29 @@ describe('accès : page d’accueil et inscription', () => {
     expect(screen.getByText('Indiquez votre nom (60 caractères au plus).')).toBeTruthy();
     expect(screen.getByText('Choisissez votre province.')).toBeTruthy();
     expect(screen.getByText('Vous devez accepter l’enregistrement de ces informations.')).toBeTruthy();
-    expect(mockSignIn).not.toHaveBeenCalled();
-    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('inscrit la personne, enregistre le profil puis ouvre l’application', async () => {
-    mockSignIn.mockResolvedValue({ data: { user: { id: 'u-1' } }, error: null });
+  it('inscrit la personne, envoie le profil au serveur puis ouvre l’application', async () => {
+    mockFetch.mockResolvedValue(reply(201, { id: 'x', creeLe: '2026-12-12T10:00:00Z', telephone: '+243812345678' }));
     await renderRouter(appDir, { initialUrl: '/' });
     await fillForm();
     await fireEvent.press(screen.getByTestId('signup-submit'));
 
     expect(await screen.findByTestId('home-screen')).toBeTruthy();
-    expect(mockSignIn).toHaveBeenCalledWith({ options: { data: expect.objectContaining({ app: 'zenora' }) } });
-    expect(mockUpsert).toHaveBeenCalledWith(
-      'zenora_profils',
-      expect.objectContaining({
-        id: 'u-1',
-        nom: 'Mukendi',
-        prenom: 'Grâce',
-        poste: 'Graphiste',
-        province: 'Lualaba',
-        telephone: '+243812345678',
-      }),
-      { onConflict: 'id' },
-    );
-    expect(JSON.parse(storage.accessStorage.get('zenora.acces.profil') ?? '{}')).toMatchObject({ id: 'u-1', province: 'Lualaba' });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = mockFetch.mock.calls[0] as [string, { method: string; body: string }];
+    expect(url).toMatch(/\/api\/inscription$/);
+    expect(init.method).toBe('POST');
+    const sent = JSON.parse(init.body) as Record<string, unknown>;
+    expect(sent).toMatchObject({ nom: 'Mukendi', prenom: 'Grâce', poste: 'Graphiste', province: 'Lualaba', consentement: true });
+    expect(sent.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    const cached = JSON.parse(storage.accessStorage.get('zenora.acces.profil') ?? '{}') as Record<string, unknown>;
+    expect(cached).toMatchObject({ id: sent.id, province: 'Lualaba', telephone: '+243812345678' });
   });
 
   it('affiche une erreur claire si le serveur est injoignable, et reste sur le formulaire', async () => {
-    mockSignIn.mockResolvedValue({ data: { user: null }, error: { message: 'Failed to fetch', status: 0 } });
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
     await renderRouter(appDir, { initialUrl: '/' });
     await fillForm();
     await fireEvent.press(screen.getByTestId('signup-submit'));
@@ -97,6 +84,15 @@ describe('accès : page d’accueil et inscription', () => {
     expect(screen.getByText(/Vérifiez votre connexion Internet/)).toBeTruthy();
     expect(storage.accessStorage.get('zenora.acces.profil')).toBeNull();
     expect(screen.queryByTestId('home-screen')).toBeNull();
+  });
+
+  it('affiche le message du serveur quand il refuse l’inscription', async () => {
+    mockFetch.mockResolvedValue(reply(429, { erreur: 'Trop d’inscriptions depuis ce réseau. Réessayez dans quelques minutes.' }));
+    await renderRouter(appDir, { initialUrl: '/' });
+    await fillForm();
+    await fireEvent.press(screen.getByTestId('signup-submit'));
+    expect(await screen.findByText(/Trop d’inscriptions depuis ce réseau/)).toBeTruthy();
+    expect(storage.accessStorage.get('zenora.acces.profil')).toBeNull();
   });
 
   it('se déconnecte depuis les paramètres et revient à la page d’accueil', async () => {

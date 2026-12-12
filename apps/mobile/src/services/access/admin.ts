@@ -1,95 +1,87 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-
-import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './access';
-import { fromRow, type Registrant, type RegistrantRow } from './adminStats';
+import { appelApi } from './api';
+import { type Registrant } from './adminStats';
 import { accessStorage } from './storage';
 
 /**
- * Administration : connexion par e-mail et mot de passe, puis lecture de la
- * liste des inscrits. Le serveur décide : seule une adresse inscrite dans
- * public.zenora_admins peut lire les profils des autres (règle RLS).
- * Session séparée de celle des visiteurs (autre clé de stockage).
+ * Administration : création unique du compte (code de création), connexion
+ * par e-mail et mot de passe, puis lecture de la liste des inscrits. C'est le
+ * serveur qui décide : la liste n'est envoyée qu'avec un jeton valide (12 h).
  */
 
-let client: SupabaseClient | null = null;
+const SESSION_KEY = 'zenora.admin.jeton';
 
-function getAdminClient(): SupabaseClient {
-  if (!client) {
-    client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: false,
-        storageKey: 'zenora.admin.session',
-        storage: {
-          getItem: (key) => accessStorage.get(key),
-          setItem: (key, value) => accessStorage.set(key, value),
-          removeItem: (key) => accessStorage.remove(key),
-        },
-      },
-    });
-  }
-  return client;
+interface Session {
+  email: string;
+  jeton: string;
+  expire: number;
 }
 
 export class AdminError extends Error {}
 
-function explain(error: unknown): AdminError {
-  const status = (error as { status?: number } | null)?.status;
-  const message = (error as { message?: string } | null)?.message ?? '';
-  if (/invalid login credentials/i.test(message)) return new AdminError('E-mail ou mot de passe incorrect.');
-  if (/email not confirmed/i.test(message))
-    return new AdminError('Adresse e-mail non confirmée : ouvrez le lien reçu par e-mail, ou confirmez-la dans Supabase.');
-  if (status === 429 || /rate limit/i.test(message)) return new AdminError('Trop de tentatives. Réessayez dans quelques minutes.');
-  if (/fetch|network|load failed|timeout/i.test(message) || status === 0)
-    return new AdminError('Connexion au serveur impossible. Vérifiez votre connexion Internet.');
-  return new AdminError(`Opération refusée par le serveur${status ? ` (${status})` : ''}.`);
+function explain(status: number, message: string | null): AdminError {
+  if (status === 0) return new AdminError('Connexion au serveur impossible. Vérifiez votre connexion Internet.');
+  return new AdminError(message ?? `Opération refusée par le serveur (${status}).`);
 }
 
-/** E-mail de la session administrateur ouverte sur cet appareil, sinon null. */
-export async function currentAdminEmail(): Promise<string | null> {
+function readSession(now = Date.now()): Session | null {
   try {
-    const { data } = await getAdminClient().auth.getSession();
-    return data.session?.user.email ?? null;
+    const s = JSON.parse(accessStorage.get(SESSION_KEY) ?? 'null') as Partial<Session> | null;
+    if (s && typeof s.email === 'string' && typeof s.jeton === 'string' && typeof s.expire === 'number' && s.expire > now)
+      return s as Session;
   } catch {
-    return null;
+    // Session illisible : ignorée.
   }
+  return null;
+}
+
+function keep(data: Session): string {
+  accessStorage.set(SESSION_KEY, JSON.stringify({ email: data.email, jeton: data.jeton, expire: data.expire }));
+  return data.email;
+}
+
+/** E-mail de la session administrateur encore valide sur cet appareil, sinon null. */
+export async function currentAdminEmail(): Promise<string | null> {
+  return readSession()?.email ?? null;
+}
+
+/** Vrai si le compte administrateur a déjà été créé sur le serveur. */
+export async function adminConfigured(): Promise<boolean> {
+  const r = await appelApi<{ configure: boolean }>('admin/etat');
+  if (!r.data) throw explain(r.status, r.erreur);
+  return r.data.configure === true;
+}
+
+/** Création unique du compte administrateur ; ouvre aussitôt la session. */
+export async function adminSetup(code: string, email: string, password: string): Promise<string> {
+  const r = await appelApi<Session>('admin/configuration', { body: { code: code.trim(), email: email.trim(), motDePasse: password } });
+  if (!r.data) throw explain(r.status, r.erreur);
+  return keep(r.data);
 }
 
 export async function adminSignIn(email: string, password: string): Promise<string> {
-  const { data, error } = await getAdminClient().auth.signInWithPassword({ email: email.trim(), password });
-  if (error || !data.user) throw explain(error);
-  return data.user.email ?? email.trim();
+  const r = await appelApi<Session>('admin/connexion', { body: { email: email.trim(), motDePasse: password } });
+  if (!r.data) throw explain(r.status, r.erreur);
+  return keep(r.data);
 }
 
 export async function adminSignOut(): Promise<void> {
-  try {
-    await getAdminClient().auth.signOut({ scope: 'local' });
-  } finally {
-    accessStorage.remove('zenora.admin.session');
-  }
+  accessStorage.remove(SESSION_KEY);
 }
 
-/** Vrai si le compte connecté a les droits d'administration (vérifié par le serveur). */
-export async function isAdmin(): Promise<boolean> {
-  const { data, error } = await getAdminClient().rpc('zenora_est_admin');
-  if (error) throw explain(error);
-  return data === true;
-}
-
-/** Tous les inscrits, du plus récent au plus ancien (par pages de 1 000). */
+/** Tous les inscrits, du plus récent au plus ancien. Une session expirée lève une AdminError. */
 export async function listRegistrants(): Promise<Registrant[]> {
-  const page = 1000;
-  const all: Registrant[] = [];
-  for (let from = 0; ; from += page) {
-    const { data, error } = await getAdminClient()
-      .from('zenora_profils')
-      .select('id, nom, prenom, poste, province, telephone, cree_le')
-      .order('cree_le', { ascending: false })
-      .range(from, from + page - 1);
-    if (error) throw explain(error);
-    const rows = (data ?? []) as RegistrantRow[];
-    all.push(...rows.map(fromRow));
-    if (rows.length < page) return all;
-  }
+  const session = readSession();
+  if (!session) throw new AdminError('Session expirée. Reconnectez-vous.');
+  const r = await appelApi<{ inscrits: Registrant[] }>('admin/inscrits', { jeton: session.jeton });
+  if (r.status === 401) accessStorage.remove(SESSION_KEY);
+  if (!r.data) throw explain(r.status, r.erreur);
+  return r.data.inscrits.map((i) => ({
+    id: i.id,
+    nom: i.nom,
+    prenom: i.prenom,
+    poste: i.poste,
+    province: i.province,
+    telephone: i.telephone,
+    creeLe: i.creeLe,
+  }));
 }

@@ -5,6 +5,15 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Inscriptions et administration hébergées sur Vercel
+
+- Le projet Supabase utilisé jusqu'ici a été mis en pause (limite de 2 projets gratuits), ce qui bloquait l'inscription (« Connexion au serveur impossible »). L'inscription et la page d'administration ne dépendent plus de Supabase.
+- Nouvelles fonctions serveur Vercel (`api/`) : `POST /api/inscription` (validation côté serveur, limite de fréquence par adresse), `GET /api/admin/etat`, `POST /api/admin/configuration` (création unique du compte administrateur avec le code `ADMIN_SETUP_CODE`), `POST /api/admin/connexion` (mot de passe haché avec scrypt, session signée de 12 h), `GET /api/admin/inscrits`.
+- Données dans un stockage Vercel Blob **privé** (`zenora-inscriptions`), lisible seulement par le serveur. Un appareil qui corrige son profil ne crée pas de doublon.
+- Page `/admin` : à la première visite, formulaire « Créer le compte administrateur » (code, e-mail, mot de passe, confirmation) ; ensuite, connexion par e-mail et mot de passe. Session expirée → retour à la connexion.
+- `@supabase/supabase-js` retiré (plus utilisé). Les inscriptions déjà faites dans l'ancien projet Supabase restent dans ce projet en pause.
+- Service worker v19 : les appels `/api/` ne passent jamais par le cache.
+
 ### Page d'accueil des liens et inscription obligatoire
 
 - Toute personne qui ouvre un lien de ZENORA DESIGN, quelle que soit l'adresse, arrive sur une page d'accueil. Celle-ci explique à quoi sert le lien, présente les outils réels et les étapes, et montre un diaporama de photos de personnes qui retouchent sur téléphone (illustrations générées par IA, signalées en bas de page). Elle s'affiche avant le chargement du moteur graphique, donc vite.

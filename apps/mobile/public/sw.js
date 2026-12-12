@@ -5,7 +5,7 @@
  *   changent à chaque version ; servis depuis le cache une fois téléchargés.
  * Aucun projet n'est envoyé : les projets restent dans le stockage du navigateur.
  */
-const VERSION = 'zenora-v18';
+const VERSION = 'zenora-v19';
 const SHELL = ['/', '/installer/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -28,6 +28,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // Fonctions serveur (inscription, administration) : jamais en cache.
+  if (url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

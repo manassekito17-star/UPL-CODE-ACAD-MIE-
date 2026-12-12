@@ -5,16 +5,35 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Logo } from '@/components/brand/Logo';
 import { AppText, Button, Icon, TextField } from '@/components/ui';
 import { PROVINCES_RDC } from '@/services/access';
-import { AdminError, adminSignIn, adminSignOut, currentAdminEmail, isAdmin, listRegistrants } from '@/services/access/admin';
+import {
+  AdminError,
+  adminConfigured,
+  adminSetup,
+  adminSignIn,
+  adminSignOut,
+  currentAdminEmail,
+  listRegistrants,
+} from '@/services/access/admin';
 import { filterRegistrants, summarize, toCsv, type Registrant } from '@/services/access/adminStats';
 import { colors, radius, spacing, touchTarget } from '@/theme';
 
 type State =
   | { kind: 'loading' }
   | { kind: 'signed-out'; error?: string }
-  | { kind: 'refused'; email: string }
+  | { kind: 'setup' }
+  | { kind: 'unreachable'; error: string }
   | { kind: 'ready'; email: string; list: Registrant[]; loadedAt: Date }
   | { kind: 'failed'; email: string; error: string };
+
+async function initialState(): Promise<State | { kind: 'session'; email: string }> {
+  const email = await currentAdminEmail();
+  if (email) return { kind: 'session', email };
+  try {
+    return (await adminConfigured()) ? { kind: 'signed-out' } : { kind: 'setup' };
+  } catch (e) {
+    return { kind: 'unreachable', error: message(e) };
+  }
+}
 
 const message = (e: unknown) => (e instanceof AdminError ? e.message : 'Une erreur inattendue est survenue.');
 
@@ -90,6 +109,84 @@ function SignInForm({ error, onSignedIn }: { error?: string; onSignedIn: (email:
         </AppText>
       ) : null}
       <Button label={sending ? 'Connexion…' : 'Se connecter'} onPress={() => void submit()} disabled={sending} fullWidth testID="admin-submit" />
+    </View>
+  );
+}
+
+function SetupForm({ onCreated }: { onCreated: (email: string) => void }) {
+  const [code, setCode] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [failure, setFailure] = useState<string>();
+  const [sending, setSending] = useState(false);
+  const submit = async () => {
+    if (!code.trim() || !email.trim() || !password) {
+      setFailure('Remplissez le code de création, l’e-mail et le mot de passe.');
+      return;
+    }
+    if (password.length < 10) {
+      setFailure('Le mot de passe doit contenir au moins 10 caractères.');
+      return;
+    }
+    if (password !== confirm) {
+      setFailure('Les deux mots de passe ne sont pas identiques.');
+      return;
+    }
+    setSending(true);
+    setFailure(undefined);
+    try {
+      onCreated(await adminSetup(code, email, password));
+    } catch (e) {
+      setFailure(message(e));
+      setSending(false);
+    }
+  };
+  return (
+    <View style={styles.signIn} testID="admin-setup">
+      <AppText variant="display" accessibilityRole="header">
+        Créer le compte administrateur
+      </AppText>
+      <AppText tone="secondary">
+        Première utilisation : saisissez le code de création qui vous a été remis, puis choisissez votre e-mail et
+        votre mot de passe. Ce compte sera le seul à pouvoir consulter les inscrits ; le code ne servira plus ensuite.
+      </AppText>
+      <TextField label="Code de création" value={code} onChangeText={setCode} autoCapitalize="none" testID="admin-setup-code" />
+      <TextField
+        label="E-mail"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="username"
+        testID="admin-setup-email"
+      />
+      <TextField
+        label="Mot de passe (10 caractères au moins)"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+        testID="admin-setup-password"
+      />
+      <TextField
+        label="Confirmer le mot de passe"
+        value={confirm}
+        onChangeText={setConfirm}
+        secureTextEntry
+        autoComplete="new-password"
+        textContentType="newPassword"
+        onSubmitEditing={() => void submit()}
+        testID="admin-setup-confirm"
+      />
+      {failure ? (
+        <AppText tone="danger" accessibilityRole="alert" testID="admin-error">
+          {failure}
+        </AppText>
+      ) : null}
+      <Button label={sending ? 'Création…' : 'Créer le compte'} onPress={() => void submit()} disabled={sending} fullWidth testID="admin-setup-submit" />
     </View>
   );
 }
@@ -226,31 +323,27 @@ export function AdminScreen() {
   const load = useCallback(async (email: string) => {
     setState({ kind: 'loading' });
     try {
-      if (!(await isAdmin())) {
-        setState({ kind: 'refused', email });
-        return;
-      }
       setState({ kind: 'ready', email, list: await listRegistrants(), loadedAt: new Date() });
     } catch (e) {
-      setState({ kind: 'failed', email, error: message(e) });
+      if ((await currentAdminEmail()) === null) setState({ kind: 'signed-out', error: message(e) });
+      else setState({ kind: 'failed', email, error: message(e) });
     }
   }, []);
 
-  useEffect(() => {
-    let alive = true;
-    void currentAdminEmail().then((email) => {
-      if (!alive) return;
-      if (email) void load(email);
-      else setState({ kind: 'signed-out' });
+  // Choix de l'écran de départ : session encore valide, création du compte ou connexion.
+  const start = useCallback(() => {
+    void initialState().then((next) => {
+      if (next.kind === 'session') void load(next.email);
+      else setState(next);
     });
-    return () => {
-      alive = false;
-    };
   }, [load]);
+
+  useEffect(start, [start]);
 
   const signOut = async () => {
     await adminSignOut();
-    setState({ kind: 'signed-out' });
+    setState({ kind: 'loading' });
+    start();
   };
 
   return (
@@ -260,14 +353,20 @@ export function AdminScreen() {
           <Logo size={32} />
           {state.kind === 'loading' ? <AppText tone="secondary">Chargement…</AppText> : null}
           {state.kind === 'signed-out' ? <SignInForm error={state.error} onSignedIn={(email) => void load(email)} /> : null}
-          {state.kind === 'refused' ? (
-            <View style={styles.signIn} testID="admin-refused">
-              <Icon name="shield-alert-outline" size={32} color={colors.warning} />
-              <AppText variant="title">Accès refusé</AppText>
-              <AppText tone="secondary">
-                Le compte {state.email} n’a pas les droits d’administration de ZENORA DESIGN.
+          {state.kind === 'setup' ? <SetupForm onCreated={(email) => void load(email)} /> : null}
+          {state.kind === 'unreachable' ? (
+            <View style={styles.signIn} testID="admin-unreachable">
+              <Icon name="cloud-off-outline" size={32} color={colors.warning} />
+              <AppText tone="danger" accessibilityRole="alert">
+                {state.error}
               </AppText>
-              <Button label="Se déconnecter" variant="secondary" onPress={() => void signOut()} />
+              <Button
+                label="Réessayer"
+                onPress={() => {
+                  setState({ kind: 'loading' });
+                  start();
+                }}
+              />
             </View>
           ) : null}
           {state.kind === 'failed' ? (

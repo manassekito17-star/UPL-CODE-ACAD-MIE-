@@ -1,5 +1,6 @@
 /* eslint-disable */
-// Accès : page d'accueil d'un lien, inscription obligatoire, vrai serveur Supabase.
+// Accès : page d'accueil d'un lien, inscription obligatoire (fonction /api/inscription).
+// En local, /api/inscription est simulé par ce script ; avec [url], c'est le vrai serveur Vercel.
 // A1 lien profond (/new-document) → page d'accueil ; A2 « Commencer » → formulaire ;
 // A3 formulaire vide refusé ; A4 inscription réelle → application ; A5 rechargement :
 // reste connecté ; A6 Paramètres › Se déconnecter → page d'accueil ; A7 bureau ;
@@ -11,6 +12,14 @@ const http = require('http'); const fs = require('fs'); const path = require('pa
 const root = process.argv[2]; const out = process.argv[3]; const remote = process.argv[4]; const engine = process.argv[5] || 'chromium';
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/ttf', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const server = http.createServer((req, res) => {
+  if (req.url.startsWith('/api/inscription') && req.method === 'POST') {
+    let body = ''; req.on('data', (c) => (body += c)); req.on('end', () => {
+      const d = JSON.parse(body || '{}');
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: d.id, creeLe: new Date().toISOString(), telephone: '+243' + String(d.telephone).replace(/\D/g, '').slice(1) }));
+    });
+    return;
+  }
   let p = path.join(root, decodeURIComponent(req.url.split('?')[0]));
   if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(root, 'index.html');
   res.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res);
@@ -93,10 +102,9 @@ const server = http.createServer((req, res) => {
     check('A8 aperçu du lien (og)', og.length >= 5 && imgRes && imgRes.ok() && /image/.test(imgRes.headers()['content-type'] || ''), og.join(' | '));
     await desk.close();
 
-    // WebKit (Playwright) n'intercepte pas cette requête vers un autre domaine : A9 est vérifié sous Chromium.
-    if (engine === 'chromium') {
-    const off = await browser.newContext({ ...phone });
-    await off.route(/supabase\.co/, (route) => route.abort('failed'));
+    {
+    const off = await browser.newContext({ ...phone, serviceWorkers: 'block' });
+    await off.route(/\/api\/inscription/, (route) => route.abort('failed'));
     const op = await off.newPage();
     await op.goto(base);
     await op.locator('[data-testid="welcome-start"]').click({ timeout: 60000 });
