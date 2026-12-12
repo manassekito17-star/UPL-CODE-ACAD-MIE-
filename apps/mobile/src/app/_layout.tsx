@@ -43,6 +43,7 @@ export default function RootLayout() {
                 <Stack.Screen name="new-document" options={{ headerShown: false, title: 'Nouveau document' }} />
                 <Stack.Screen name="editor/[projectId]" options={{ headerShown: false, title: 'Éditeur' }} />
                 <Stack.Screen name="settings" options={{ title: 'Paramètres' }} />
+                <Stack.Screen name="admin" options={{ headerShown: false, title: 'Administration' }} />
               </Stack>
               <FileDialogs />
               <ShortcutsRoot />
