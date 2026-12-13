@@ -5,6 +5,11 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Logo « Envol »
+
+- Le logo devient l'oiseau « Envol » choisi parmi trois propositions originales (généré avec Recraft via ElevenLabs, sans image de banque d'images), à la place de l'oiseau fourni précédemment. Même emplacements : composant `Logo`, icône de l'application, icônes Android, écran de démarrage, onglet du navigateur, icônes d'installation.
+- Service worker v21.
+
 ### Nouveau logo : l'oiseau multicolore
 
 - Le logo de ZENORA DESIGN devient l'oiseau multicolore fourni, détouré sur fond transparent (`assets/brand/oiseau.png`). Il remplace les trois plaques dessinées dans le composant `Logo` (page d'accueil des liens, inscription, accueil de l'application, administration).
