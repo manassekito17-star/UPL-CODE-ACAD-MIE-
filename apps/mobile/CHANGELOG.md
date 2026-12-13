@@ -5,6 +5,12 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Nouveau logo : l'oiseau multicolore
+
+- Le logo de ZENORA DESIGN devient l'oiseau multicolore fourni, détouré sur fond transparent (`assets/brand/oiseau.png`). Il remplace les trois plaques dessinées dans le composant `Logo` (page d'accueil des liens, inscription, accueil de l'application, administration).
+- Icônes refaites à partir du même oiseau sur le fond sombre de l'application : icône de l'application, icône adaptative Android (premier plan, fond, version monochrome), écran de démarrage, icône de l'onglet du navigateur, icônes d'installation sur l'écran d'accueil (192, 512, « maskable », Apple).
+- Service worker v20 pour que les téléphones récupèrent les nouvelles icônes.
+
 ### Inscriptions et administration hébergées sur Vercel
 
 - Le projet Supabase utilisé jusqu'ici a été mis en pause (limite de 2 projets gratuits), ce qui bloquait l'inscription (« Connexion au serveur impossible »). L'inscription et la page d'administration ne dépendent plus de Supabase.

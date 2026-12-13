@@ -1,34 +1,25 @@
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui';
 import { APP_NAME, APP_TAGLINE } from '@/constants/app';
-import { colors, radius, spacing } from '@/theme';
+import { spacing } from '@/theme';
+
+// Oiseau multicolore de ZENORA DESIGN, détouré sur fond transparent.
+const OISEAU = require('../../../assets/brand/oiseau.png');
+const RATIO = 185 / 320; // largeur / hauteur de l'image
 
 export interface LogoProps {
+  /** Taille de référence : l'oiseau, plus haut que large, fait 1,3 fois cette hauteur. */
   size?: number;
   showName?: boolean;
 }
 
-/**
- * Logo ZENORA DESIGN : trois plaques décalées évoquant une pile de calques.
- * Dessiné avec de simples vues pour ne dépendre d'aucun fichier image.
- */
+/** Logo ZENORA DESIGN : l'oiseau multicolore, suivi du nom et du slogan. */
 export function Logo({ size = 44, showName = true }: LogoProps) {
-  const plate = size * 0.62;
-  const step = (size - plate) / 2;
+  const height = Math.round(size * 1.3);
   return (
     <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel={`Logo ${APP_NAME}`}>
-      <View style={{ width: size, height: size }}>
-        {[colors.panelPressed, colors.accentSolid, colors.accent].map((color, i) => (
-          <View
-            key={color}
-            style={[
-              styles.plate,
-              { width: plate, height: plate, left: step * i, top: step * (2 - i), backgroundColor: color },
-            ]}
-          />
-        ))}
-      </View>
+      <Image source={OISEAU} style={{ width: height * RATIO, height }} resizeMode="contain" />
       {showName ? (
         <View>
           <AppText variant="title" style={styles.name}>
@@ -45,6 +36,5 @@ export function Logo({ size = 44, showName = true }: LogoProps) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  plate: { position: 'absolute', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.background },
   name: { letterSpacing: 0.5 },
 });
