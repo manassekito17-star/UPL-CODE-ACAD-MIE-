@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.zenora.design",
+      "sha256_cert_fingerprints": ["EC:97:01:85:7A:6C:D0:82:38:C6:BA:E2:3F:C5:EF:ED:A0:E1:77:E5:C1:57:FA:16:A8:BC:37:77:79:C0:D6:B1"]
+    }
+  }
+]

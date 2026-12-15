@@ -106,6 +106,11 @@
           <p class="hint">Retrouvez-la sur votre écran d’accueil ou dans vos applications.</p>
         </div>
 
+        <!-- Android : fichier APK à installer directement (s'ouvre en plein écran, sans barre du navigateur). -->
+        <div id="install-apk" hidden>
+          <a class="button secondary" href="/telecharger/zenora-design.apk" download>Télécharger le fichier APK pour Android (4 Mo)</a>
+          <p class="hint">Après le téléchargement, ouvrez le fichier. Si Android le demande, autorisez « Installer des applications inconnues » pour votre navigateur ou votre gestionnaire de fichiers. Chrome doit être installé sur le téléphone.</p>
+        </div>
         <a class="button secondary" href="/">Ouvrir dans le navigateur</a>
       </section>
 
@@ -133,6 +138,7 @@
         var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         var deferred = null;
 
+        if (/Android/.test(ua) && !standalone) document.getElementById('install-apk').hidden = false;
         if (standalone) show('installed');
         else if (ios) show('install-ios');
         else show('install-other');

@@ -5,6 +5,11 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Application Android (APK)
+
+- Nouveau projet `android-twa/` : application Android de 4 Mo qui ouvre le site en plein écran, sans barre du navigateur (Trusted Web Activity). Paquet `app.zenora.design`, icône de l'oiseau, écran de démarrage, liens du site ouverts dans l'application.
+- APK signé publié à `/telecharger/zenora-design.apk`, avec un bouton sur la page `/installer/` visible sur Android. Fichier `/.well-known/assetlinks.json` (empreinte de la clé de signature) pour le plein écran.
+
 ### Installation comme une vraie application
 
 - Bouton **« Installer l’application »** sur la page d’accueil des liens et dans Paramètres › Application. Quand le navigateur le permet (Chrome, Edge, Samsung Internet), il ouvre directement sa fenêtre d’installation ; sinon (iPhone, navigateur intégré de WhatsApp ou Facebook…), il ouvre la page de consignes `/installer/`. Une fois l’application installée, Paramètres l’indique.

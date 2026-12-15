@@ -1,0 +1,38 @@
+plugins { id 'com.android.application' }
+
+// Application Android de ZENORA DESIGN : ouvre https://zenora-design.vercel.app en plein
+// écran (Trusted Web Activity). Le contenu vient du site : il se met à jour sans nouvel APK.
+// Clé de signature : fichier et mots de passe fournis par l'environnement (jamais dans Git).
+android {
+  namespace 'app.zenora.design'
+  compileSdk 37
+  defaultConfig {
+    applicationId 'app.zenora.design'
+    minSdk 24
+    targetSdk 36
+    versionCode 1
+    versionName '1.0.0'
+  }
+  signingConfigs {
+    release {
+      storeFile file(System.getenv('ZENORA_KEYSTORE') ?: 'absent.jks')
+      storePassword System.getenv('ZENORA_KEYSTORE_PASSWORD')
+      keyAlias 'zenora'
+      keyPassword System.getenv('ZENORA_KEYSTORE_PASSWORD')
+    }
+  }
+  buildTypes {
+    release {
+      minifyEnabled false
+      signingConfig signingConfigs.release
+    }
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+}
+
+dependencies {
+  implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}
