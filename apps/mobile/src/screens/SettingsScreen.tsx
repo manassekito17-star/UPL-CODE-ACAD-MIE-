@@ -4,6 +4,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { AppText, Button, Panel, Screen, SegmentedControl, type SegmentOption } from '@/components/ui';
 import { APP_NAME } from '@/constants/app';
 import { useAccessStore } from '@/features/access/accessStore';
+import { InstallAppButton } from '@/features/install/InstallAppButton';
 import { setAutoSave, usePersistenceStore } from '@/features/persistence';
 import { spacing } from '@/theme';
 
@@ -34,6 +35,7 @@ export function SettingsScreen() {
         <Row label="Nom" value={APP_NAME} />
         <Row label="Version" value={version} />
         <Row label="Plateforme" value={`${Platform.OS} ${String(Platform.Version)}`} />
+        <InstallAppButton installedText="Application installée sur cet appareil." testID="settings-install" />
       </Panel>
 
       <Panel title="Enregistrement">

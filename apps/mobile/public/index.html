@@ -114,6 +114,21 @@
       })();
     </script>
     <script>
+      // Installation : la fenêtre « Installer l'application » du navigateur est gardée
+      // pour le bouton de l'application (page d'accueil, Paramètres).
+      window.__zenoraInstall = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__zenoraInstall = e;
+        window.dispatchEvent(new Event('zenora-install-change'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__zenoraInstall = null;
+        window.__zenoraInstalled = true;
+        window.dispatchEvent(new Event('zenora-install-change'));
+      });
+    </script>
+    <script>
       // Hors ligne : le service worker garde l'application en cache après la première visite.
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {

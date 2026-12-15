@@ -5,6 +5,13 @@ versions selon [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Installation comme une vraie application
+
+- Bouton **« Installer l’application »** sur la page d’accueil des liens et dans Paramètres › Application. Quand le navigateur le permet (Chrome, Edge, Samsung Internet), il ouvre directement sa fenêtre d’installation ; sinon (iPhone, navigateur intégré de WhatsApp ou Facebook…), il ouvre la page de consignes `/installer/`. Une fois l’application installée, Paramètres l’indique.
+- Manifeste : captures d’écran téléphone et ordinateur (fenêtre d’installation complète sur Android et ordinateur), `prefer_related_applications: false`, raccourci « Nouveau document », description à jour.
+- Page `/installer/` : mentionne l’inscription demandée à la première ouverture (elle disait « aucune inscription »), conseille « Installer » plutôt que « Créer un raccourci » sur Android, et explique comment sortir du navigateur intégré de WhatsApp ou Facebook.
+- Service worker v22. Test e2e `parcours-installation.js` (installabilité vérifiée par Chrome, bouton, fenêtre simulée, iPhone).
+
 ### Logo « Envol »
 
 - Le logo devient l'oiseau « Envol » choisi parmi trois propositions originales (généré avec Recraft via ElevenLabs, sans image de banque d'images), à la place de l'oiseau fourni précédemment. Même emplacements : composant `Logo`, icône de l'application, icônes Android, écran de démarrage, onglet du navigateur, icônes d'installation.

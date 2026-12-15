@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Logo } from '@/components/brand/Logo';
 import { AppText, Icon, type IconName } from '@/components/ui';
 import { APP_NAME } from '@/constants/app';
+import { InstallAppButton } from '@/features/install/InstallAppButton';
 import { colors, radius, spacing } from '@/theme';
 
 import { useAccessStore } from './accessStore';
@@ -206,6 +207,9 @@ export function WelcomeScreen() {
                     <AppText variant="subtitle">Voir les outils</AppText>
                   </Pressable>
                 </View>
+              </Reveal>
+              <Reveal delay={420}>
+                <InstallAppButton testID="welcome-install" />
               </Reveal>
             </View>
             <View style={wide ? styles.half : undefined}>
